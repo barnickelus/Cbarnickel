@@ -1,5 +1,5 @@
 {
-  "_comment": "Each painting needs: file, title, size, medium, year, description, series. Size accepts inches (e.g. '12x16in') or centimeters (e.g. '30x40cm'). Width × height. The series field assigns the painting to a room — must match one of the keys in the 'series' block below. If you add a new series, just add a key here and the gallery will auto-build a room for it. To move a painting between rooms, just change its series field.",
+  "_comment": "Each painting needs: file, title, size, medium, year, description, series. Optional: video (path to an .mp4 that starts on the painting's image) — it plays over the painting on the wall once a visitor has looked at it for a couple of seconds. Size accepts inches (e.g. '12x16in') or centimeters (e.g. '30x40cm'). Width × height. The series field assigns the painting to a room — must match one of the keys in the 'series' block below. If you add a new series, just add a key here and the gallery will auto-build a room for it. To move a painting between rooms, just change its series field.",
   "series": {
     "plein-air": {
       "name": "Plein Air",
@@ -214,6 +214,7 @@
     },
     {
       "file": "23-img_0540.jpg",
+      "video": "paintings/video/anima-mundi.mp4",
       "title": "Anima Mundi",
       "size": "28x42in",
       "medium": "Oil on Linen",
