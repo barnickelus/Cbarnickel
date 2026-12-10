@@ -5966,6 +5966,94 @@ function paintingRippleMaterial(map, pw, ph) {
     ].join('\n'),
   });
 }
+/* ── Paintings that come alive ──
+   A painting whose entry in paintings.json has a "video" plays it on the
+   wall once the visitor has stood looking at it for a couple of seconds: the
+   film (which opens on the painting's own image) fades in over the canvas,
+   plays once, holds its last frame a moment and fades back to the paint.
+   Looking away fades it out early; it's ready again the next time you look.
+   Nothing is fetched until that first look: the <video>, its texture and the
+   overlay plane are made then. The overlay is a second plane a hair in front
+   of the canvas with the painting's own lighting, so the canvas material (and
+   the lighter's burn, the relief, the frames) is never touched. */
+const PV_DWELL = 2.0;                 // seconds of looking before it starts
+const _pv3a = new THREE.Vector3(), _pv3b = new THREE.Vector3(), _pv3c = new THREE.Vector3();
+const _paintVideos = new Map();       // painting mesh → state
+function paintingViewed(p) {
+  if (!entered || intro.active || _viewCovered || document.hidden || mirrorCross || paintingCross) return false;
+  if (p.userData.burn || arsenal.outside) return false;
+  if (p.userData.roomId && p.userData.roomId !== currentRoomId) return false;
+  const pw = _pv3a.setFromMatrixPosition(p.matrixWorld);
+  const n = _pv3b.setFromMatrixColumn(p.matrixWorld, 2).normalize();
+  const d = _pv3c.copy(camera.position).sub(pw), dist = d.length();
+  if (dist > 5.5 || dist < 0.3) return false;
+  d.multiplyScalar(1 / dist);
+  if (d.dot(n) < 0.45) return false;                                  // standing in front of it
+  return camera.getWorldDirection(_pv3b).dot(d) < -0.86;              // and looking at it
+}
+function startPaintingVideo(p, st) {
+  if (!st.video) {
+    const v = document.createElement('video');
+    v.muted = true; v.defaultMuted = true; v.loop = false; v.preload = 'auto';
+    v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+    v.addEventListener('ended', () => { st.ended = true; });
+    v.addEventListener('error', () => { st.failed = true; });
+    v.src = st.url;
+    const tex = new THREE.VideoTexture(v);
+    tex.encoding = THREE.sRGBEncoding; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+    const pm = p.material, P = p.geometry.parameters;
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: pm.roughness !== undefined ? pm.roughness : 0.62,
+      emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32,
+      transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(P.width, P.height), mat);
+    o.position.z = 0.002; o.raycast = () => {}; o.visible = false;
+    p.add(o);
+    st.video = v; st.tex = tex; st.overlay = o;
+  }
+  st.ended = false; st.hold = 0; st.away = 0;
+  try { st.video.currentTime = 0; } catch (e) {}
+  const pr = st.video.play();
+  if (pr && pr.catch) pr.catch(() => {});
+  st.state = 'play';
+}
+function updatePaintingVideos(dt) {
+  for (const p of paintingMeshes) {
+    let st = _paintVideos.get(p);
+    if (st === undefined) {
+      const art = ARTWORKS[p.userData.artIndex];
+      st = art && art.video ? { url: art.video, state: 'idle', dwell: 0, away: 0, hold: 0, armed: true, fade: 0 } : null;
+      _paintVideos.set(p, st);
+    }
+    if (!st || st.failed) continue;
+    const seen = paintingViewed(p);
+    if (st.state === 'idle') {
+      if (!seen) { st.dwell = 0; st.armed = true; continue; }
+      if (!st.armed) continue;                       // it has just played: look away first
+      st.dwell += dt;
+      if (st.dwell >= PV_DWELL) startPaintingVideo(p, st);
+      continue;
+    }
+    const v = st.video, o = st.overlay, m = o.material;
+    if (st.state === 'play') {
+      st.away = seen ? 0 : st.away + dt;
+      if (st.ended) st.hold += dt;
+      if (st.away > 1.2 || st.hold > 1.5 || p.userData.burn) { st.state = 'out'; st.armed = !st.ended; }
+      // in once the film is really showing frames
+      if (v.readyState >= 2 && v.currentTime > 0.04) st.fade = Math.min(1, st.fade + dt / 0.9);
+    } else {
+      st.fade = Math.max(0, st.fade - dt / 0.9);
+      if (st.fade === 0) {
+        v.pause(); o.visible = false;
+        st.state = 'idle'; st.dwell = 0;
+        continue;
+      }
+    }
+    o.visible = st.fade > 0;
+    m.opacity = st.fade * st.fade * (3 - 2 * st.fade);
+    if (p.material.emissiveIntensity !== undefined) m.emissiveIntensity = p.material.emissiveIntensity;
+  }
+}
+
 function isPortalPainting(mesh) {
   const art = ARTWORKS[mesh.userData.artIndex];
   return !!art && art.file === WORLD_PAINTING;
@@ -19022,6 +19110,8 @@ function animate() {
   updateMirrorFX(now, dt);
   // Painting-portal ripples + fall-in sequence
   updatePaintingFX(now, dt);
+  // Paintings with a film: play it once they've been looked at a while
+  updatePaintingVideos(dt);
   // Mirror-world launcher, rockets, explosions, beach holes
   updateArsenal(now, dt);
   // Music bus: reverb follows the space, layers, modal duck
