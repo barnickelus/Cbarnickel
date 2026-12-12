@@ -5975,8 +5975,36 @@ function paintingRippleMaterial(map, pw, ph) {
    Nothing is fetched until that first look: the <video>, its texture and the
    overlay plane are made then. The overlay is a second plane a hair in front
    of the canvas with the painting's own lighting, so the canvas material (and
-   the lighter's burn, the relief, the frames) is never touched. */
+   the lighter's burn, the relief, the frames) is never touched.
+   A film whose first frame is a closer framing of the painting gives its
+   place on the canvas as "videoRect": [left, top, width, height] (fractions
+   of the canvas). It opens exactly there, its edges feathered into the paint,
+   then eases out over PV_PUSH seconds to fill the whole canvas. */
 const PV_DWELL = 2.0;                 // seconds of looking before it starts
+const PV_PUSH = 3.0;                  // a framed-in film: seconds to ease out to the full canvas
+let _pvFeather = null;
+// Alpha for a film shown on part of the canvas: solid, softening to nothing
+// at its edges (and clamped to nothing beyond them)
+function pvFeatherTex() {
+  if (_pvFeather) return _pvFeather;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), img = x.createImageData(128, 128);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
+    const e = Math.min(i, j, 127 - i, 127 - j);
+    const a = e === 0 ? 0 : Math.min(1, e / 5);
+    const k = (j * 128 + i) * 4, v = Math.round(255 * a * a * (3 - 2 * a));
+    img.data[k] = img.data[k + 1] = img.data[k + 2] = v; img.data[k + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  _pvFeather = new THREE.CanvasTexture(c);
+  return _pvFeather;
+}
+// Show the film over the canvas rect r = [left, top, width, height]
+function pvSetRect(tex, r) {
+  const vmin = 1 - r[1] - r[3];
+  tex.repeat.set(1 / r[2], 1 / r[3]);
+  tex.offset.set(-r[0] / r[2], -vmin / r[3]);
+}
 const _pv3a = new THREE.Vector3(), _pv3b = new THREE.Vector3(), _pv3c = new THREE.Vector3();
 const _paintVideos = new Map();       // painting mesh → state
 function paintingViewed(p) {
@@ -6005,12 +6033,18 @@ function startPaintingVideo(p, st) {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: pm.roughness !== undefined ? pm.roughness : 0.62,
       emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32,
       transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    if (st.rect) {
+      // framed in: the feather follows the film (alphaMap shares the map's UV transform)
+      mat.alphaMap = pvFeatherTex();
+      st.canvasAspect = P.width / P.height;
+    }
     const o = new THREE.Mesh(new THREE.PlaneGeometry(P.width, P.height), mat);
     o.position.z = 0.002; o.raycast = () => {}; o.visible = false;
     p.add(o);
     st.video = v; st.tex = tex; st.overlay = o;
   }
-  st.ended = false; st.hold = 0; st.away = 0;
+  st.ended = false; st.hold = 0; st.away = 0; st.t = 0;
+  if (st.rect) pvSetRect(st.tex, st.rect);
   try { st.video.currentTime = 0; } catch (e) {}
   const pr = st.video.play();
   if (pr && pr.catch) pr.catch(() => {});
@@ -6021,7 +6055,8 @@ function updatePaintingVideos(dt) {
     let st = _paintVideos.get(p);
     if (st === undefined) {
       const art = ARTWORKS[p.userData.artIndex];
-      st = art && art.video ? { url: art.video, state: 'idle', dwell: 0, away: 0, hold: 0, armed: true, fade: 0 } : null;
+      st = art && art.video ? { url: art.video, rect: Array.isArray(art.videoRect) ? art.videoRect : null,
+        state: 'idle', dwell: 0, away: 0, hold: 0, armed: true, fade: 0, t: 0 } : null;
       _paintVideos.set(p, st);
     }
     if (!st || st.failed) continue;
@@ -6040,6 +6075,15 @@ function updatePaintingVideos(dt) {
       if (st.away > 1.2 || st.hold > 1.5 || p.userData.burn) { st.state = 'out'; st.armed = !st.ended; }
       // in once the film is really showing frames
       if (v.readyState >= 2 && v.currentTime > 0.04) st.fade = Math.min(1, st.fade + dt / 0.9);
+      // framed in: once it's in, ease out from its place on the canvas to cover it all
+      if (st.rect && st.fade >= 1 && v.videoWidth) {
+        st.t = Math.min(1, st.t + dt / PV_PUSH);
+        const e = st.t * st.t * (3 - 2 * st.t), va = v.videoWidth / v.videoHeight, ca = st.canvasAspect;
+        // cover: the film's own shape, just past every edge (so its feather is off the canvas)
+        const cw = (va >= ca ? va / ca : 1) * 1.04, ch = (va >= ca ? 1 : ca / va) * 1.04;
+        const cover = [(1 - cw) / 2, (1 - ch) / 2, cw, ch], r = st.rect;
+        pvSetRect(st.tex, r.map((a, i) => a + (cover[i] - a) * e));
+      }
     } else {
       st.fade = Math.max(0, st.fade - dt / 0.9);
       if (st.fade === 0) {
