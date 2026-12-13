@@ -655,6 +655,55 @@ body { overscroll-behavior: none; }
 @media (hover: hover) { .sky-btn:hover { background: rgba(10, 9, 8, 0.72); color: var(--gold); border-color: rgba(201, 169, 110, 0.6); } }
 @media (max-width: 600px) { .minimap { width: 96px; height: 96px; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); } .sea-ui { bottom: calc(240px + env(safe-area-inset-bottom, 0px)); }
   .sky-btn { right: calc(120px + env(safe-area-inset-right, 0px)); bottom: calc(160px + env(safe-area-inset-bottom, 0px)); padding: 8px 11px; letter-spacing: 0.1em; } }
+/* the weather crab: its pick-up button (glowing, low in the middle) and, while you hold it, the weather panel (left) */
+.crab-ui {
+  position: fixed; z-index: 41; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  display: none; padding: 4px; background: rgba(10, 9, 8, 0.55); border: 1px solid rgba(120, 230, 220, 0.5); border-radius: 999px;
+  box-shadow: 0 0 18px rgba(90, 230, 220, 0.35); animation: crab-glow 1.4s ease-in-out infinite alternate;
+}
+.crab-ui.show { display: flex; }
+.crab-ui .boat-btn { color: #c4f8f1; }
+@keyframes crab-glow { from { box-shadow: 0 0 10px rgba(90, 230, 220, 0.25); } to { box-shadow: 0 0 22px rgba(90, 230, 220, 0.55); } }
+.crab-panel {
+  position: fixed; z-index: 45; left: calc(14px + env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%);
+  width: min(310px, calc(100vw - 28px)); max-height: calc(100% - 28px); overflow: auto;
+  display: none; flex-direction: column; gap: 10px; padding: 14px;
+  background: rgba(16, 13, 24, 0.88); border: 1px solid rgba(120, 230, 220, 0.4); border-radius: 14px;
+  box-shadow: 0 0 30px rgba(80, 220, 210, 0.18), 0 16px 40px rgba(0, 0, 0, 0.5);
+  font-family: var(--sans); color: var(--ink); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.crab-panel.show { display: flex; }
+.crab-panel .sea-head { font-size: 19px; color: #a6f3ea; align-items: flex-start; }
+.crab-panel .sea-head small { display: block; margin-top: 3px; }
+.crab-presets { display: flex; flex-wrap: wrap; gap: 5px; }
+.crab-presets button {
+  appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  border: 1px solid rgba(201, 169, 110, 0.3); background: rgba(255, 255, 255, 0.04); color: var(--ink);
+  border-radius: 999px; padding: 8px 10px; font: 10px/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase;
+}
+.crab-presets button.on { border-color: #7fe9de; color: #c4f8f1; background: rgba(90, 220, 210, 0.16); }
+.crab-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; column-gap: 10px; }
+.crab-row label { font-size: 10px; line-height: 1.25; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
+.crab-row input[type=range] { width: 100%; height: 30px; margin: 0; accent-color: #6fe3d6; touch-action: pan-y; }
+.crab-ends { grid-column: 2; display: flex; justify-content: space-between; margin-top: -5px; font-size: 9px; letter-spacing: 0.08em; color: var(--ink-dim); }
+.crab-drop { align-self: flex-start; }
+@media (max-width: 600px) {
+  .crab-panel { top: auto; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-height: 54vh; gap: 6px; padding: 12px; }
+}
+/* what Tony and Vinny say: a comic-strip bubble over the speaker's head */
+.bird-say {
+  position: fixed; left: 0; top: 0; z-index: 39; pointer-events: none; display: none; will-change: transform;
+  max-width: 220px; padding: 6px 12px 7px; text-align: center;
+  background: #fffdf4; color: #141016; border: 2.5px solid #141016; border-radius: 16px; box-shadow: 0 3px 0 rgba(20, 16, 22, 0.35);
+  font: italic 600 15px/1.25 var(--serif);
+}
+.bird-say.show { display: block; }
+.bird-say b { display: block; margin-bottom: 2px; font: 700 9px/1 var(--sans); font-style: normal; letter-spacing: 0.16em; text-transform: uppercase; color: #c8601f; }
+.bird-say.crow b { color: #3f4a8c; }
+.bird-say::after {
+  content: ''; position: absolute; left: 50%; bottom: -9px; width: 13px; height: 13px; background: #fffdf4;
+  border-right: 2.5px solid #141016; border-bottom: 2.5px solid #141016; transform: translateX(-50%) rotate(45deg);
+}
 .sea-panel {
   position: fixed; inset: 0; z-index: 118; display: none; align-items: center; justify-content: center;
   background: rgba(8, 6, 4, 0.5); font-family: var(--sans); color: var(--ink);
@@ -1580,6 +1629,20 @@ body { overscroll-behavior: none; }
 
 <canvas class="minimap" id="minimap" width="240" height="240" aria-label="The chart — tap to open it" role="button"></canvas>
 <button class="sky-btn" id="sky-btn" aria-label="Sky — tap for the next">&#9925; Changing weather</button>
+
+<div class="crab-ui" id="crab-ui" role="group" aria-label="The glowing crab">
+  <button class="boat-btn" id="crab-pick">&#10022; Pick up the glowing crab</button>
+</div>
+<div class="crab-panel" id="crab-panel" aria-hidden="true" role="dialog" aria-label="The weather crab">
+  <div class="sea-head"><span>&#10022; The weather crab <small>while you hold it, the sky is yours</small></span><button class="sk-btn" id="crab-close" aria-label="Put the crab down">&#10005;</button></div>
+  <div class="crab-presets" id="crab-presets"></div>
+  <div class="crab-row"><label for="crab-sun">Sun</label><input type="range" id="crab-sun" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>High</span><span>Low &amp; golden</span></div></div>
+  <div class="crab-row"><label for="crab-cloud">Cloud</label><input type="range" id="crab-cloud" min="0" max="1" step="0.01" value="0.3"><div class="crab-ends"><span>Clear</span><span>Overcast</span></div></div>
+  <div class="crab-row"><label for="crab-haze">Haze</label><input type="range" id="crab-haze" min="0.5" max="3" step="0.01" value="1"><div class="crab-ends"><span>Crisp</span><span>Sea mist</span></div></div>
+  <div class="crab-row"><label for="crab-wind">Wind &amp; swell</label><input type="range" id="crab-wind" min="0.2" max="2" step="0.01" value="1"><div class="crab-ends"><span>Calm</span><span>Gale</span></div></div>
+  <div class="crab-row"><label for="crab-squall">Squall</label><input type="range" id="crab-squall" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>None</span><span>On the horizon</span></div></div>
+  <button class="sk-btn sk-txt crab-drop" id="crab-drop">Put the crab down</button>
+</div>
 
 <div class="sea-panel chart-panel" id="chart-panel" aria-hidden="true" role="dialog" aria-label="The chart">
   <div class="sea-card chart-card">
@@ -10149,6 +10212,8 @@ function handleTap(clientX, clientY) {
   if (mirrorWorld && tryLauncherTap(clientX, clientY)) return;
   // aboard the catamaran: the deck pod takes you below; in the saloon nothing fires
   if (mirrorWorld && boatTap(clientX, clientY)) return;
+  // the weather crab on the sand: into your hand, or a walk up to it
+  if (mirrorWorld && crabTap(clientX, clientY)) return;
   if (window._destruction && window._destruction.active) {
     // Armed (lighter or launcher): within arm's reach of the mirror — or of the
     // portal painting — a tap is still a push, so an armed visitor can leave.
@@ -13504,6 +13569,7 @@ const _beachBld = { value: new THREE.Vector4(-11, -20, 11, 15) };
 // The catamaran for the beach shader: world x, z and heading; its speed (the wake)
 const _beachBoat = { value: new THREE.Vector4(1e5, 1e5, 1, 0) };
 const _beachBoatV = { value: 0 };
+const _beachCrabG = { value: new THREE.Vector4(0, 0, 1, 0) };   // the weather crab's light on the sand: x, z, falloff, strength
 // What else the beach shader needs to know about the world it paints:
 // the halls as convex blocks with gable roofs (for the cathedral's shadow on
 // the sand) — A: centre x, z, half length along the ridge, half span across;
@@ -15237,7 +15303,7 @@ function ensureBeachWorld() {
   if (arsenal.beachWorld) return arsenal.beachWorld;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
       uDepth: { value: 0 }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: 0 },
       uOrigin: { value: new THREE.Vector3() },
@@ -15311,7 +15377,7 @@ function warmBeachPrograms() {
   if (arsenal.beachWarm) return;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
       uDepth: { value: WALL_THICKNESS }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: BEACH_GROUND_Y },
     },
@@ -15522,6 +15588,7 @@ function breachPalms(h) {
 const WAVE_T = 7.5;
 const EXT_SUN = { value: new THREE.Vector3(0.3, 0.5, -0.8) };
 const EXT_COMIC = { value: 0 };
+const _extGlow = { value: 0 };   // the weather crab's glow, breathing (EXT_FRAG: a vertex colour past 4 is a light)
 const EXT_VERT = `
   uniform float uComic; uniform vec3 uSun;
   varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
@@ -15555,7 +15622,7 @@ ${ATMO_GLSL}
   }`;
 const EXT_FRAG = `
   uniform sampler2D map; uniform vec3 diffuse; uniform vec3 uSun; uniform float uComic; uniform float uAlphaTest; uniform float uWeather;
-  uniform float uInside; uniform vec3 uLamp; uniform vec4 uBoatF; uniform float uAlpha;
+  uniform float uInside; uniform vec3 uLamp; uniform vec4 uBoatF; uniform float uAlpha; uniform float uGlow;
   varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
   varying vec3 vFogT; varying vec3 vFogA; varying float vSk;
 ${ATMO_GLSL}
@@ -15597,7 +15664,11 @@ ${ATMO_GLSL}
           + sunC * ndl * min( sun, 1.0 ) * 0.95 * sk;
     }
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
-    vec3 c = diffuse * tx.rgb * vCol * lit;
+    // a colour lifted past 4 is a part that glows (the weather crab): it makes its own light
+    vec3 vc = vCol; bool em = vc.r > 4.0;
+    if ( em ) vc -= 5.0;
+    vec3 c = diffuse * tx.rgb * vc * lit;
+    if ( em ) c = vc * ( 0.8 + 0.45 * uGlow );
     if ( uWeather > 0.0 && uComic < 0.5 ) {
       // weathered by the sea air: damp and sandy grime at the foot, rain streaks run down from the ledges, pale salt bloom in patches
       float hz = vWp.x + vWp.z;
@@ -15633,7 +15704,7 @@ function extMaterial(map, color, opts = {}) {
     // (every material on these programs carries every uniform: one left out would keep the last material's value)
     uniforms: { map: { value: map || extWhiteTex() }, diffuse: { value: new THREE.Color(color) }, uSun: EXT_SUN,
       uComic: EXT_COMIC, uAlphaTest: { value: opts.alphaTest || 0 }, uWeather: { value: opts.weather || 0 },
-      uInside: { value: opts.inside ? 1 : 0 }, uLamp: _cabinLamp, uBoatF: _beachBoat, uAlpha: { value: opts.alpha || 1 },
+      uInside: { value: opts.inside ? 1 : 0 }, uLamp: _cabinLamp, uBoatF: _beachBoat, uAlpha: { value: opts.alpha || 1 }, uGlow: _extGlow,
       ...ATMO_U },
     vertexShader: EXT_VERT, fragmentShader: EXT_FRAG,
     vertexColors: !!opts.vertexColors, side: opts.side || THREE.FrontSide, fog: false,
@@ -17715,6 +17786,7 @@ function setupBoatUI() {
   on('boat-unwheel', leaveInsideHelm);
   on('boat-radio', radioOpen);
   setupSeaUI();
+  setupCrabUI();
   // a drawing in progress is kept if the page is put away
   window.addEventListener('pagehide', () => { if (SK.open) skSave(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && SK.open) skSave(); });
@@ -18590,6 +18662,8 @@ function seaUIHide() {
 }
 function updateSea(dt, t) {
   const out = !!(arsenal.outside && worldRoot && mirrorWorld);
+  glowCrabHeld(t);
+  crabPanelTick(dt);
   chartTick(dt, out);
   radioTick();
   fishTick(dt, t);
@@ -18598,6 +18672,7 @@ function updateSea(dt, t) {
 // F: the rod (out, cast, strike — hold to reel); M: the chart; Esc closes what's open
 function seaKey(e, down) {
   const k = (e.key || '').toLowerCase();
+  if (down && k === 'escape' && _crabPanelOn) { glowCrabDrop(false); return true; }
   if (down && k === 'escape' && seaPanelOpen()) { chartClose(); radioClose(); if (document.getElementById('fish-panel').classList.contains('show')) fishCardClose(false); return true; }
   if (!arsenal.outside || e.metaKey || e.ctrlKey || e.altKey) return false;
   if (k === 'f') {
@@ -18610,6 +18685,7 @@ function seaKey(e, down) {
   }
   if (k === 'm' && down) { if (CHART.open) chartClose(); else chartOpen(); return true; }
   if (k === 'k' && down) { if (!e.repeat) skyNext(); return true; }
+  if (k === 'c' && down && !e.repeat && crabKey()) return true;
   return false;
 }
 function setupSeaUI() {
@@ -18653,7 +18729,11 @@ const SKY_MODES = [
   { id: 'golden', name: 'Golden hour', icon: '☼', a: [1.1, 0.18, 0.7, 1], sq: 0 },
   { id: 'mist', name: 'Sea mist', icon: '≈', a: [2.8, 0.5, 0.45, 0], sq: 0 },
   { id: 'squall', name: 'Squall', icon: '☂︎', a: [1.35, 0.9, 1.7, 0], sq: 1 },
+  // the weather crab's: whatever its holder sets (kept on this device); the sky button passes it by
+  { id: 'crab', name: 'Crab’s weather', icon: '✦', a: [1.0, 0.3, 1.0, 0], sq: 0 },
 ];
+try { const v = JSON.parse(localStorage.getItem('tiki-sky-crab-v1') || 'null'); const m = SKY_MODES[SKY_MODES.length - 1];
+  if (v && Array.isArray(v.a) && v.a.length === 4 && v.a.every(Number.isFinite)) { m.a = v.a; m.sq = Math.max(0, Math.min(1, +v.sq || 0)); } } catch (e) {}
 // (t0: each visit starts in a fair spell, a little different each time, and the clouds build from there)
 const SKY = { mode: 0, t0: -140 + Math.random() * 120, sunW: -1, sq: 0, tgt: new THREE.Vector4(), shown: '' };
 try { const i = SKY_MODES.findIndex(m => m.id === localStorage.getItem('tiki-sky-v1')); if (i >= 0) SKY.mode = i; } catch (e) {}
@@ -18679,7 +18759,7 @@ function skyTarget(t) {
 function updateAtmo(dt, t) {
   const A = _beachAtmo.value, B = _beachAtmoB.value;
   const sq = skyTarget(t);
-  const k = 1 - Math.exp(-Math.min(dt, 0.25) / 3.5);
+  const k = 1 - Math.exp(-Math.min(dt, 0.25) / (_crabPanelOn ? 1.2 : 3.5));   // (with the crab in hand, the sky answers quicker)
   A.lerp(SKY.tgt, k);
   SKY.sq += (sq - SKY.sq) * k;
   // the cloud deck drifts on the wind, faster as it blows
@@ -18717,7 +18797,7 @@ function skyUI() {
   if (SKY.shown !== key) { SKY.shown = key; b.textContent = m.icon + ' ' + m.name; b.setAttribute('aria-label', 'Sky: ' + m.name + ' — tap for the next'); }
 }
 function skyNext() {
-  SKY.mode = (SKY.mode + 1) % SKY_MODES.length;
+  do SKY.mode = (SKY.mode + 1) % SKY_MODES.length; while (SKY_MODES[SKY.mode].id === 'crab');
   try { localStorage.setItem('tiki-sky-v1', SKY_MODES[SKY.mode].id); } catch (e) {}
   const m = SKY_MODES[SKY.mode];
   flashCustomHint('Sky: ' + m.name + (m.id === 'auto' ? ' — it clears, hazes and clouds over by itself' : ''), 2400);
@@ -19157,122 +19237,6 @@ async function skDrawSpread() {
   CB.spreadTex.needsUpdate = true;
 }
 
-function birdGeometry(kind) {
-  const A = { p: [], n: [], u: [], c: [] };
-  const part = (geo, m, col, belly) => {
-    const g = geo.toNonIndexed(); const P = g.attributes.position, N = g.attributes.normal;
-    const nm = new THREE.Matrix3().getNormalMatrix(m), v = new THREE.Vector3(), n = new THREE.Vector3();
-    for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i); const ly = v.y; v.applyMatrix4(m);
-      n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      A.p.push(v.x, v.y, v.z); A.n.push(n.x, n.y, n.z); A.u.push(0.5, 0.5);
-      const cc = belly && ly < -0.15 ? belly : col;
-      A.c.push(cc[0], cc[1], cc[2]);
-    }
-    g.dispose(); geo.dispose();
-  };
-  const M = (x, y, z, sx, sy, sz, rz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz || 0)), new THREE.Vector3(sx, sy, sz));
-  // a rod from a to b
-  const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const rod = (a, b, r0, r1, col) => {
-    const d = b.clone().sub(a), len = d.length();
-    const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.multiplyScalar(1 / len));
-    part(new THREE.CylinderGeometry(r1, r0, len, 5), new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, V(1, 1, 1)), col);
-  };
-  // a flat triangle seen from both sides (sails)
-  const tri = (a, b, c, col) => {
-    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-    for (const [P, sg] of [[[a, b, c], 1], [[a, c, b], -1]]) {
-      for (const v of P) { A.p.push(v.x, v.y, v.z); A.n.push(n.x * sg, n.y * sg, n.z * sg); A.u.push(0.5, 0.5); A.c.push(col[0], col[1], col[2]); }
-    }
-  };
-  // a sail: luff (tack to head) and leech (clew to head), bellied to leeward
-  const sail = (tack, head, clew, belly, rows, cols) => {
-    const at = (k, j) => {
-      const a = k / rows, l = tack.clone().lerp(head, a), e = clew.clone().lerp(head, a);
-      const m = l.clone().lerp(e, j / 2);
-      return j === 1 ? m.addScaledVector(belly, 1 - a) : m;
-    };
-    for (let k = 0; k < rows; k++) {
-      const col = cols(k);
-      for (let j = 0; j < 2; j++) {
-        tri(at(k, j), at(k, j + 1), at(k + 1, j + 1), col);
-        if (k + 1 < rows) tri(at(k, j), at(k + 1, j + 1), at(k + 1, j), col);
-      }
-    }
-  };
-  if (kind === 'crab') {
-    // ~0.2 m across; faces +x, walks sideways (along z)
-    const shell = [0.86, 0.33, 0.13], belly = [0.96, 0.84, 0.66], dark = [0.06, 0.05, 0.05], leg = [0.8, 0.32, 0.13];
-    part(new THREE.SphereGeometry(1, 10, 6), M(0, 0.05, 0, 0.062, 0.03, 0.092), shell, belly);
-    for (const sz of [-1, 1]) {
-      rod(V(0.04, 0.045, sz * 0.05), V(0.085, 0.05, sz * 0.075), 0.009, 0.007, shell);
-      part(new THREE.SphereGeometry(1, 6, 4), M(0.105, 0.05, sz * 0.07, 0.038, 0.02, 0.024), shell);
-      rod(V(0.045, 0.07, sz * 0.022), V(0.05, 0.1, sz * 0.026), 0.004, 0.004, shell);
-      part(new THREE.SphereGeometry(1, 5, 4), M(0.05, 0.105, sz * 0.026, 0.011, 0.011, 0.011), dark);
-      for (const x of [-0.045, -0.012, 0.022]) {
-        rod(V(x, 0.045, sz * 0.08), V(x - 0.01, 0.06, sz * 0.13), 0.006, 0.005, leg);
-        rod(V(x - 0.01, 0.06, sz * 0.13), V(x - 0.02, 0.0, sz * 0.165), 0.005, 0.003, leg);
-      }
-    }
-  } else if (kind === 'piper') {
-    const back = [0.55, 0.49, 0.41], white = [0.93, 0.92, 0.89], dark = [0.1, 0.09, 0.08];
-    part(new THREE.SphereGeometry(1, 8, 6), M(0, 0.1, 0, 0.1, 0.05, 0.055, -0.12), back, white);
-    part(new THREE.SphereGeometry(1, 6, 5), M(0.085, 0.135, 0, 0.032, 0.03, 0.03), back, white);
-    part(new THREE.CylinderGeometry(0.003, 0.005, 0.055, 4), M(0.135, 0.13, 0, 1, 1, 1, Math.PI / 2 + 0.25), dark);
-    for (const z of [-0.016, 0.016]) part(new THREE.CylinderGeometry(0.004, 0.004, 0.07, 4), M(0.005, 0.035, z, 1, 1, 1), dark);
-  } else {
-    const white = [0.95, 0.95, 0.94], wing = [0.6, 0.63, 0.67], dark = [0.08, 0.08, 0.08], beak = [0.92, 0.75, 0.2], leg = [0.86, 0.66, 0.5];
-    part(new THREE.SphereGeometry(1, 10, 7), M(0, 0.2, 0, 0.21, 0.09, 0.09, -0.08), white);
-    part(new THREE.BoxGeometry(0.3, 0.025, 0.2), M(-0.03, 0.235, 0, 1, 1, 1, -0.1), wing);
-    part(new THREE.BoxGeometry(0.08, 0.02, 0.12), M(-0.21, 0.21, 0, 1, 1, 1, -0.1), dark);
-    part(new THREE.SphereGeometry(1, 8, 6), M(0.19, 0.27, 0, 0.06, 0.055, 0.055), white);
-    part(new THREE.ConeGeometry(0.014, 0.07, 5), M(0.27, 0.265, 0, 1, 1, 1, -Math.PI / 2), beak);
-    for (const z of [-0.035, 0.035]) part(new THREE.CylinderGeometry(0.006, 0.006, 0.13, 4), M(0.0, 0.065, z, 1, 1, 1), leg);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3));
-  g.computeBoundingSphere();
-  return g;
-}
-const N_PIPERS = 7, N_GULLS = 3, N_CRABS = 7;
-function ensureShorebirds() {
-  if (arsenal.birds) return arsenal.birds;
-  const mat = extMaterial(null, 0xffffff, { vertexColors: true });
-  const pipers = new THREE.InstancedMesh(birdGeometry('piper'), mat, N_PIPERS);
-  const gulls = new THREE.InstancedMesh(birdGeometry('gull'), mat, N_GULLS);
-  // the crabs and the catamaran share the birds' material and program
-  const crabs = new THREE.InstancedMesh(birdGeometry('crab'), mat, N_CRABS);
-  const boatMesh = new THREE.InstancedMesh(tikiPlaceholder(), mat, 1);   // (her shape is built over the next few frames)
-  for (const m of [pipers, gulls, crabs, boatMesh]) { m.frustumCulled = false; m.raycast = () => {}; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
-  const group = new THREE.Group();
-  group.add(pipers); group.add(gulls); group.add(crabs); group.add(boatMesh);
-  group.visible = false;
-  addToRawScene(group);
-  const birds = [];
-  for (let i = 0; i < N_PIPERS + N_GULLS; i++) {
-    const gull = i >= N_PIPERS;
-    const k = gull ? i - N_PIPERS - (N_GULLS - 1) / 2 : i - (N_PIPERS - 1) / 2;
-    birds.push({ gull, s: 0, l: 0, home: k * (gull ? 6 : 1.6) + (Math.random() - 0.5), off: 0.5 + Math.random() * 0.9,
-      yaw: Math.random() * 6.28, peck: 0, phase: Math.random() * 6.28, tx: 0, tl: 0, wait: Math.random() * 3, placed: false });
-  }
-  const crabStates = [];
-  for (let i = 0; i < N_CRABS; i++) {
-    crabStates.push({ s: 0, l: 0, home: (i - (N_CRABS - 1) / 2) * 2.4 + (Math.random() - 0.5), yaw: Math.random() * 6.28,
-      tx: 0, tl: 0, wait: Math.random() * 2, sink: 0, hidden: 0, phase: Math.random() * 6.28, placed: false });
-  }
-  arsenal.birds = { group, pipers, gulls, crabs, boatMesh, birds, crabStates, mat, frameHole: null, F: null };
-  if (!arsenal.boat) arsenal.boat = { placed: false, hole: null, lx: 0, lz: 0, hx: 1, hz: 0, aboard: false, armed: true,
-    vx: 0, vz: 0, speed: 0, tween: null, baseY: 1.65, inside: false, bob: 0 };
-  ensureCabinShell(group);
-  arsenal.boatJobOut = {};
-  arsenal.boatJob = tikiGeometryJob(arsenal.boatJobOut);
-  return arsenal.birds;
-}
 // A unit icosphere as shared vertices and triangles (the stones are smooth-shaded)
 const _icoU = {};
 function icoSphere(detail) {
@@ -19577,14 +19541,470 @@ function buildReef(B, h) {
   B.reef = m;
 }
 const _bQ = new THREE.Quaternion(), _bE = new THREE.Euler(0, 0, 0, 'YXZ'), _bP = new THREE.Vector3(), _bS = new THREE.Vector3(1, 1, 1), _bM = new THREE.Matrix4();
+/* ── The beach's creatures: their shapes ──
+   Every creature is a few rigid parts (a body, a head, wings, legs), each part one InstancedMesh on the birds'
+   material and program, one instance per creature (or per leg); each frame poses the parts. A part is built here
+   from ellipsoids and rods with their colours baked in. Tony and Vinny, the cartoon pair, get an ink line: each
+   piece again, pushed out along its normals and turned inside out, in near-black. A colour lifted past 4 makes
+   its own light (EXT_FRAG): the weather crab's glow. */
+const CR_INK = [0.035, 0.03, 0.045];
+const crHex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+const crGlow = (c, k) => [5 + c[0] * (k || 1), 5 + c[1] * (k || 1), 5 + c[2] * (k || 1)];
+const _cgV = new THREE.Vector3(), _cgN = new THREE.Vector3(), _cgL = new THREE.Vector3();
+function partsGeo(build, ink0) {
+  const A = { p: [], n: [], c: [] };
+  const emit = (geo, m, col, ink) => {
+    const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, N = g.attributes.normal;
+    const nm = new THREE.Matrix3().getNormalMatrix(m), base = A.p.length;
+    for (let i = 0; i < P.count; i++) {
+      _cgL.fromBufferAttribute(P, i); _cgV.copy(_cgL).applyMatrix4(m);
+      _cgN.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      const c = typeof col === 'function' ? col(_cgL, _cgV) : col;
+      A.p.push(_cgV.x, _cgV.y, _cgV.z); A.n.push(_cgN.x, _cgN.y, _cgN.z); A.c.push(c[0], c[1], c[2]);
+    }
+    // the ink line: the same triangles a little proud of the surface, wound the other way round, so only their far
+    // side shows, as a rim round the piece
+    if (ink > 0) {
+      const p = A.p, n = A.n, end = p.length;
+      for (let i = base; i < end; i += 9) for (const k of [0, 6, 3]) {
+        const j = i + k;
+        p.push(p[j] + n[j] * ink, p[j + 1] + n[j + 1] * ink, p[j + 2] + n[j + 2] * ink);
+        n.push(n[j], n[j + 1], n[j + 2]); A.c.push(CR_INK[0], CR_INK[1], CR_INK[2]);
+      }
+    }
+    if (g !== geo) g.dispose();
+    geo.dispose();
+  };
+  const T = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion(), Eu = new THREE.Euler();
+  const M = (c, rot, s) => new THREE.Matrix4().compose(T.set(c[0], c[1], c[2]),
+    Q.setFromEuler(Eu.set(rot ? rot[0] : 0, rot ? rot[1] : 0, rot ? rot[2] : 0, 'YZX')), S.set(s[0], s[1], s[2]));
+  const inkOf = (o) => (o.ink === undefined ? ink0 : o.ink);
+  build({
+    // an ellipsoid: centre, radii, colour (or a function of the unit sphere's point), rot as [roll, yaw, pitch];
+    // o.sq squares it off in plan (a ghost crab's box of a shell): 1 is round, less is boxier
+    ell(c, r, col, o = {}) {
+      const sg = o.seg || [10, 7], g = new THREE.SphereGeometry(1, sg[0], sg[1]);
+      if (o.sq) {
+        const P = g.attributes.position;
+        for (let i = 0; i < P.count; i++) {
+          const x = P.getX(i), z = P.getZ(i);
+          P.setX(i, Math.sign(x) * Math.pow(Math.abs(x), o.sq)); P.setZ(i, Math.sign(z) * Math.pow(Math.abs(z), o.sq));
+        }
+        g.computeVertexNormals();
+      }
+      emit(g, M(c, o.rot, r), col, inkOf(o));
+    },
+    // a ring (a scarf, a collar): centre, ring radius, tube radius, colour; s squashes it, rot turns it (it lies flat)
+    ring(c, R, r, col, o = {}) {
+      const g = new THREE.TorusGeometry(R, r, o.seg ? o.seg[1] : 6, o.seg ? o.seg[0] : 18);
+      g.rotateX(Math.PI / 2);
+      emit(g, M(c, o.rot, o.s || [1, 1, 1]), col, inkOf(o));
+    },
+    // a rod from a to b, radius r0 at a and r1 at b; o.tip colours the far end from o.at (0..1 along it)
+    rod(a, b, r0, r1, col, o = {}) {
+      const A3 = new THREE.Vector3(a[0], a[1], a[2]), B3 = new THREE.Vector3(b[0], b[1], b[2]), d = B3.clone().sub(A3), len = d.length();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.multiplyScalar(1 / len));
+      const m = new THREE.Matrix4().compose(A3.clone().add(B3).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1));
+      const at = o.at === undefined ? 0.7 : o.at;
+      const cf = o.tip ? (L) => (L.y > len * (at - 0.5) ? o.tip : col) : col;
+      emit(new THREE.CylinderGeometry(r1, r0, len, o.seg || 6, 1, false), m, cf, inkOf(o));
+    },
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(A.p.length / 3 * 2).fill(0.5), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3));
+  g.computeBoundingSphere();
+  return g;
+}
+// a little speckle, the same every build (a crab's shell, a piper's back)
+const crSpeck = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
+
+/* Crabs: ~0.13 m across, facing +x, walking sideways (along z). Their legs are a part of their own. */
+const CRAB_KINDS = {
+  // the ghost crab: a pale box of a shell the colour of dry sand, its eyes up on tall stalks, one claw much the bigger
+  ghost: { shell: crHex('#e2d5b6'), shell2: crHex('#b7a37c'), belly: crHex('#f3ecdc'), leg: crHex('#e6dbc2'), leg2: crHex('#bfae8a'), joint: crHex('#a8946e'),
+    eye: crHex('#141112'), stalk: crHex('#d9cba9'), claw: crHex('#f6f0e2'), clawTip: crHex('#6f5f4a'), big: 1.45, sq: 0.62, stalkH: 1, shellR: [0.047, 0.021, 0.06] },
+  // the red crab: a wider, rounder shell, glossy red, its legs banded, short-stalked eyes
+  red: { shell: crHex('#c23b1b'), shell2: crHex('#7c1f0e'), belly: crHex('#ecc196'), leg: crHex('#d0552c'), leg2: crHex('#8f2a12'), joint: crHex('#f0b060'),
+    eye: crHex('#151012'), stalk: crHex('#c04a26'), claw: crHex('#c83c1c'), clawTip: crHex('#2a1410'), big: 1.15, sq: 0.85, stalkH: 0.55, shellR: [0.05, 0.022, 0.07] },
+  glow: { shell: crHex('#2a1d55'), shell2: crHex('#3a2a78'), belly: crHex('#3c3170'), leg: crGlow([0.1, 0.55, 0.6]), leg2: crHex('#2e2266'), joint: crGlow([0.35, 0.95, 0.9]),
+    eye: crGlow([1.0, 0.82, 0.3]), stalk: crGlow([0.2, 0.7, 0.75]), claw: crHex('#3a2a78'), clawTip: crGlow([0.4, 1.0, 0.95]), big: 1.2,
+    spot: crGlow([0.1, 0.72, 0.7]), rim: crGlow([0.4, 0.28, 0.82]), sq: 0.8, stalkH: 0.8, shellR: [0.05, 0.022, 0.066] },
+};
+function crabBodyGeo(kind) {
+  const K = CRAB_KINDS[kind], R = K.shellR;
+  return partsGeo((P) => {
+    // the carapace: a low dome, squared off in front, mottled; the weather crab's is dark, starred with glowing spots
+    // and ringed with a glowing rim
+    P.ell([0, 0.042, 0], R, (L, W) => {
+      if (K.spot) {
+        if (Math.abs(L.y) < 0.28) return K.rim;
+        if (L.y > 0.2 && crSpeck(Math.round(L.x * 4), Math.round(L.z * 4), 1) > 0.55) return K.spot;
+        return K.shell;
+      }
+      if (L.y > 0.2 && Math.abs(L.z) < 0.5 && Math.abs(L.x + 0.1) < 0.22) return K.shell2;   // the groove across the back
+      return L.y > 0.3 && crSpeck(W.x * 60, W.z * 60, 2) > 0.7 ? K.shell2 : K.shell;
+    }, { seg: [16, 9], sq: K.sq });
+    P.ell([R[0] * 0.72, 0.045, 0], [0.014, 0.012, R[2] * 0.8], K.shell2, { seg: [10, 6], sq: 0.8 });   // the brow
+    P.ell([0, 0.033, 0], [R[0] * 0.9, 0.012, R[2] * 0.88], K.belly, { seg: [12, 5], sq: K.sq });
+    for (const sz of [-1, 1]) {
+      // eyes on their stalks, standing up off the front of the shell
+      const eh = 0.022 + 0.03 * K.stalkH;
+      P.rod([R[0] * 0.78, 0.05, sz * 0.022], [R[0] * 0.86, 0.05 + eh, sz * 0.03], 0.0036, 0.0032, K.stalk, { seg: 5 });
+      P.ell([R[0] * 0.87, 0.052 + eh, sz * 0.031], [0.0068, 0.0065 + 0.007 * K.stalkH, 0.0068], K.eye, { seg: [7, 5] });
+      // the claws, folded in front of the mouth, fingers pointing in: one bigger than the other
+      const k = sz > 0 ? K.big : 1 / K.big, z0 = sz * R[2] * 0.62;
+      P.rod([R[0] * 0.6, 0.034, z0], [R[0] + 0.012, 0.03, z0 + sz * 0.008], 0.0062, 0.0058, K.claw, { seg: 6 });          // the arm
+      P.ell([R[0] + 0.012, 0.03, z0 + sz * 0.008], [0.008, 0.008, 0.008], K.claw, { seg: [6, 5] });                        // the wrist
+      const px = R[0] + 0.022 + 0.004 * k, pz = z0 - sz * 0.002;
+      P.ell([px, 0.034, pz], [0.017 * k, 0.012 * k, 0.0095 * k], K.claw, { rot: [0, sz * 0.75, 0.1], seg: [9, 7] });     // the palm
+      // the fingers: a fixed one below and a hinged one above, a gap between, dark at the tips
+      const fx = px + 0.012 * k, fz = pz - sz * 0.01 * k;
+      P.rod([fx, 0.029, fz], [fx + 0.006 * k, 0.027, fz - sz * 0.022 * k], 0.0052 * k, 0.0011, K.claw, { seg: 5, tip: K.clawTip, at: 0.72 });
+      P.rod([fx - 0.002, 0.041 * (0.95 + 0.05 * k), fz], [fx + 0.007 * k, 0.038, fz - sz * 0.02 * k], 0.0048 * k, 0.001, K.claw, { seg: 5, tip: K.clawTip, at: 0.72 });
+    }
+  }, 0);
+}
+// one walking leg, the right side's (it reaches out along +z from its hip): a broad first joint up and out to the knee,
+// then down, and a pointed last joint to the sand
+function crabLegGeo(kind) {
+  const K = CRAB_KINDS[kind];
+  return partsGeo((P) => {
+    P.ell([0, 0.016, 0.024], [0.0075, 0.0058, 0.028], K.leg, { rot: [-0.58, 0, 0], seg: [7, 5] });
+    P.ell([0, 0.032, 0.047], [0.0055, 0.0055, 0.0055], K.joint, { seg: [5, 4] });
+    P.rod([0, 0.032, 0.047], [0, 0.005, 0.074], 0.0052, 0.0042, K.leg2, { seg: 5 });
+    P.rod([0, 0.005, 0.074], [0, -0.038, 0.086], 0.0042, 0.0009, K.leg, { seg: 5, tip: K.joint, at: 0.8 });
+  }, 0);
+}
+const CRAB_HIPS = [[0.026, 0.55], [0.009, 0.2], [-0.009, -0.17], [-0.026, -0.52]];   // x along the body, and how far each leg splays forward
+
+/* The sandpipers (sanderlings): grey above, white below, a black bill; their legs run */
+function piperBodyGeo() {
+  const back = crHex('#958a7c'), white = crHex('#f1efe9'), dark = crHex('#1a1714'), wing = crHex('#655c52');
+  return partsGeo((P) => {
+    P.ell([0, 0.075, 0], [0.072, 0.038, 0.04], (L, W) => (L.y > -0.05 ? (crSpeck(W.x * 90, W.z * 90, 3) > 0.75 ? wing : back) : white), { rot: [0, 0, -0.1] });
+    P.ell([0.062, 0.1, 0], [0.027, 0.025, 0.024], (L) => (L.y > -0.1 ? back : white));
+    P.rod([0.085, 0.099, 0], [0.13, 0.093, 0], 0.0038, 0.0018, dark, { seg: 4 });
+    for (const sz of [-1, 1]) P.ell([0.075, 0.106, sz * 0.017], [0.004, 0.004, 0.004], dark, { seg: [5, 4] });
+    for (const sz of [-1, 1]) P.ell([-0.022, 0.088, sz * 0.026], [0.055, 0.012, 0.016], wing, { rot: [0, sz * 0.08, -0.12] });
+    P.ell([-0.07, 0.083, 0], [0.028, 0.009, 0.018], wing);
+  }, 0);
+}
+function piperLegGeo() {
+  const dark = crHex('#1c1916');
+  return partsGeo((P) => {
+    P.rod([0, 0, 0], [0.002, -0.05, 0], 0.0034, 0.003, dark, { seg: 4 });
+    P.ell([0.008, -0.051, 0], [0.012, 0.002, 0.006], dark, { seg: [5, 3] });
+  }, 0);
+}
+const PIPER_HIP = [-0.002, 0.052, 0.012];
+
+/* The gulls: white, a grey mantle, black wingtips with a white mirror, a yellow bill with its red spot; long wings */
+function gullBodyGeo() {
+  const white = crHex('#f4f4f1'), grey = crHex('#9aa3ad'), bill = crHex('#e9c23c'), red = crHex('#d0402a'), dark = crHex('#151515'), tail = crHex('#ecece8');
+  const y = -0.022;   // (built a little lower than it was, on shorter legs)
+  return partsGeo((P) => {
+    P.ell([0, 0.17 + y, 0], [0.19, 0.072, 0.074], white, { rot: [0, 0, -0.06], seg: [12, 8] });
+    P.ell([-0.025, 0.2 + y, 0], [0.15, 0.04, 0.066], grey, { rot: [0, 0, -0.06] });
+    P.ell([0.13, 0.2 + y, 0], [0.055, 0.044, 0.05], white, { rot: [0, 0, 0.6] });   // the neck
+    P.ell([0.168, 0.238 + y, 0], [0.062, 0.048, 0.046], white, { rot: [0, 0, -0.12] });
+    // a stout yellow bill, hooked at the tip, with its red spot
+    P.ell([0.245, 0.227 + y, 0], [0.042, 0.012, 0.0105], bill, { rot: [0, 0, -0.08], seg: [8, 5] });
+    P.ell([0.262, 0.214 + y, 0], [0.02, 0.009, 0.008], bill, { rot: [0, 0, 0.25], seg: [6, 4] });
+    P.ell([0.284, 0.222 + y, 0], [0.008, 0.008, 0.007], bill, { seg: [5, 4] });
+    P.ell([0.265, 0.209 + y, 0], [0.0075, 0.006, 0.0085], red, { seg: [5, 4] });
+    for (const sz of [-1, 1]) P.ell([0.196, 0.25 + y, sz * 0.039], [0.0075, 0.0075, 0.005], dark, { seg: [5, 4] });
+    P.ell([-0.2, 0.18 + y, 0], [0.075, 0.014, 0.045], tail, { rot: [0, 0, 0.08] });
+  }, 0);
+}
+// a wing from its shoulder, reaching out along +z (the right one) or -z (the left)
+function gullWingGeo(sg) {
+  const grey = crHex('#9aa3ad'), black = crHex('#161616'), white = crHex('#f4f4f1');
+  return partsGeo((P) => {
+    P.ell([0, 0, sg * 0.14], [0.072, 0.012, 0.15], (L) => (L.x < -0.55 ? white : grey), { seg: [10, 6] });
+    P.ell([-0.025, 0, sg * 0.35], [0.055, 0.01, 0.12], grey, { rot: [0, sg * 0.12, 0] });
+    P.ell([-0.045, 0, sg * 0.46], [0.04, 0.009, 0.07], black, { rot: [0, sg * 0.2, 0] });
+    P.ell([-0.048, 0.006, sg * 0.49], [0.012, 0.005, 0.014], white, { seg: [5, 4] });
+  }, 0);
+}
+function gullLegGeo() {
+  const pink = crHex('#d9a48e');
+  return partsGeo((P) => {
+    P.rod([0, 0, 0], [0.005, -0.078, 0], 0.0075, 0.0065, pink, { seg: 5 });
+    P.ell([0.02, -0.08, 0], [0.026, 0.004, 0.017], pink, { seg: [6, 3] });
+  }, 0);
+}
+const GULL_SHOULDER = [0.02, 0.193, 0.055], GULL_HIP = [0.0, 0.083, 0.032];
+
+/* Tony Gabbiano and Vinny Corvo, of the Sperm Racer series, as their cards draw them: a big round head over a round
+   body, eyes half the face, ink round everything. Tony: a gull with a spray tan, a frosted crest, his shades parked in
+   it, a stolen fry in his beak and a gold chain. Vinny: a crow, navy and blue, a red scarf, an arcade token in his beak. */
+const TONY = {
+  orange: crHex('#e8742c'), lid: crHex('#c8601f'), hair: crHex('#2a180a'), frost: crHex('#fbe9a8'), white: crHex('#fbfaf4'),
+  belly: crHex('#d6d1dc'), grey: crHex('#a9b4c3'), black: crHex('#1c1a22'), beak: crHex('#ffab12'), beakD: crHex('#f0921a'),
+  red: crHex('#e2412f'), gold: crHex('#ffc935'), fry: crHex('#ffe793'), fryD: crHex('#d8962c'), pink: crHex('#d2356f'),
+  leg: crHex('#ff7f1c'), pupil: crHex('#141016'),
+};
+const VINNY = {
+  navy: crHex('#1d203a'), navy2: crHex('#2a3155'), blue: crHex('#505a98'), ice: crHex('#97bfe1'), cream: crHex('#fff2c9'),
+  pupil: crHex('#0e0c1e'), beak: crHex('#3f4a6c'), beakL: crHex('#a4bdd1'), scarf: crHex('#f63726'), scarfD: crHex('#b8241a'),
+  gold: crHex('#ffcf3b'), gold2: crHex('#f0b524'), star: crHex('#af5512'), leg: crHex('#2a2f4a'), mouth: crHex('#480e22'),
+};
+const TOON_INK = 0.0085;
+// the eyes the cards give them: a big white, a tall pupil with a star of light, and (Tony) an orange lid half down
+function toonEye(P, c, r, sz, white, pupil, lid, k) {
+  P.ell(c, r, white, { rot: [0, sz * 0.3, 0], ink: TOON_INK * 0.7 });
+  P.ell([c[0] + r[0] * 0.75, c[1] - r[1] * 0.18, c[2] + sz * r[2] * 0.08], [r[0] * 0.4, r[1] * 0.62, r[2] * 0.6], pupil, { rot: [0, sz * 0.3, 0], ink: 0 });
+  P.ell([c[0] + r[0] * 1.05, c[1] + r[1] * 0.12, c[2] - sz * r[2] * 0.12], [r[0] * 0.18, r[1] * 0.17, r[2] * 0.17], white, { ink: 0, seg: [6, 5] });
+  if (lid) P.ell([c[0] + r[0] * 0.1, c[1] + r[1] * 0.56 * k, c[2]], [r[0] * 1.1, r[1] * 0.5, r[2] * 1.08], lid, { rot: [0, sz * 0.3, 0], ink: TOON_INK * 0.7 });
+}
+function tonyBodyGeo() {
+  const C = TONY;
+  return partsGeo((P) => {
+    // a round white breast, a grey back to a short rump, and the fan: white, banded black
+    P.ell([0.01, 0.2, 0], [0.15, 0.142, 0.135], (L) => (L.y < -0.45 ? C.belly : C.white), { seg: [14, 10] });
+    P.ell([-0.065, 0.245, 0], [0.11, 0.08, 0.12], C.grey, { rot: [0, 0, 0.3], seg: [12, 8] });
+    for (const z of [-0.04, 0, 0.04]) P.ell([-0.19, 0.25 + Math.abs(z) * 0.2, z], [0.07, 0.014, 0.026], (L) => (L.x < -0.25 && L.x > -0.7 ? C.black : C.white),
+      { rot: [0, -z * 4, -0.45], seg: [8, 5] });
+    // the gold chain round his neck, and the red horn for luck
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      P.ell([0.06 + 0.098 * Math.cos(a), 0.325 - 0.035 * Math.cos(a), 0.098 * Math.sin(a)], [0.017, 0.013, 0.017], C.gold, { seg: [6, 4], ink: 0.004 });
+    }
+    P.rod([0.158, 0.288, 0.0], [0.17, 0.238, 0.008], 0.011, 0.002, C.red, { seg: 6, ink: 0.004 });
+  }, TOON_INK);
+}
+function tonyHeadGeo() {
+  const C = TONY, H = [0.03, 0.13, 0];
+  return partsGeo((P) => {
+    P.ell(H, [0.155, 0.15, 0.158], C.orange, { seg: [16, 12] });
+    // the crest: a crown of dark spikes, frosted at the tips, swept back, on a dark pompadour
+    P.ell([0.0, 0.235, 0], [0.12, 0.06, 0.13], C.hair, { rot: [0, 0, 0.15] });
+    for (let i = 0; i < 7; i++) {
+      const f = -1.15 + i * (2.3 / 6), cy = Math.cos(f), cz = Math.sin(f);
+      const b = [H[0] - 0.035, H[1] + 0.135 * cy, 0.135 * cz], len = 0.085 + 0.02 * Math.cos(f * 1.4);
+      P.rod(b, [b[0] - 0.04 * cy, b[1] + len * cy, b[2] + len * cz * 1.05], 0.032, 0.0, C.hair, { seg: 6, tip: C.frost, at: 0.62 });
+    }
+    // his shades, parked up in the hair
+    P.rod([0.125, 0.235, -0.1], [0.125, 0.235, 0.1], 0.011, 0.011, C.white, { seg: 6, ink: 0.005 });
+    for (const sz of [-1, 1]) P.ell([0.138, 0.226, sz * 0.05], [0.014, 0.024, 0.04], C.pink, { rot: [0, 0, -0.55], ink: 0.005 });
+    // eyes, cocky: big, half-lidded
+    for (const sz of [-1, 1]) toonEye(P, [0.13, 0.128, sz * 0.058], [0.04, 0.074, 0.052], sz, C.white, C.pupil, C.lid, 1);
+    for (const sz of [-1, 1]) P.rod([0.163, 0.222, sz * 0.016], [0.148, 0.232, sz * 0.1], 0.007, 0.0062, C.pupil, { seg: 5, ink: 0 });
+    // the beak, broad and yellow, hooked at the tip, the red spot on its lower half, and the fry where the toothpick was
+    P.ell([0.2, 0.052, 0], [0.092, 0.032, 0.074], C.beak, { rot: [0, 0, -0.1] });
+    P.ell([0.278, 0.036, 0], [0.022, 0.03, 0.034], C.beak, { rot: [0, 0, -0.55] });
+    P.ell([0.185, 0.014, 0], [0.072, 0.024, 0.058], C.beakD, { rot: [0, 0, 0.1] });
+    P.ell([0.243, 0.006, 0.0], [0.012, 0.01, 0.012], C.red, { seg: [6, 5], ink: 0.004 });
+    P.rod([0.205, 0.03, 0.055], [0.292, 0.058, 0.138], 0.0095, 0.0095, C.fry, { seg: 4, tip: C.fryD, at: 0.88, ink: 0.005 });
+  }, TOON_INK);
+}
+// his wings hang at his sides from the shoulder (along -y); a raised wing swings out about x
+function tonyWingGeo(sg) {
+  const C = TONY;
+  return partsGeo((P) => {
+    P.ell([-0.01, -0.085, sg * 0.004], [0.075, 0.1, 0.024], C.grey, { rot: [0, 0, -0.3], seg: [10, 8] });
+    // the primaries: four black feathers, a white spot on each
+    for (let i = 0; i < 4; i++) {
+      const x = -0.03 - i * 0.022, y = -0.17 + i * 0.012;
+      P.ell([x, y, sg * 0.006], [0.02, 0.05, 0.012], C.black, { rot: [0, 0, -0.35 - i * 0.12], seg: [7, 5] });
+      P.ell([x - 0.004, y - 0.025, sg * 0.016], [0.007, 0.009, 0.004], C.white, { ink: 0, seg: [5, 4] });
+    }
+  }, TOON_INK);
+}
+function toonLegGeo(col, web) {
+  return partsGeo((P) => {
+    P.rod([0, 0, 0], [0.008, -0.088, 0], 0.012, 0.011, col, { seg: 6 });
+    if (web) P.ell([0.035, -0.095, 0], [0.045, 0.009, 0.036], col, { seg: [8, 4] });
+    else for (const a of [-0.45, 0, 0.45]) P.rod([0.008, -0.094, 0], [0.008 + 0.05 * Math.cos(a), -0.097, 0.05 * Math.sin(a)], 0.006, 0.004, col, { seg: 4 });
+  }, TOON_INK * 0.8);
+}
+function vinnyBodyGeo() {
+  const C = VINNY;
+  return partsGeo((P) => {
+    P.ell([0.0, 0.19, 0], [0.135, 0.135, 0.12], (L) => (L.x > 0.55 && L.y > -0.3 ? C.navy2 : C.navy), { seg: [14, 10] });
+    P.ell([-0.06, 0.23, 0], [0.1, 0.07, 0.11], C.blue, { rot: [0, 0, 0.35] });
+    // a crow's long tail, in a fan
+    for (const z of [-0.035, 0, 0.035]) P.ell([-0.2, 0.2 + Math.abs(z) * 0.3, z], [0.095, 0.013, 0.025], (L) => (L.y > 0.3 ? C.blue : C.navy),
+      { rot: [0, -z * 3, -0.3], seg: [8, 5] });
+    // the red scarf: a thick roll round his neck, lower in front, its knot at one side and its two pointed ends
+    // flaring out behind like a cape's collar
+    P.ring([0.035, 0.298, 0], 0.092, 0.03, C.scarf, { rot: [0, 0, -0.32], s: [1, 0.75, 1], seg: [22, 7] });
+    P.ell([0.1, 0.262, 0.07], [0.03, 0.026, 0.024], C.scarfD, { ink: 0.005 });
+    for (const sz of [-1, 1]) {
+      P.ell([-0.06, 0.27, sz * 0.115], [0.075, 0.014, 0.036], C.scarf, { rot: [sz * 0.5, sz * 0.75, 0.35], seg: [8, 5] });
+      P.ell([-0.115, 0.285, sz * 0.15], [0.04, 0.011, 0.022], C.scarfD, { rot: [sz * 0.5, sz * 0.9, 0.45], seg: [7, 4] });
+    }
+  }, TOON_INK);
+}
+function vinnyHeadGeo() {
+  const C = VINNY, H = [0.025, 0.125, 0];
+  return partsGeo((P) => {
+    P.ell(H, [0.145, 0.14, 0.148], C.navy, { seg: [16, 12] });
+    // the spiky crown: navy quills, lit blue
+    for (let i = 0; i < 5; i++) {
+      const f = -0.7 + i * 0.35, cy = Math.cos(f), cz = Math.sin(f);
+      const b = [H[0] - 0.02, H[1] + 0.12 * cy, 0.12 * cz];
+      P.rod(b, [b[0] - 0.07, b[1] + 0.06 * cy, b[2] + 0.06 * cz], 0.026, 0.0, i % 2 ? C.blue : C.navy2, { seg: 5, tip: C.ice, at: 0.8 });
+    }
+    // the eyes: pale patches, the right one bigger (he squints the other), dark pupils with a sparkle
+    toonEye(P, [0.125, 0.135, 0.058], [0.036, 0.07, 0.05], 1, C.cream, C.pupil, null, 0);
+    toonEye(P, [0.13, 0.125, -0.052], [0.03, 0.058, 0.042], -1, C.cream, C.pupil, null, 0);
+    P.rod([0.15, 0.205, 0.015], [0.13, 0.215, 0.095], 0.007, 0.006, C.navy2, { seg: 5, ink: 0 });
+    // the beak: long, slate, a pale ridge
+    P.ell([0.205, 0.075, 0], [0.095, 0.03, 0.05], C.beak, { rot: [0, 0, -0.18] });
+    P.ell([0.215, 0.092, 0], [0.07, 0.01, 0.025], C.beakL, { rot: [0, 0, -0.2], ink: 0 });
+    P.ell([0.19, 0.045, 0], [0.07, 0.018, 0.04], C.mouth, { rot: [0, 0, 0.12] });
+    // the token he never lets go of, held in the corner of his beak, its star turned out to the world
+    const tc = [0.235, 0.05, 0.05], tn = [0.62, 0, 0.78], tq = Math.atan2(tn[0], tn[2]);
+    P.rod([tc[0] - tn[0] * 0.009, tc[1], tc[2] - tn[2] * 0.009], [tc[0] + tn[0] * 0.009, tc[1], tc[2] + tn[2] * 0.009], 0.042, 0.042, C.gold, { seg: 16, ink: 0.005 });
+    for (const sd of [1, -1]) {
+      const f = [tc[0] + tn[0] * 0.0095 * sd, tc[1], tc[2] + tn[2] * 0.0095 * sd];
+      P.ell(f, [0.03, 0.03, 0.002], C.gold2, { rot: [0, tq, 0], seg: [14, 3], ink: 0 });
+      // the star: five points round a hub
+      for (let i = 0; i < 5; i++) {
+        const a = Math.PI / 2 + i * Math.PI * 2 / 5, ux = Math.cos(a), uy = Math.sin(a);
+        const px = f[0] + tn[2] * ux * 0.011 * sd, pz = f[2] - tn[0] * ux * 0.011 * sd;
+        P.ell([px + tn[0] * 0.001 * sd, f[1] + uy * 0.011, pz + tn[2] * 0.001 * sd], [0.0042, 0.012, 0.002], C.star,
+          { rot: [0, tq, sd > 0 ? a - Math.PI / 2 : Math.PI / 2 - a], seg: [5, 3], ink: 0 });
+      }
+      P.ell([f[0] + tn[0] * 0.0012 * sd, f[1], f[2] + tn[2] * 0.0012 * sd], [0.007, 0.007, 0.002], C.star, { rot: [0, tq, 0], seg: [6, 3], ink: 0 });
+    }
+  }, TOON_INK);
+}
+function vinnyWingGeo(sg) {
+  const C = VINNY;
+  return partsGeo((P) => {
+    P.ell([-0.015, -0.08, sg * 0.004], [0.07, 0.1, 0.022], C.navy, { rot: [0, 0, -0.35], seg: [10, 8] });
+    P.ell([-0.01, -0.05, sg * 0.014], [0.045, 0.05, 0.008], C.blue, { rot: [0, 0, -0.35], ink: 0 });
+    // a crow's fingered primaries
+    for (let i = 0; i < 5; i++) {
+      const x = -0.03 - i * 0.02, y = -0.175 + i * 0.008;
+      P.ell([x, y, sg * 0.006], [0.015, 0.06, 0.01], i % 2 ? C.navy2 : C.navy, { rot: [0, 0, -0.3 - i * 0.12], seg: [7, 5] });
+    }
+  }, TOON_INK);
+}
+
+/* ── The beach's creatures: posing them ── */
+const N_PIPERS = 7, N_GULLS = 6, N_MOTES = 10;
+const CRAB_SET = [['ghost', 5], ['red', 3]];
+const _rq = new THREE.Quaternion(), _re = new THREE.Euler(0, 0, 0, 'YZX'), _rv = new THREE.Vector3(), _rs = new THREE.Vector3(1, 1, 1);
+const _rRoot = new THREE.Matrix4(), _rLoc = new THREE.Matrix4(), _rOut = new THREE.Matrix4(), _crP = new THREE.Vector3(), _crQ = new THREE.Vector3();
+const _crHide = new THREE.Matrix4().makeScale(0, 0, 0);
+// a creature's frame: where it stands, its heading (yaw about the up axis), its pitch (nose up, about z) and roll (about x)
+function rigRoot(x, y, z, yaw, pitch, roll, sc) {
+  _re.set(roll, yaw, pitch, 'YZX'); _rq.setFromEuler(_re); _rv.set(x, y, z); _rs.set(sc, sc, sc);
+  return _rRoot.compose(_rv, _rq, _rs);
+}
+// one of its parts, from its joint (in the creature's frame), turned about that joint
+function rigSet(mesh, i, root, px, py, pz, rx, ry, rz, sx, sy, sz) {
+  _re.set(rx, ry, rz, 'YZX'); _rq.setFromEuler(_re); _rv.set(px, py, pz); _rs.set(sx || 1, sy || 1, sz || 1);
+  _rLoc.compose(_rv, _rq, _rs); _rOut.multiplyMatrices(root, _rLoc); mesh.setMatrixAt(i, _rOut);
+}
+function crPart(B, geo, n) {
+  const m = new THREE.InstancedMesh(geo, B.mat, n);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.raycast = () => {};
+  const bs = geo.boundingSphere;
+  m.userData.r = bs.radius + bs.center.length();
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
+  for (let i = 0; i < n; i++) m.setMatrixAt(i, _crHide);
+  B.group.add(m); B.parts.push(m);
+  return m;
+}
+// each part's bounds: round where its instances stand, so a part out of view is not drawn
+function crFit(m) {
+  const a = m.instanceMatrix.array, n = m.count;
+  let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9, sc = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 16, s = Math.abs(a[o]) + Math.abs(a[o + 1]) + Math.abs(a[o + 2]);
+    if (s < 1e-6) continue;
+    sc = Math.max(sc, s);
+    const x = a[o + 12], y = a[o + 13], z = a[o + 14];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const S = m.geometry.boundingSphere;
+  if (x1 < x0) { S.center.set(0, -1e4, 0); S.radius = 0; }
+  else { S.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); S.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + m.userData.r * sc; }
+  m.instanceMatrix.needsUpdate = true;
+}
+const crWorld = (F, s, l) => _crP.set(F.C.x + F.O.x * s + F.L.x * (l - F.cl), 0, F.C.z + F.O.z * s + F.L.z * (l - F.cl));
+// a heading in the beach frame (0 = out to sea, +pi/2 = along +L) as the world yaw of a model facing +x
+const crYaw = (F, a) => Math.atan2(-(F.O.z * Math.cos(a) + F.L.z * Math.sin(a)), F.O.x * Math.cos(a) + F.L.x * Math.sin(a));
+const crAng = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const crPick = (a) => a[Math.floor(Math.random() * a.length)];
+
+function moteGeo() {
+  return partsGeo((P) => { P.ell([0, 0, 0], [1, 1, 1], crGlow([0.55, 1.0, 0.95]), { seg: [4, 2] }); }, 0);
+}
+function ensureShorebirds() {
+  if (arsenal.birds) return arsenal.birds;
+  const mat = extMaterial(null, 0xffffff, { vertexColors: true });
+  const group = new THREE.Group();
+  const B = { group, mat, parts: [], frameHole: null, F: null, banterT: 20 + Math.random() * 15, far: false };
+  B.crabKinds = {};
+  B.crabs = [];
+  for (const [kind, n] of CRAB_SET) {
+    B.crabKinds[kind] = { body: crPart(B, crabBodyGeo(kind), n), legs: crPart(B, crabLegGeo(kind), n * 8) };
+    for (let i = 0; i < n; i++) B.crabs.push({ kind, ix: i, home: 0, s: 0, l: 0, yaw: Math.random() * 6.28, tx: 0, tl: 0, wait: Math.random() * 2,
+      sink: 0, hidden: 0, phase: Math.random() * 6.28, mv: 0, placed: false });
+  }
+  B.crabs.forEach((c, i) => { c.home = (i - (B.crabs.length - 1) / 2) * 2.2 + (Math.random() - 0.5); });
+  B.pipers = crPart(B, piperBodyGeo(), N_PIPERS);
+  B.piperLegs = crPart(B, piperLegGeo(), N_PIPERS * 2);
+  B.gulls = crPart(B, gullBodyGeo(), N_GULLS);
+  B.gullWR = crPart(B, gullWingGeo(1), N_GULLS);
+  B.gullWL = crPart(B, gullWingGeo(-1), N_GULLS);
+  B.gullLegs = crPart(B, gullLegGeo(), N_GULLS * 2);
+  B.birds = [];
+  for (let i = 0; i < N_PIPERS; i++) B.birds.push({ gull: false, ix: i, s: 0, l: 0, home: (i - (N_PIPERS - 1) / 2) * 1.6 + (Math.random() - 0.5),
+    off: 0.5 + Math.random() * 0.9, yaw: Math.random() * 6.28, peck: 0, phase: Math.random() * 6.28, tx: 0, tl: 0, wait: Math.random() * 3, placed: false });
+  for (let i = 0; i < N_GULLS; i++) B.birds.push({ gull: true, ix: i, s: 0, l: 0, h: 0, vs: 0, vl: 0, vh: 0, home: (i - (N_GULLS - 1) / 2) * 6 + (Math.random() - 0.5) * 3,
+    yaw: Math.random() * 6.28, pitch: 0, roll: 0, mode: 'ground', fold: 1, flapPh: Math.random() * 6.28, flapAmt: 0, burst: 0,
+    phase: Math.random() * 6.28, tx: 0, tl: 0, wait: Math.random() * 3, airT: 0, upT: 20 + Math.random() * 90, circ: null, land: null,
+    startAloft: i >= N_GULLS / 2, placed: false });
+  // the weather crab: one of a kind, and it glows
+  B.glowK = { body: crPart(B, crabBodyGeo('glow'), 1), legs: crPart(B, crabLegGeo('glow'), 8) };
+  B.motes = crPart(B, moteGeo(), N_MOTES);
+  B.glow = { s: 0, l: 0, yaw: 0, tx: 0, tl: 0, wait: 1, phase: 0, mv: 0, held: false, placed: false, near: false, dance: 0, x: 0, y: 0, z: 0 };
+  // Tony and Vinny
+  B.toon = [makeToon(B, 'tony'), makeToon(B, 'vinny')];
+  B.glowParts = [B.glowK.body, B.glowK.legs, B.motes];
+  B.gullParts = [B.gulls, B.gullWR, B.gullWL, B.gullLegs];
+  B.vis = -1;
+  const boatMesh = new THREE.InstancedMesh(tikiPlaceholder(), mat, 1);   // (her shape is built over the next few frames)
+  boatMesh.frustumCulled = false; boatMesh.raycast = () => {}; boatMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  group.add(boatMesh);
+  B.boatMesh = boatMesh;
+  group.visible = false;
+  addToRawScene(group);
+  arsenal.birds = B;
+  if (!arsenal.boat) arsenal.boat = { placed: false, hole: null, lx: 0, lz: 0, hx: 1, hz: 0, aboard: false, armed: true,
+    vx: 0, vz: 0, speed: 0, tween: null, baseY: 1.65, inside: false, bob: 0 };
+  ensureCabinShell(group);
+  arsenal.boatJobOut = {};
+  arsenal.boatJob = tikiGeometryJob(arsenal.boatJobOut);
+  return arsenal.birds;
+}
+
 function updateShorebirds(dt, t) {
   const B = arsenal.birds;
-  if (!B || !B.group.visible) return;
+  if (!B) return;
+  if (!B.group.visible) { if (B.glow.held) glowCrabDrop(true); toonSayHide(B); _beachCrabG.value.w = 0; crabUI(false); return; }
   const h = activeBreach();
   if (!h) return;
-  if (B.frameHole !== h) { B.frameHole = h; B.F = beachFrame(h); for (const b of B.birds) b.placed = false; for (const c of B.crabStates) c.placed = false; buildReef(B, h); }
-  const { C, O, L } = B.F;
-  const cl = C.dot(L);
+  if (B.frameHole !== h) {
+    B.frameHole = h; B.F = beachFrame(h); B.F.cl = B.F.C.dot(B.F.L);
+    for (const b of B.birds) b.placed = false;
+    for (const c of B.crabs) c.placed = false;
+    for (const T of B.toon) T.placed = false;
+    B.glow.placed = false;
+    buildReef(B, h);
+  }
+  const F = B.F, { C, O, L } = F;
+  const cl = F.cl, gy = C.y - h.center.y;
   // the visitor in the beach frame
   const ps = (camera.position.x - C.x) * O.x + (camera.position.z - C.z) * O.z;
   const pl = camera.position.x * L.x + camera.position.z * L.z;
@@ -19608,77 +20028,196 @@ function updateShorebirds(dt, t) {
     }
   }
   dt = Math.min(dt, 0.1);
-  for (let i = 0; i < B.birds.length; i++) {
-    const b = B.birds[i];
-    if (!b.placed) {
-      b.placed = true;
-      b.l = cl + b.home;
-      b.s = b.gull ? 9 + Math.random() * 9 : waveEdge(b.l, t).edge - b.off;
-      b.tl = b.l; b.tx = b.s;
-    }
-    let ts = b.tx, tl = b.tl, speed;
+  // far out at sea none of them would show: leave them be, and draw none of it. Out past the reef only the gulls
+  // (big, and up in the sky) would: the little ones on the sand are left be and not drawn (the weather crab stays
+  // with you while you hold it)
+  const dB = Math.hypot(ps - 12, pl - cl);
+  const far = dB > 230 && !B.glow.held, near = !far && dB < 75, glowOn = near || B.glow.held;
+  const vis = (far ? 0 : 1) + (near ? 2 : 0) + (glowOn ? 4 : 0);
+  if (vis !== B.vis) {
+    B.vis = vis; B.far = far;
+    for (const m of B.parts) m.visible = B.glowParts.includes(m) ? glowOn : B.gullParts.includes(m) ? !far : near;
+    if (!near) toonSayHide(B);
+    if (!glowOn) { _beachCrabG.value.w = 0; crabUI(false); }
+  }
+  if (far) return;
+  updateGulls(B, F, dt, t, ps, pl, gy);
+  if (near) {
+    updatePipers(B, F, dt, t, ps, pl, gy);
+    updateCrabs(B, F, dt, t, ps, pl, gy);
+    updateToons(B, F, dt, t, ps, pl, gy);
+  }
+  if (glowOn) updateGlowCrab(B, F, dt, t, ps, pl, gy);
+  for (const m of B.parts) if (m.visible) crFit(m);
+}
+
+// The sandpipers keep just above the water's edge: up the beach as a wave rushes in, down as it slides back,
+// on legs too quick to see; they peck at what the wave leaves, and run from the visitor.
+function updatePipers(B, F, dt, t, ps, pl, gy) {
+  const cl = F.cl;
+  for (const b of B.birds) {
+    if (b.gull) continue;
+    if (!b.placed) { b.placed = true; b.l = cl + b.home; b.s = waveEdge(b.l, t).edge - b.off; b.tl = b.l; b.tx = b.s; }
+    const w = waveEdge(b.l, t);
+    let ts = w.edge - b.off, tl = cl + b.home + Math.sin(t * 0.13 + b.phase) * 1.5, speed = w.rushing ? 2.4 : 1.3;
+    if (!w.rushing && Math.abs(b.s - ts) < 0.15) b.peck = Math.max(b.peck, Math.random() < dt * 0.9 ? 0.35 : 0);
     const dps = b.s - ps, dpl = b.l - pl, dp = Math.hypot(dps, dpl);
-    const flee = dp < (b.gull ? 3.2 : 2.3);
-    if (b.gull) {
-      speed = 0.45;
-      b.wait -= dt;
-      if (b.wait <= 0 && Math.hypot(b.tx - b.s, b.tl - b.l) < 0.1) {
-        b.wait = 2 + Math.random() * 5;
-        b.tx = Math.min(beachShore(b.l) - 5, Math.max(7, b.s + (Math.random() - 0.5) * 3));
-        b.tl = b.l + (Math.random() - 0.5) * 4;
-      }
-    } else {
-      // keep just above the water's edge: up the beach as a wave rushes in, down as it slides back
-      const w = waveEdge(b.l, t);
-      ts = w.edge - b.off;
-      speed = w.rushing ? 2.4 : 1.3;
-      if (!w.rushing && Math.abs(b.s - ts) < 0.15) { b.peck = Math.max(b.peck, Math.random() < dt * 0.9 ? 0.35 : 0); }
-      tl = cl + b.home + Math.sin(t * 0.13 + b.phase) * 1.5;
-    }
-    if (flee) {
-      const k = 1 / Math.max(dp, 0.01);
-      ts = b.s + dps * k * 3; tl = b.l + dpl * k * 3;
-      speed = b.gull ? 2.2 : 3.0;
-      if (b.gull) { b.tx = ts; b.tl = tl; b.wait = 3; }
-    }
+    if (dp < 2.3) { const k = 1 / Math.max(dp, 0.01); ts = b.s + dps * k * 3; tl = b.l + dpl * k * 3; speed = 3.0; }
     ts = Math.min(beachShore(b.l) + 0.5, Math.max(1.5, ts));
     const ds = ts - b.s, dl = tl - b.l, d = Math.hypot(ds, dl);
     let moving = false;
     if (d > 0.02) {
       const step = Math.min(d, speed * dt);
       b.s += ds / d * step; b.l += dl / d * step;
-      const wantYaw = Math.atan2(dl, ds);
-      let dy = wantYaw - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      b.yaw += dy * Math.min(1, dt * 10);
+      b.yaw += crAng(Math.atan2(dl, ds) - b.yaw) * Math.min(1, dt * 10);
       moving = step > speed * dt * 0.3;
     }
     b.peck = Math.max(0, b.peck - dt);
-    b.phase += dt * (moving ? (b.gull ? 9 : 26) : 2);
-    // world position: s along O from the breach, l along L absolute
-    const wx = C.x + O.x * b.s + L.x * (b.l - cl), wz = C.z + O.z * b.s + L.z * (b.l - cl);
-    const bob = moving ? Math.abs(Math.sin(b.phase)) * (b.gull ? 0.015 : 0.008) : 0;
-    _bP.set(wx, C.y - h.center.y + bob, wz);
-    // heading: O·s + L·l in the horizontal plane; the bird's forward is its +x
-    const fx = O.x * Math.cos(b.yaw) + L.x * Math.sin(b.yaw), fz = O.z * Math.cos(b.yaw) + L.z * Math.sin(b.yaw);
-    _bE.set(0, Math.atan2(-fz, fx), (b.peck > 0 ? -0.55 * Math.sin(Math.min(1, (0.35 - b.peck) / 0.35) * Math.PI) : 0) + (moving ? Math.sin(b.phase) * 0.06 : 0));
-    _bQ.setFromEuler(_bE);
-    const sc = b.gull ? 1 : 1.1;
-    _bS.set(sc, sc, sc);
-    _bM.compose(_bP, _bQ, _bS);
-    if (b.gull) B.gulls.setMatrixAt(i - N_PIPERS, _bM); else B.pipers.setMatrixAt(i, _bM);
+    b.phase += dt * (moving ? 44 : 0);
+    const p = crWorld(F, b.s, b.l);
+    const pk = b.peck > 0 ? -0.55 * Math.sin(Math.min(1, (0.35 - b.peck) / 0.35) * Math.PI) : 0;
+    const root = rigRoot(p.x, gy + (moving ? Math.abs(Math.sin(b.phase)) * 0.006 : 0), p.z, crYaw(F, b.yaw), pk, 0, 1.1);
+    B.pipers.setMatrixAt(b.ix, root);
+    const sw = moving ? Math.sin(b.phase) * 0.8 : 0;
+    rigSet(B.piperLegs, b.ix * 2, root, PIPER_HIP[0], PIPER_HIP[1], PIPER_HIP[2], 0, 0, sw);
+    rigSet(B.piperLegs, b.ix * 2 + 1, root, PIPER_HIP[0], PIPER_HIP[1], -PIPER_HIP[2], 0, 0, -sw);
   }
-  B.pipers.instanceMatrix.needsUpdate = true;
-  B.gulls.instanceMatrix.needsUpdate = true;
-  updateCrabs(B, h, dt, t, ps, pl);
 }
-// Crabs on the damp sand: they scuttle sideways in short dashes, run up the
-// beach ahead of each wave, dart away from the visitor — and dig in when
-// stepped on, to come up again somewhere else a few seconds later.
-function updateCrabs(B, h, dt, t, ps, pl) {
-  const { C, O, L } = B.F;
-  const cl = C.dot(L), gy = C.y - h.center.y;
-  for (let i = 0; i < B.crabStates.length; i++) {
-    const c = B.crabStates[i];
+
+// A flier's way through the air (gulls, and Tony and Vinny on the wing): it steers its velocity toward a point at a
+// speed, and banks into its turns and noses up as it climbs. s, l and h (height over the sand) are its place.
+function flySteer(b, ts, tl, th, spd, dt, k) {
+  const ds = ts - b.s, dl = tl - b.l, dh = th - b.h, d = Math.hypot(ds, dl, dh) || 1, kk = Math.min(1, dt * k);
+  b.vs += (ds / d * spd - b.vs) * kk; b.vl += (dl / d * spd - b.vl) * kk; b.vh += (dh / d * spd - b.vh) * kk;
+  b.s += b.vs * dt; b.l += b.vl * dt; b.h = Math.max(0, b.h + b.vh * dt);
+  const hs = Math.hypot(b.vs, b.vl);
+  if (hs > 0.2) {
+    const ny = Math.atan2(b.vl, b.vs), dy = crAng(ny - b.yaw);
+    b.yaw += dy * Math.min(1, dt * 6);
+    b.roll += (Math.max(-0.75, Math.min(0.75, -dy / Math.max(dt, 1e-3) * 0.12)) - b.roll) * Math.min(1, dt * 3);
+  }
+  b.pitch += (Math.atan2(b.vh, Math.max(hs, 0.5)) * 0.7 - b.pitch) * Math.min(1, dt * 4);
+  return Math.hypot(ds, dl);
+}
+// a place to come down: on the sand, by its home stretch, not on top of the visitor
+function crLandSpot(F, home, ps, pl, s0, s1, spread) {
+  for (let k = 0; k < 6; k++) {
+    const l = F.cl + home + (Math.random() - 0.5) * spread;
+    const s = Math.max(s0, Math.min(beachShore(l) - s1, s0 + Math.random() * 12));
+    if (Math.hypot(s - ps, l - pl) > 5) return { s, l };
+  }
+  return null;
+}
+
+// The gulls: they stroll the dry sand, lift off when you come too close (or when they please), soar in wide
+// circles over the beach and the lagoon on long, still wings with now and then a few strokes, and glide down again.
+function updateGulls(B, F, dt, t, ps, pl, gy) {
+  const cl = F.cl;
+  for (const g of B.birds) {
+    if (!g.gull) continue;
+    if (!g.placed) {
+      g.placed = true; g.l = cl + g.home; g.s = 9 + Math.random() * 9; g.tl = g.l; g.tx = g.s; g.h = 0; g.vs = g.vl = g.vh = 0;
+      g.mode = 'ground'; g.fold = 1; g.circ = null; g.land = null;
+      if (g.startAloft) gullTakeOff(g, F, t, 0, 0, true);
+    }
+    const dps = g.s - ps, dpl = g.l - pl, dp = Math.hypot(dps, dpl);
+    let moving = false, legs = 0;
+    if (g.mode === 'ground') {
+      g.upT -= dt;
+      if (dp < 3.4) gullTakeOff(g, F, t, dps / Math.max(dp, 0.01), dpl / Math.max(dp, 0.01), false);
+      else if (g.upT <= 0) gullTakeOff(g, F, t, Math.cos(g.yaw), Math.sin(g.yaw), false);
+      else {
+        g.wait -= dt;
+        if (g.wait <= 0 && Math.hypot(g.tx - g.s, g.tl - g.l) < 0.1) {
+          g.wait = 2 + Math.random() * 5;
+          g.tx = Math.min(beachShore(g.l) - 5, Math.max(7, g.s + (Math.random() - 0.5) * 3));
+          g.tl = g.l + (Math.random() - 0.5) * 4;
+        }
+        const ds = g.tx - g.s, dl = g.tl - g.l, d = Math.hypot(ds, dl);
+        if (d > 0.02) {
+          const step = Math.min(d, 0.45 * dt);
+          g.s += ds / d * step; g.l += dl / d * step;
+          g.yaw += crAng(Math.atan2(dl, ds) - g.yaw) * Math.min(1, dt * 8);
+          moving = true;
+        }
+        g.phase += dt * (moving ? 9 : 0);
+        g.pitch *= 0.9; g.roll *= 0.9;
+      }
+      g.fold = Math.min(1, g.fold + dt * 2.5);
+      g.flapAmt = Math.max(0, g.flapAmt - dt * 3);
+      legs = moving ? Math.sin(g.phase) * 0.45 : 0;
+    }
+    if (g.mode === 'air') {
+      g.airT -= dt;
+      let spd = 6.5, th, ts, tl, dH;
+      if (!g.land && g.airT <= 0) { g.land = crLandSpot(F, g.home, ps, pl, 8, 5, 10); if (!g.land) g.airT = 8; }
+      if (g.land && Math.hypot(g.land.s - ps, g.land.l - pl) < 3.5) { g.land = null; g.airT = 10; }
+      if (g.land) {
+        ts = g.land.s; tl = g.land.l;
+        dH = Math.hypot(ts - g.s, tl - g.l);
+        th = dH > 12 ? Math.min(g.h, 8) : dH * 0.45;
+        spd = Math.max(1.2, Math.min(6.5, dH * 0.8));
+      } else {
+        const c = g.circ, a = Math.atan2(g.l - c.l, g.s - c.s) + c.dir * 0.5;
+        ts = c.s + c.r * Math.cos(a); tl = c.l + c.r * Math.sin(a); th = c.h + 2 * Math.sin(t * 0.17 + g.home);
+      }
+      dH = flySteer(g, ts, tl, th, spd, dt, g.land ? 2.2 : 1.1);
+      g.fold = Math.max(0, g.fold - dt * 4);
+      // soaring: wings out and still, a few strokes now and then; hard work to climb, to slow, and to come down
+      g.burst -= dt;
+      if (g.burst < -3 - (g.home % 3 + 3)) g.burst = 1.1;
+      const work = g.vh > 0.5 || g.h < 3 || (g.land && dH < 7);
+      g.flapAmt += ((work ? 1 : g.burst > 0 ? 0.8 : 0.08) - g.flapAmt) * Math.min(1, dt * 4);
+      g.flapPh += dt * Math.PI * 2 * (work ? 3.6 : 2.6);
+      if (g.land && dH < 0.35 && g.h < 0.12) {
+        g.mode = 'ground'; g.h = 0; g.vs = g.vl = g.vh = 0; g.tx = g.s; g.tl = g.l; g.wait = 1.5; g.land = null;
+        g.upT = 40 + Math.random() * 120; g.roll = 0;
+      }
+      legs = g.land && dH < 5 ? 0 : -1.25;
+    }
+    const p = crWorld(F, g.s, g.l);
+    const bob = moving ? Math.abs(Math.sin(g.phase)) * 0.015 : 0;
+    const root = rigRoot(p.x, gy + g.h + bob, p.z, crYaw(F, g.yaw), g.pitch + (moving ? Math.sin(g.phase) * 0.03 : 0), g.roll, 1);
+    B.gulls.setMatrixAt(g.ix, root);
+    // folded, each wing swings back along the body and turns on its own length to lie over the back like a roof,
+    // the white trailing edge up top, the black tips crossed over the tail
+    const f = g.fold, wa = (0.12 + g.flapAmt * 0.8 * Math.sin(g.flapPh)) * (1 - f), S = GULL_SHOULDER;
+    const sy = S[1] - 0.007 * f, sz = S[2] + 0.003 * f, tw = 0.05 * (1 - f) - 0.85 * f, sx = 1 - 0.3 * f, sl = 1 - 0.47 * f;
+    rigSet(B.gullWR, g.ix, root, S[0], sy, sz, -wa, -1.67 * f, tw, sx, 1, sl);
+    rigSet(B.gullWL, g.ix, root, S[0], sy, -sz, wa, 1.67 * f, tw, sx, 1, sl);
+    rigSet(B.gullLegs, g.ix * 2, root, GULL_HIP[0], GULL_HIP[1], GULL_HIP[2], 0, 0, g.mode === 'air' ? legs : legs);
+    rigSet(B.gullLegs, g.ix * 2 + 1, root, GULL_HIP[0], GULL_HIP[1], -GULL_HIP[2], 0, 0, g.mode === 'air' ? legs : -legs);
+  }
+}
+function gullTakeOff(g, F, t, us, ul, aloft) {
+  g.mode = 'air'; g.land = null;
+  g.circ = { s: 8 + Math.random() * 40, l: F.cl + (Math.random() - 0.5) * 60, r: 14 + Math.random() * 18, h: 9 + Math.random() * 13, dir: Math.random() < 0.5 ? -1 : 1 };
+  g.airT = 25 + Math.random() * 60;
+  if (aloft) {
+    const a = Math.random() * 6.28;
+    g.s = g.circ.s + g.circ.r * Math.cos(a); g.l = g.circ.l + g.circ.r * Math.sin(a); g.h = g.circ.h;
+    g.vs = -Math.sin(a) * 6 * g.circ.dir; g.vl = Math.cos(a) * 6 * g.circ.dir; g.vh = 0; g.fold = 0; g.yaw = Math.atan2(g.vl, g.vs);
+    return;
+  }
+  g.vs = us * 2.5; g.vl = ul * 2.5; g.vh = 2.4; g.yaw = Math.atan2(ul, us);
+}
+
+// Crabs on the damp sand: they scuttle sideways in short dashes on their eight legs, run up the beach ahead of each
+// wave, dart away from the visitor, and dig in when stepped on, to come up again somewhere else a few seconds later.
+function crabPose(K, ix, root, c, moving) {
+  K.body.setMatrixAt(ix, root);
+  for (let k = 0; k < 4; k++) for (const sd of [1, -1]) {
+    const H = CRAB_HIPS[k], ph = c.phase + (k % 2 ? Math.PI : 0) + (sd < 0 ? Math.PI : 0);
+    const lift = moving ? Math.max(0, Math.sin(ph)) * 0.5 : 0.05 * Math.sin(c.phase * 0.3 + k);
+    const sw = moving ? Math.cos(ph) * 0.25 : 0;
+    const yaw = sd > 0 ? H[1] + sw : Math.PI - H[1] - sw;
+    rigSet(K.legs, ix * 8 + k * 2 + (sd > 0 ? 0 : 1), root, H[0], 0.04, sd * 0.05, -lift, yaw, 0);
+  }
+}
+function updateCrabs(B, F, dt, t, ps, pl, gy) {
+  const cl = F.cl;
+  for (const c of B.crabs) {
+    const K = B.crabKinds[c.kind];
     if (!c.placed) {
       c.placed = true; c.l = cl + c.home; c.s = beachShore(c.l) - 2.2 - Math.random() * 3.5;
       c.tx = c.s; c.tl = c.l; c.sink = 0; c.hidden = 0;
@@ -19697,7 +20236,7 @@ function updateCrabs(B, h, dt, t, ps, pl) {
       c.sink = Math.max(0, c.sink - dt * 2.5);
       if (dp < 0.8 && c.sink === 0) c.hidden = 3 + Math.random() * 4;       // dig in
       else if (dp < 2.3) {                                                  // dart away
-        c.tx = c.s + dps / Math.max(dp, 0.01) * 2; c.tl = c.l + dpl / Math.max(dp, 0.01) * 2; c.wait = 0.4; speed = 2.4;
+        c.tx = c.s + dps / Math.max(dp, 0.01) * 2; c.tl = c.l + dpl / Math.max(dp, 0.01) * 2; c.wait = 0.4; speed = c.kind === 'ghost' ? 3.0 : 2.4;
       } else if (c.s > edge - 0.45) {                                       // out of the wash
         c.tx = edge - 1.3; c.tl = c.l; speed = 2.1;
       } else {
@@ -19716,22 +20255,439 @@ function updateCrabs(B, h, dt, t, ps, pl) {
       const st = Math.min(d, speed * dt);
       c.s += ds / d * st; c.l += dl / d * st; moving = true;
       // sideways: the body turns across its path, whichever way round is nearer
-      const mv = Math.atan2(dl, ds);
-      let dy = mv + Math.PI / 2 - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      let dy = crAng(Math.atan2(dl, ds) + Math.PI / 2 - c.yaw);
       if (Math.abs(dy) > Math.PI / 2) dy -= Math.sign(dy) * Math.PI;
       c.yaw += dy * Math.min(1, dt * 6);
-      c.phase += dt * 38;
-    }
-    const wx = C.x + O.x * c.s + L.x * (c.l - cl), wz = C.z + O.z * c.s + L.z * (c.l - cl);
-    _bP.set(wx, gy - c.sink * 0.1 + (moving ? Math.abs(Math.sin(c.phase)) * 0.006 : 0), wz);
-    const fx = O.x * Math.cos(c.yaw) + L.x * Math.sin(c.yaw), fz = O.z * Math.cos(c.yaw) + L.z * Math.sin(c.yaw);
-    _bE.set(moving ? Math.sin(c.phase) * 0.09 : 0, Math.atan2(-fz, fx), 0);
-    _bQ.setFromEuler(_bE);
-    _bS.set(1, 1, 1);
-    _bM.compose(_bP, _bQ, _bS);
-    B.crabs.setMatrixAt(i, _bM);
+      c.phase += dt * 34;
+    } else c.phase += dt * 0.6;
+    const p = crWorld(F, c.s, c.l);
+    const root = rigRoot(p.x, gy - c.sink * 0.1 + (moving ? Math.abs(Math.sin(c.phase)) * 0.004 : 0), p.z, crYaw(F, c.yaw),
+      0, moving ? Math.sin(c.phase) * 0.06 : 0, c.kind === 'ghost' ? 1.05 : 1);
+    crabPose(K, c.ix, root, c, moving);
   }
-  B.crabs.instanceMatrix.needsUpdate = true;
+}
+
+/* The weather crab. A little way up the beach from the breach, under its own light: a crab like no other, dark
+   violet and starred with glowing spots, a mist of sparks rising off it. It doesn't run. Pick it up (walk up to it,
+   or tap it) and, while you hold it, the weather is yours: the panel it brings sets the sun, the cloud, the haze,
+   the wind and the swell, and a squall on the horizon. Put it down and it wanders back to its spot. */
+const _crF = new THREE.Vector3(), _crR = new THREE.Vector3(), _crU = new THREE.Vector3();
+const GLOW_HOME = { s: 6.5, l: 3.4 };
+function updateGlowCrab(B, F, dt, t, ps, pl, gy) {
+  const G = B.glow, K = B.glowK, cl = F.cl;
+  if (!G.placed) { G.placed = true; G.s = GLOW_HOME.s; G.l = cl + GLOW_HOME.l; G.tx = G.s; G.tl = G.l; G.wait = 2; G.held = false; }
+  const pulse = 0.5 + 0.5 * Math.sin(t * 2.3);
+  _extGlow.value = pulse;
+  let root, moving = false;
+  if (G.held) {
+    G.phase += dt * 9;
+    _beachCrabG.value.set(camera.position.x, camera.position.z, 0.9, 0.16 + 0.06 * pulse);
+    glowCrabHeld(t, true);
+    crabUI(false);
+    return;
+  } else {
+    const dps = G.s - ps, dpl = G.l - pl, dp = Math.hypot(dps, dpl);
+    G.near = dp < 2.6;
+    if (dp < 3.2) {
+      // it has seen you: it turns to face you, and dances a little on the spot
+      G.yaw += crAng(Math.atan2(-dpl, -dps) - G.yaw) * Math.min(1, dt * 3);
+      G.dance += dt;
+    } else {
+      G.dance = 0;
+      const ds = G.tx - G.s, dl = G.tl - G.l, d = Math.hypot(ds, dl);
+      if (d > 0.03) {
+        const st = Math.min(d, 0.45 * dt);
+        G.s += ds / d * st; G.l += dl / d * st; moving = true;
+        let dy = crAng(Math.atan2(dl, ds) + Math.PI / 2 - G.yaw);
+        if (Math.abs(dy) > Math.PI / 2) dy -= Math.sign(dy) * Math.PI;
+        G.yaw += dy * Math.min(1, dt * 5);
+      } else if ((G.wait -= dt) <= 0) {
+        G.wait = 2 + Math.random() * 5;
+        const a = Math.random() * 6.28, r = Math.random() * 2.2;
+        G.tx = GLOW_HOME.s + Math.cos(a) * r; G.tl = cl + GLOW_HOME.l + Math.sin(a) * r;
+      }
+    }
+    G.phase += dt * (moving ? 22 : G.dance > 0 ? 7 : 0.6);
+    const p = crWorld(F, G.s, G.l);
+    const hop = G.dance > 0 ? Math.max(0, Math.sin(G.dance * 7)) * 0.012 : 0;
+    root = rigRoot(p.x, gy + hop, p.z, crYaw(F, G.yaw), 0, G.dance > 0 ? Math.sin(G.dance * 3.5) * 0.12 : 0, 1.3);
+    G.x = p.x; G.y = gy; G.z = p.z;
+    _beachCrabG.value.set(p.x, p.z, 2.2, 0.5 + 0.25 * pulse);
+    moving = moving || G.dance > 0;
+  }
+  crabPose(K, 0, root, G, moving);
+  glowMotes(B, G, t);
+  crabUI(!G.held && G.near && arsenal.outside && !(arsenal.boat && (arsenal.boat.aboard || arsenal.boat.tween)) && !SK.open && !seaPanelOpen());
+}
+// in your hand, low and a little right of centre (clear of the panel), looking up at you; on a phone, where the
+// panel fills the bottom of the screen, up above it (posed again once the camera has settled for the frame)
+function glowCrabHeld(t, noFit) {
+  const B = arsenal.birds;
+  if (!B || !B.glow || !B.glow.held || B.far || !B.group.visible) return;
+  const G = B.glow;
+  camera.getWorldDirection(_crF);
+  _crR.crossVectors(_crF, _AX_Y).normalize(); _crU.crossVectors(_crR, _crF);
+  const narrow = window.innerWidth <= 600, kf = narrow ? 0.85 : 0.5, kr = narrow ? 0 : 0.11, ku = narrow ? 0.13 : -0.19;
+  const x = camera.position.x + _crF.x * kf + _crR.x * kr + _crU.x * ku;
+  const y = camera.position.y + _crF.y * kf + _crR.y * kr + _crU.y * ku;
+  const z = camera.position.z + _crF.z * kf + _crR.z * kr + _crU.z * ku;
+  const root = rigRoot(x, y - 0.04, z, Math.atan2(_crF.z, -_crF.x) + 0.35, 0.5 + 0.05 * Math.sin(t * 1.7), 0.08 * Math.sin(t * 1.1), 1.15);
+  G.x = x; G.y = y - 0.04; G.z = z;
+  crabPose(B.glowK, 0, root, G, true);
+  glowMotes(B, G, t);
+  if (!noFit) { crFit(B.glowK.body); crFit(B.glowK.legs); crFit(B.motes); }
+}
+// the sparks it gives off, rising and fading
+function glowMotes(B, G, t) {
+  for (let i = 0; i < N_MOTES; i++) {
+    const u = (t * 0.28 + i / N_MOTES) % 1, a = t * 0.9 + i * 2.39996, r = (G.held ? 0.05 : 0.07) + 0.12 * u;
+    const sc = 0.011 * Math.sin(Math.PI * u) * (G.held ? 0.7 : 1);
+    _rv.set(G.x + Math.cos(a) * r, G.y + 0.05 + u * (G.held ? 0.3 : 0.55), G.z + Math.sin(a) * r);
+    _rq.identity(); _rs.set(sc, sc * 1.6, sc);
+    _rOut.compose(_rv, _rq, _rs); B.motes.setMatrixAt(i, _rOut);
+  }
+}
+function glowCrabPick() {
+  const B = arsenal.birds;
+  if (!B || !B.glow || B.glow.held) return;
+  B.glow.held = true;
+  crabUI(false);
+  crabPanel(true);
+  toonReact(B, 'crab');
+}
+function glowCrabDrop(away) {
+  const B = arsenal.birds;
+  if (!B || !B.glow || !B.glow.held) return;
+  const G = B.glow;
+  G.held = false;
+  crabPanel(false);
+  if (away || !B.F) { G.placed = false; return; }
+  // set down on the sand a step ahead of you; it makes its way home from there
+  const F = B.F, { C, O, L } = F;
+  camera.getWorldDirection(_crF);
+  const x = camera.position.x + _crF.x * 0.9, z = camera.position.z + _crF.z * 0.9;
+  G.s = Math.min(beachShore(x * L.x + z * L.z) - 3, (x - C.x) * O.x + (z - C.z) * O.z);
+  G.l = x * L.x + z * L.z;
+  G.tx = GLOW_HOME.s; G.tl = F.cl + GLOW_HOME.l; G.wait = 1;
+}
+// a tap on it: near enough, it's in your hand; farther, you walk up to it
+function crabTap(cx, cy) {
+  const B = arsenal.birds;
+  if (!B || !B.glow || B.glow.held || !B.group.visible || B.far || !arsenal.outside) return false;
+  const BT = arsenal.boat;
+  if (BT && (BT.aboard || BT.tween)) return false;
+  raycaster.setFromCamera({ x: cx / window.innerWidth * 2 - 1, y: -(cy / window.innerHeight) * 2 + 1 }, camera);
+  const G = B.glow;
+  _crQ.set(G.x, G.y + 0.04, G.z);
+  const tt = raycaster.ray.direction.dot(_crQ.clone().sub(raycaster.ray.origin));
+  if (tt < 0 || tt > 16) return false;
+  if (raycaster.ray.distanceSqToPoint(_crQ) > Math.pow(0.32 + tt * 0.02, 2)) return false;
+  const dx = G.x - camera.position.x, dz = G.z - camera.position.z, d = Math.hypot(dx, dz);
+  if (d < 2.6) glowCrabPick();
+  else { const k = (d - 1.4) / d, c = clampToRooms(camera.position.x + dx * k, camera.position.z + dz * k); tapWalkTarget = { x: c.x, z: c.z, faceX: G.x, faceZ: G.z }; }
+  noteUserInput();
+  return true;
+}
+let _crabUIOn = false;
+function crabUI(on) {
+  if (on === _crabUIOn) return;
+  _crabUIOn = on;
+  const el = document.getElementById('crab-ui');
+  if (el) el.classList.toggle('show', on);
+}
+
+/* The panel the crab brings: the five presets the sky button steps through, and the weather by hand. Moving a
+   slider makes it the crab's own weather (kept for next time); the sky eases toward it as it does any other. */
+const CRAB_SLIDERS = [['crab-sun', 3], ['crab-cloud', 1], ['crab-haze', 0], ['crab-wind', 2]];
+let _crabPanelOn = false, _crabSyncT = 0;
+function crabPanel(on) {
+  _crabPanelOn = on;
+  const el = document.getElementById('crab-panel');
+  if (!el) return;
+  el.classList.toggle('show', on); el.setAttribute('aria-hidden', on ? 'false' : 'true');
+  if (on) crabSync(true);
+}
+function crabSkyIndex() { return SKY_MODES.findIndex(m => m.id === 'crab'); }
+// the sliders show the sky it's heading for (changing by itself: the sky as it is)
+function crabSync(force) {
+  const m = SKY_MODES[SKY.mode], A = m.a ? SKY.tgt : _beachAtmo.value, v = [A.x, A.y, A.z, A.w];
+  for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s && (force || document.activeElement !== s)) s.value = String(v[k]); }
+  const q = document.getElementById('crab-squall'); if (q && (force || document.activeElement !== q)) q.value = String(m.a ? m.sq : SKY.sq);
+  for (const b of document.querySelectorAll('#crab-presets button')) b.classList.toggle('on', b.dataset.sky === m.id);
+}
+function crabSkyInput() {
+  const i = crabSkyIndex(), m = SKY_MODES[i], a = [1, 0.3, 1, 0];
+  for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s) a[k] = parseFloat(s.value); }
+  const q = document.getElementById('crab-squall');
+  m.a = a; m.sq = q ? parseFloat(q.value) : 0;
+  SKY.mode = i;
+  try { localStorage.setItem('tiki-sky-v1', 'crab'); localStorage.setItem('tiki-sky-crab-v1', JSON.stringify({ a: m.a, sq: m.sq })); } catch (e) {}
+  for (const b of document.querySelectorAll('#crab-presets button')) b.classList.toggle('on', b.dataset.sky === 'crab');
+  skyUI();
+  if (m.sq > 0.6) toonReact(arsenal.birds, 'squall');
+}
+function crabPreset(id) {
+  const i = SKY_MODES.findIndex(m => m.id === id);
+  if (i < 0) return;
+  SKY.mode = i;
+  try { localStorage.setItem('tiki-sky-v1', id); } catch (e) {}
+  skyTarget(_beachTime.value);
+  crabSync(true);
+  skyUI();
+  if (id === 'squall') toonReact(arsenal.birds, 'squall');
+}
+function crabPanelTick(dt) {
+  if (!_crabPanelOn) return;
+  if ((_crabSyncT -= dt) > 0) return;
+  _crabSyncT = 0.5;
+  if (!SKY_MODES[SKY.mode].a) crabSync(false);
+}
+function setupCrabUI() {
+  const on = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); noteUserInput(); fn(); }); };
+  on('crab-pick', glowCrabPick);
+  on('crab-drop', () => glowCrabDrop(false));
+  on('crab-close', () => glowCrabDrop(false));
+  const ps = document.getElementById('crab-presets');
+  if (ps) {
+    ps.innerHTML = '';
+    for (const m of SKY_MODES) {
+      if (m.id === 'crab') continue;
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.sky = m.id; b.textContent = m.icon + ' ' + m.name;
+      b.addEventListener('click', (e) => { e.stopPropagation(); noteUserInput(); crabPreset(m.id); });
+      ps.appendChild(b);
+    }
+  }
+  for (const id of ['crab-sun', 'crab-cloud', 'crab-haze', 'crab-wind', 'crab-squall']) {
+    const s = document.getElementById(id);
+    if (!s) continue;
+    s.addEventListener('input', (e) => { e.stopPropagation(); crabSkyInput(); });
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'click']) s.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+  const p = document.getElementById('crab-panel');
+  if (p) for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) p.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+}
+// C: pick it up when it's at your feet, put it down when it's in your hand
+function crabKey() {
+  const B = arsenal.birds;
+  if (!B || !B.glow) return false;
+  if (B.glow.held) { glowCrabDrop(false); return true; }
+  if (_crabUIOn) { glowCrabPick(); return true; }
+  return false;
+}
+
+/* Tony and Vinny. They hang about the sand by the breach: Tony struts, pumps a wing to a beat only he can hear and
+   fixes his hair; Vinny hops, cocks his head and keeps an eye out for anything shiny. They talk (to you as you come
+   up, to each other now and then), get out of your way on the wing if you walk right into them, and every so often
+   take a turn over the beach. Their lines are theirs, from Atlantic City. */
+const TOON_DEF = {
+  tony: { sc: 1.25, neck: [0.04, 0.33], sh: [0.0, 0.29, 0.128], hip: [-0.005, 0.104, 0.055], home: -2.4, speed: 0.75, head: 0.32, name: 'Tony',
+    greet: ['Ayy! How you doin’?', 'Nice day for it, huh?', 'Tony Gabbiano. Pleasure.', 'You like the hair? Takes an hour.'],
+    self: ['Hey Vin, check out the beach!', 'Fries at twelve o’clock!', 'This island’s got class, Vinny.', 'Nice view, huh?', 'Now this is living.', 'Smell that? Coconut.'],
+    flee: ['Ayy, watch the hair!', 'Easy, easy!', 'BADA-WING!'], crab: ['Ayy, a lucky crab!', 'That crab’s got the glow, Vin!'], squall: ['Ayy, the hair! The hair!', 'Who ordered the rain?'] },
+  vinny: { sc: 1.2, neck: [0.03, 0.31], sh: [-0.005, 0.27, 0.117], hip: [0.0, 0.095, 0.05], home: 2.0, speed: 1.0, head: 0.3, name: 'Vinny',
+    greet: ['Finders keepers.', 'You got anything shiny?', 'Watch it, wise guy.', 'Vinny Corvo. Don’t touch the token.'],
+    self: ['I could get used to this.', 'Shiny stuff everywhere, Tony!', 'Keep your eyes peeled.', 'Watch it, wise guy.'],
+    flee: ['CAW-POW!', 'MY TOKEN!', 'Hands off!'], crab: ['Ooh, shiny! Finders keepers!', 'Gimme that crab!'], squall: ['Told ya. Crow weather.'] },
+};
+function makeToon(B, who) {
+  const tony = who === 'tony', D = TOON_DEF[who];
+  const T = { who, tony, D,
+    body: crPart(B, tony ? tonyBodyGeo() : vinnyBodyGeo(), 1), head: crPart(B, tony ? tonyHeadGeo() : vinnyHeadGeo(), 1),
+    wR: crPart(B, tony ? tonyWingGeo(1) : vinnyWingGeo(1), 1), wL: crPart(B, tony ? tonyWingGeo(-1) : vinnyWingGeo(-1), 1),
+    legs: crPart(B, toonLegGeo(tony ? TONY.leg : VINNY.leg, tony), 2),
+    s: 0, l: 0, h: 0, vs: 0, vl: 0, vh: 0, yaw: 0, pitch: 0, roll: 0, mode: 'ground', placed: false, flight: null,
+    ph: 0, hop: 0, flapPh: 0, flapAmt: 0, wait: 1 + Math.random() * 2, tx: 0, tl: 0, walking: false,
+    act: null, actT: 0, look: 0, lookTo: 0, lookT: 0, tilt: 0, greetT: 3, faceT: 0, flyT: 45 + Math.random() * 40, reactT: 0,
+    say: null, sayT: 0, sayQ: null, el: null, top: new THREE.Vector3() };
+  const el = document.createElement('div');
+  el.className = 'bird-say' + (tony ? '' : ' crow');
+  el.setAttribute('aria-live', 'polite');
+  const nm = document.createElement('b'); nm.textContent = D.name;
+  const tx = document.createElement('span');
+  el.appendChild(nm); el.appendChild(tx);
+  document.body.appendChild(el);
+  T.el = el; T.elText = tx;
+  return T;
+}
+function toonSay(T, text, life) {
+  if (!T || !text) return;
+  T.say = text; T.sayT = life || Math.max(2.4, 1.2 + text.length * 0.07);
+  T.elText.textContent = ' ' + text;
+}
+function toonSayHide(B) { for (const T of B.toon) { T.sayT = 0; if (T.el.classList.contains('show')) T.el.classList.remove('show'); } }
+function toonReact(B, what) {
+  if (!B || !B.toon) return;
+  const BT = B.toon.filter(T => T.mode === 'ground' && T.reactT <= 0);
+  if (!BT.length) return;
+  const cx = camera.position.x, cz = camera.position.z;
+  BT.sort((a, b) => Math.hypot(a.top.x - cx, a.top.z - cz) - Math.hypot(b.top.x - cx, b.top.z - cz));
+  const T = what === 'squall' ? (BT.find(x => x.tony) || BT[0]) : BT[0];
+  if (Math.hypot(T.top.x - cx, T.top.z - cz) > 22) return;
+  T.reactT = 25; T.faceT = 2.5;
+  toonSay(T, crPick(T.D[what]));
+}
+function toonFly(T, F, kind, ps, pl, t) {
+  T.mode = 'air'; T.walking = false; T.act = null;
+  if (kind === 'loop') {
+    T.flight = { kind, t: 10 + Math.random() * 6, c: { s: 11, l: F.cl + T.D.home, r: 7 + Math.random() * 2, h: 4.5 + Math.random() * 2, dir: T.tony ? 1 : -1 } };
+    T.vh = 2.5;
+  } else {
+    const ds = T.s - ps, dl = T.l - pl, d = Math.hypot(ds, dl) || 1;
+    let s = T.s + ds / d * 5.5, l = T.l + dl / d * 5.5;
+    s = Math.max(3, Math.min(beachShore(l) - 5, s));
+    T.flight = { kind, land: { s, l } };
+    T.vh = 3.2; T.vs = ds / d * 1.5; T.vl = dl / d * 1.5;
+  }
+}
+function updateToons(B, F, dt, t, ps, pl, gy) {
+  const cl = F.cl;
+  B.banterT -= dt;
+  const [tony, vinny] = B.toon;
+  for (const T of B.toon) {
+    const D = T.D;
+    if (!T.placed) {
+      T.placed = true; T.mode = 'ground'; T.h = 0; T.flight = null; T.walking = false; T.act = null;
+      T.s = 8 + (T.tony ? 0.5 : -0.4); T.l = cl + D.home; T.tx = T.s; T.tl = T.l; T.yaw = Math.PI * (T.tony ? 0.85 : -0.9);
+    }
+    T.greetT -= dt; T.sayT -= dt; T.flyT -= dt; T.faceT -= dt; T.reactT -= dt;
+    if (T.sayQ && (T.sayQ.d -= dt) <= 0) { toonSay(T, T.sayQ.text); T.sayQ = null; }
+    const dps = T.s - ps, dpl = T.l - pl, dp = Math.hypot(dps, dpl);
+    const onFoot = arsenal.outside && !(arsenal.boat && (arsenal.boat.aboard || arsenal.boat.tween));
+    let walkK = 0, hopU = -1, wingR = 0.14, wingL = 0.14, sweepR = 0, sweepL = 0, headYaw = 0, headPitch = 0, headRoll = 0, bob = 0, legR = 0, legL = 0, breath = 0;
+    if (T.mode === 'ground') {
+      if (dp < 1.35 && onFoot) { toonFly(T, F, 'hop', ps, pl, t); toonSay(T, crPick(D.flee)); }
+      else {
+        if (dp < 6 && T.greetT <= 0 && onFoot && T.sayT <= 0) { T.greetT = 35 + Math.random() * 25; T.faceT = 3.5; toonSay(T, crPick(D.greet)); }
+        if (T.walking) {
+          const ds = T.tx - T.s, dl = T.tl - T.l, d = Math.hypot(ds, dl);
+          if (d < 0.05 || T.faceT > 0) { T.walking = false; T.wait = 1.5 + Math.random() * 3.5; }
+          else {
+            const st = Math.min(d, D.speed * dt);
+            T.s += ds / d * st; T.l += dl / d * st;
+            T.yaw += crAng(Math.atan2(dl, ds) - T.yaw) * Math.min(1, dt * 6);
+            walkK = 1;
+          }
+        } else if (T.act) {
+          T.actT += dt;
+          if (T.actT > T.act.dur) T.act = null;
+        } else if ((T.wait -= dt) <= 0) {
+          const r = Math.random();
+          if (T.flyT <= 0 && dp > 4) { T.flyT = 55 + Math.random() * 45; toonFly(T, F, 'loop', ps, pl, t); }
+          else if (r < 0.5) {
+            const l = cl + D.home + (Math.random() - 0.5) * 9, s = Math.max(4, Math.min(beachShore(l) - 6, 5 + Math.random() * 9));
+            if (Math.hypot(s - ps, l - pl) > 2.2) { T.tx = s; T.tl = l; T.walking = true; }
+            else T.wait = 1;
+          } else if (r < 0.85) {
+            const k = T.tony ? (Math.random() < 0.55 ? 'pump' : 'hair') : (Math.random() < 0.6 ? 'tilt' : 'flick');
+            T.act = { k, dur: { pump: 2.1, hair: 1.7, tilt: 2.0, flick: 0.9 }[k] }; T.actT = 0;
+            if (k === 'pump' && Math.random() < 0.5) toonSay(T, 'BADA-WING!', 1.8);
+          } else T.wait = 1 + Math.random() * 2;
+          if (!T.act && !T.walking && T.mode === 'ground') T.wait = Math.max(T.wait, 1.5 + Math.random() * 3);
+        }
+        // face the visitor when they come up, or when there's something to say to them
+        if (!T.walking && (T.faceT > 0 || (dp < 4.5 && onFoot))) T.yaw += crAng(Math.atan2(-dpl, -dps) - T.yaw) * Math.min(1, dt * 3);
+      }
+      T.pitch *= 0.85; T.roll *= 0.85; T.h = 0;
+    }
+    if (T.mode === 'air') {
+      const fl = T.flight;
+      let ts, tl, th, spd = 4.5, dH;
+      if (fl.kind === 'loop' && (fl.t -= dt) > 0) {
+        const c = fl.c, a = Math.atan2(T.l - c.l, T.s - c.s) + c.dir * 0.6;
+        ts = c.s + c.r * Math.cos(a); tl = c.l + c.r * Math.sin(a); th = c.h; spd = 5;
+        dH = 99;
+        flySteer(T, ts, tl, th, spd, dt, 1.6);
+      } else {
+        if (!fl.land) fl.land = crLandSpot(F, D.home, ps, pl, 4, 6, 8) || { s: 8, l: cl + D.home };
+        ts = fl.land.s; tl = fl.land.l;
+        dH = Math.hypot(ts - T.s, tl - T.l);
+        th = dH > 2.5 ? Math.min(2.2, 0.5 + dH * 0.35) : 0;
+        spd = Math.max(0.8, Math.min(fl.kind === 'loop' ? 5 : 4, dH * 1.2 + 0.5));
+        dH = flySteer(T, ts, tl, th, spd, dt, 2.4);
+        if (dH < 0.25 && T.h < 0.08) {
+          T.mode = 'ground'; T.h = 0; T.vs = T.vl = T.vh = 0; T.tx = T.s; T.tl = T.l; T.wait = 1.2; T.flight = null;
+          T.roll = 0;
+          if (T.tony && Math.random() < 0.6) { T.act = { k: 'hair', dur: 1.7 }; T.actT = 0; }
+        }
+      }
+      T.flapAmt += (1 - T.flapAmt) * Math.min(1, dt * 5);
+      T.flapPh += dt * Math.PI * 2 * (T.tony ? 4.2 : 3.4);
+      const fa = Math.sin(T.flapPh) * 0.62 * T.flapAmt, glide = fl.kind === 'loop' && T.h > 3 ? 0.55 : 1;
+      wingR = wingL = 1.5 + fa * glide;
+      sweepR = sweepL = -0.15;
+      legR = legL = T.h > 0.4 ? -1.0 : 0;
+      headPitch = -T.pitch * 0.6;
+    } else T.flapAmt = 0;
+    // on foot: Tony struts (a waddle, his head bobbing on each step), Vinny hops; standing, they breathe and look about
+    if (walkK > 0) {
+      if (T.tony) {
+        T.ph += dt * Math.PI * 2 * 2.1;
+        legR = 0.5 * Math.sin(T.ph); legL = -legR;
+        T.roll = 0.08 * Math.sin(T.ph); bob = 0.018 * Math.abs(Math.sin(T.ph));
+        headPitch = 0.07 * Math.sin(2 * T.ph); wingR = wingL = 0.22 + 0.06 * Math.sin(2 * T.ph);
+      } else {
+        T.hop = (T.hop + dt / 0.42) % 1; hopU = T.hop;
+        const u = Math.min(1, hopU / 0.72), air = Math.sin(Math.PI * u) * (hopU < 0.72 ? 1 : 0);
+        bob = 0.075 * air; legR = legL = -0.55 * air; wingR = wingL = 0.14 + 0.5 * air; T.pitch = -0.12 * air;
+      }
+    } else if (T.mode === 'ground') {
+      breath = 0.012 * Math.sin(t * 2.2 + (T.tony ? 0 : 1.3));
+      if ((T.lookT -= dt) <= 0) { T.lookT = 1.2 + Math.random() * 3; T.lookTo = (Math.random() - 0.5) * 1.3; }
+      if (dp < 7 && onFoot) T.lookTo = Math.max(-1, Math.min(1, crAng(Math.atan2(-dpl, -dps) - T.yaw)));
+      T.look += (T.lookTo - T.look) * Math.min(1, dt * 5);
+      headYaw = T.look;
+      if (T.act) {
+        const u = T.actT / T.act.dur, env = Math.sin(Math.PI * Math.min(1, u)) ** 0.5;
+        if (T.act.k === 'pump') { wingR = 0.14 + env * (2.35 + 0.4 * Math.sin(T.actT * Math.PI * 2 * 2.4)); headPitch = 0.14 * env; bob = 0.012 * Math.abs(Math.sin(T.actT * Math.PI * 2.4)) * env; }
+        else if (T.act.k === 'hair') { wingL = 0.14 + env * 2.55; sweepL = 0.55 * env; headRoll = -0.22 * env; headPitch = -0.1 * env; headYaw *= 1 - env; }
+        else if (T.act.k === 'tilt') { headRoll = 0.45 * Math.sin(T.actT * 3.2) * env; headYaw = T.look * (1 - env) + 0.5 * env * Math.sign(T.look || 1); }
+        else if (T.act.k === 'flick') { wingR = wingL = 0.14 + 0.95 * env; bob = 0.03 * env; }
+      }
+    }
+    if (T.tony && T.mode === 'ground' && !T.act) headRoll += 0.08;      // (his head always a little to one side)
+    const p = crWorld(F, T.s, T.l);
+    const root = rigRoot(p.x, gy + T.h + bob, p.z, crYaw(F, T.yaw), T.pitch, T.roll, D.sc);
+    rigSet(T.body, 0, root, 0, 0, 0, 0, 0, 0, 1, 1 + breath, 1);
+    const hx = T.tony && walkK > 0 ? 0.02 * Math.sin(2 * T.ph + 1) : 0;
+    rigSet(T.head, 0, root, D.neck[0] + hx, D.neck[1] + breath * 0.3, 0, headRoll, headYaw, headPitch);
+    rigSet(T.wR, 0, root, D.sh[0], D.sh[1], D.sh[2], -wingR, sweepR, 0);
+    rigSet(T.wL, 0, root, D.sh[0], D.sh[1], -D.sh[2], wingL, -sweepL, 0);
+    rigSet(T.legs, 0, root, D.hip[0], D.hip[1], D.hip[2], 0, 0, legR);
+    rigSet(T.legs, 1, root, D.hip[0], D.hip[1], -D.hip[2], 0, 0, legL);
+    // where the speech bubble hangs: over the top of the head
+    T.top.set(D.neck[0], D.neck[1] + D.head, 0).applyMatrix4(root);
+  }
+  // now and then, with you about, they talk among themselves: Tony starts, Vinny answers
+  if (B.banterT <= 0) {
+    B.banterT = 24 + Math.random() * 20;
+    const near = Math.hypot(tony.top.x - camera.position.x, tony.top.z - camera.position.z) < 20;
+    if (near && tony.mode === 'ground' && vinny.mode === 'ground' && tony.sayT <= 0 && vinny.sayT <= 0) {
+      toonSay(tony, crPick(TOON_DEF.tony.self));
+      vinny.sayQ = { text: crPick(TOON_DEF.vinny.self), d: 2.8 };
+    }
+  }
+  toonSayTick(B);
+}
+// the speech bubbles: page elements over the birds' heads, placed each frame
+function toonSayTick(B) {
+  const W = window.innerWidth, H = window.innerHeight;
+  for (const T of B.toon) {
+    let show = T.sayT > 0 && !_viewCovered;
+    if (show) {
+      _crQ.copy(T.top);
+      const d = _crQ.distanceTo(camera.position);
+      _crQ.y += 0.12;
+      _crQ.project(camera);
+      if (d > 26 || _crQ.z > 1 || Math.abs(_crQ.x) > 1.1 || Math.abs(_crQ.y) > 1.1) show = false;
+      else {
+        const x = (_crQ.x * 0.5 + 0.5) * W, y = (-_crQ.y * 0.5 + 0.5) * H;
+        T.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
+        T.el.style.opacity = String(Math.min(1, T.sayT / 0.3));
+      }
+    }
+    if (T.el.classList.contains('show') !== show) T.el.classList.toggle('show', show);
+  }
 }
 
 /* ── The catamaran: a Wharram Tiki 46 "Contiki" ──
@@ -20012,7 +20968,7 @@ const BEACH_HOLE_VERT = [
 const BEACH_HOLE_FRAG = [
   'uniform float uTime; uniform float uRadius; uniform float uSeed; uniform float uBirth;',
   'uniform float uDepth; uniform float uKind; uniform float uComic; uniform float uGround; uniform vec4 uBld;',
-  'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms;',
+  'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms; uniform vec4 uCrabG;',
   'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
   'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ];',
   'uniform vec3 uStone; uniform vec3 uInk;',
@@ -20561,6 +21517,8 @@ const BEACH_HOLE_FRAG = [
   '        float hs = ( 1.0 - smoothstep( 0.45, 0.8, abs( bv - 3.0 ) ) ) * ( 1.0 - smoothstep( 6.0, 7.0, abs( bu ) ) );',
   '        float ts = ( 1.0 - smoothstep( 2.1, 2.4, bv ) ) * ( 1.0 - smoothstep( 4.6, 5.0, abs( bu + 0.3 ) ) ) * 0.7;',
   '        sand *= 1.0 - 0.42 * max( hs, ts ) * sunK; }',
+  // the weather crab lights the sand round it, a cool glow that breathes with it
+  '      if ( uCrabG.w > 0.0 ) { vec2 cq = p.xz - uCrabG.xy; float cd = dot( cq, cq ); if ( cd * uCrabG.z < 9.0 ) sand += vec3( 0.16, 0.62, 0.62 ) * uCrabG.w * exp( -cd * uCrabG.z ) * ( 0.55 + 0.45 * ( 1.0 - sunK ) + 0.3 * dk ); }',
   '      col = sand;',
   '    } else {',
   '      float d = sE - wl;',
@@ -20741,10 +21699,12 @@ const BEACH_HOLE_FRAG = [
   '          vec2 fv = sp * 0.55 + vec2( uTime * 0.12, 0.0 ) + 0.8 * vec2( vnoise( sp * 0.3 ), vnoise( sp * 0.3 + 4.0 ) );',
   '          tex = mix( 1.0 - smoothstep( 0.05, 0.3, lace( fv ) ), 0.75, smoothstep( 35.0, 70.0, tG ) );',
   '        }',
-  '        float wf = ( crest * ( 0.3 + 0.7 * brkd ) + trl * ( 0.4 + 0.6 * tex ) ) * life;',
+  // (all of it dies away before the edge of this stretch: cut off there, the old foam trailing a broken wave out to sea ended in a straight line)
+  '        float fade = 1.0 - smoothstep( rw + 12.0, rw + 25.0, rR );',
+  '        float wf = ( crest * ( 0.3 + 0.7 * brkd ) + trl * ( 0.4 + 0.6 * tex ) ) * life * fade;',
   '        wf = max( wf, rflat * 0.32 * smoothstep( 0.45, 0.72, fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ) ) );',
   '        wf *= 1.0 - chan;',
-  '        c *= 1.0 - 0.3 * face * ( 1.0 - chan ) * dk;',
+  '        c *= 1.0 - 0.3 * face * fade * ( 1.0 - chan ) * dk;',
   '        c = mix( c, vec3( 0.95, 0.97, 0.97 ), clamp( wf, 0.0, 1.0 ) * 0.93 * dk );',
   '      }',
   '      // whitecaps where the swell crests: a few in the lagoon, many out on the open sea, and the big swell breaking white along its tops',
@@ -21163,7 +22123,7 @@ function blowBeachHole(h, kind) {
   if (hasBack) maxRFit = Math.min(maxRFit, backCap);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
       uBirth: { value: _beachTime.value }, uDepth: { value: kind === 'wall' ? WALL_THICKNESS + 0.02 : 0.5 },
       uKind: { value: kind === 'wall' ? 0 : 1 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() },
