@@ -583,6 +583,71 @@ body { overscroll-behavior: none; }
   .dpad { width: 128px; height: 128px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); }
 }
 
+/* ─── The catamaran: her buttons, and the sketchbook ─── */
+.boat-ui {
+  position: fixed;
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px)); left: 50%;
+  transform: translateX(-50%);
+  z-index: 41;
+  display: none; gap: 4px;
+  padding: 4px;
+  background: rgba(10, 9, 8, 0.45);
+  border: 1px solid rgba(201, 169, 110, 0.28);
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.boat-ui.show { display: flex; }
+.boat-btn {
+  appearance: none; -webkit-appearance: none; border: none;
+  background: transparent; color: var(--ink);
+  font-family: var(--sans); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+  padding: 11px 16px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.boat-btn:hover, .boat-btn:active { background: rgba(201, 169, 110, 0.18); color: var(--gold); }
+.sketch {
+  position: fixed; inset: 0; z-index: 120;
+  display: none; flex-direction: column;
+  background: rgba(14, 11, 8, 0.95);
+  font-family: var(--sans); color: var(--ink);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+.sketch.show { display: flex; }
+.sk-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; flex-wrap: wrap; }
+.sk-group, .sk-pages, .sk-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sk-btn, #sk-toolset button {
+  appearance: none; -webkit-appearance: none;
+  border: 1px solid rgba(201, 169, 110, 0.3); background: rgba(10, 9, 8, 0.55); color: var(--ink);
+  border-radius: 999px; min-width: 40px; height: 40px; padding: 0 12px;
+  font-family: var(--sans); font-size: 17px; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.sk-btn:disabled { opacity: 0.35; cursor: default; }
+.sk-txt, #sk-toolset button { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
+#sk-toolset button.on { background: rgba(201, 169, 110, 0.25); border-color: var(--gold); color: var(--gold); }
+#sk-page { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-dim); min-width: 112px; text-align: center; }
+.sk-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.sk-paper {
+  position: relative; border-radius: 3px;
+  background-color: #f6f1e4;
+  background-image: radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 70%), linear-gradient(90deg, rgba(90, 70, 40, 0.12), rgba(90, 70, 40, 0) 3%);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+.sk-paper canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.sk-live { pointer-events: none; }
+.sk-sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); padding: 0; cursor: pointer; touch-action: manipulation; }
+.sk-sw.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(201, 169, 110, 0.45); }
+.sk-size { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-dim); }
+.sk-size input { width: 120px; accent-color: #c9a96e; }
+.sk-toast {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%);
+  background: rgba(10, 9, 8, 0.85); border: 1px solid rgba(201, 169, 110, 0.3); border-radius: 6px;
+  padding: 10px 16px; font-size: 12px; opacity: 0; transition: opacity 0.4s; pointer-events: none;
+}
+.sk-toast.show { opacity: 1; }
+
 /* ─── Skip intro button ─── */
 .skip-intro {
   position: fixed;
@@ -1382,6 +1447,38 @@ body { overscroll-behavior: none; }
   <button class="paint-nav-btn" id="prev-paint" aria-label="Previous painting">&lsaquo;</button>
   <span class="paint-nav-label" id="paint-nav-label">View art</span>
   <button class="paint-nav-btn" id="next-paint" aria-label="Next painting">&rsaquo;</button>
+</div>
+
+<div class="boat-ui" id="boat-ui" role="group" aria-label="The catamaran">
+  <button class="boat-btn" id="boat-in">Go inside</button>
+  <button class="boat-btn" id="boat-sketch">&#9998; Sketchbook</button>
+  <button class="boat-btn" id="boat-out">Back on deck</button>
+</div>
+
+<div class="sketch" id="sketch" aria-hidden="true" role="dialog" aria-label="Sketchbook">
+  <div class="sk-bar">
+    <button class="sk-btn" id="sk-close" aria-label="Close the sketchbook">&#10005;</button>
+    <div class="sk-pages">
+      <button class="sk-btn" id="sk-prev" aria-label="Previous page">&lsaquo;</button>
+      <span id="sk-page">Page 1 of 24</span>
+      <button class="sk-btn" id="sk-next" aria-label="Next page">&rsaquo;</button>
+    </div>
+    <div class="sk-acts">
+      <button class="sk-btn" id="sk-undo" aria-label="Undo">&#8630;</button>
+      <button class="sk-btn" id="sk-redo" aria-label="Redo">&#8631;</button>
+      <button class="sk-btn sk-txt" id="sk-clear">Clear</button>
+      <button class="sk-btn sk-txt" id="sk-save">Save</button>
+    </div>
+  </div>
+  <div class="sk-stage" id="sk-stage"><div class="sk-paper" id="sk-paper"></div></div>
+  <div class="sk-bar sk-tools">
+    <div class="sk-group" id="sk-toolset">
+      <button data-tool="pencil">Pencil</button><button data-tool="ink">Ink</button><button data-tool="wash">Wash</button><button data-tool="eraser">Eraser</button>
+    </div>
+    <div class="sk-group" id="sk-swatches"></div>
+    <label class="sk-size"><span>Size</span><input type="range" id="sk-size" min="1" max="10" value="4"></label>
+  </div>
+  <div class="sk-toast" id="sk-toast" role="status"></div>
 </div>
 
 <div class="joy" id="joy">
@@ -9731,6 +9828,7 @@ function tryRolledPush(clientX, clientY) {
 
 function onKeyDown(e) {
   if (intro.active) return;
+  if (SK.open) { skKey(e); return; }
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
   if (k === 's' || e.key === 'ArrowDown') keys.s = true;
@@ -9870,6 +9968,8 @@ function tryArmedPush(clientX, clientY) {
 function handleTap(clientX, clientY) {
   // The launcher on its plinth (mirror world) can be picked up in any mode
   if (mirrorWorld && tryLauncherTap(clientX, clientY)) return;
+  // aboard the catamaran: the deck pod takes you below; in the saloon nothing fires
+  if (mirrorWorld && boatTap(clientX, clientY)) return;
   if (window._destruction && window._destruction.active) {
     // Armed (lighter or launcher): within arm's reach of the mirror — or of the
     // portal painting — a tap is still a push, so an armed visitor can leave.
@@ -15193,7 +15293,9 @@ const EXT_VERT = `
   }`;
 const EXT_FRAG = `
   uniform sampler2D map; uniform vec3 diffuse; uniform vec3 uSun; uniform float uComic; uniform float uAlphaTest; uniform float uWeather;
+  uniform float uInside; uniform vec3 uLamp; uniform vec4 uBoatF; uniform float uAlpha;
   varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
+  float win( float x, float a, float b ) { return smoothstep( a - 0.02, a + 0.02, x ) * ( 1.0 - smoothstep( b - 0.02, b + 0.02, x ) ); }
   float h21( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
   float vn2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
     return mix( mix( h21( i ), h21( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h21( i + vec2( 0.0, 1.0 ) ), h21( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
@@ -15205,6 +15307,28 @@ const EXT_FRAG = `
     float ndl = max( dot( n, uSun ), 0.0 );
     vec3 amb = mix( vec3( 0.5, 0.44, 0.36 ), vec3( 0.52, 0.6, 0.72 ), 0.5 + 0.5 * n.y ) * 0.9;
     vec3 lit = amb + vec3( 1.0, 0.93, 0.8 ) * ndl * 0.85;
+    if ( uInside > 0.5 ) {
+      // in the catamaran's saloon: soft daylight from the windows all round, the oil lamp, and the sun where it falls
+      // through the glass (traced back out to the windows in her own frame: u forward, v across)
+      vec2 hd = uBoatF.zw, r = vWp.xz - uBoatF.xy;
+      vec3 m = vec3( dot( r, hd ), vWp.y, r.y * hd.x - r.x * hd.y ), s = vec3( dot( uSun.xz, hd ), uSun.y, uSun.z * hd.x - uSun.x * hd.y );
+      float sun = 0.0;
+      if ( abs( s.z ) > 0.02 ) {
+        float t = ( sign( s.z ) * 1.86 - m.z ) / s.z; vec2 h = m.xy + s.xy * t;
+        sun += smoothstep( 2.28, 2.34, h.y ) * ( 1.0 - smoothstep( 3.16, 3.22, h.y ) ) * ( win( h.x, -2.65, -1.75 ) + win( h.x, -1.2, -0.3 ) + win( h.x, 0.15, 1.05 ) );
+      }
+      if ( s.x > 0.02 ) {
+        float t = ( 1.22 - m.x ) / s.x; vec2 h = vec2( abs( m.z + s.z * t ), m.y + s.y * t );
+        sun += smoothstep( 2.28, 2.34, h.y ) * ( 1.0 - smoothstep( 3.16, 3.22, h.y ) ) * ( 1.0 - smoothstep( 1.5, 1.56, h.x ) ) * ( 1.0 - win( h.x, 0.47, 0.6 ) );
+      } else if ( s.x < -0.02 ) {
+        float t = ( -3.06 - m.x ) / s.x; vec2 h = vec2( abs( m.z + s.z * t ), m.y + s.y * t );
+        sun += ( 1.0 - smoothstep( 0.38, 0.44, h.x ) ) * ( 1.0 - smoothstep( 3.25, 3.31, h.y ) );
+      }
+      vec3 tl = uLamp - vWp; float dl = length( tl );
+      lit = mix( vec3( 0.44, 0.35, 0.27 ), vec3( 0.58, 0.62, 0.68 ), 0.5 + 0.5 * n.y ) * 0.66
+          + vec3( 1.0, 0.7, 0.4 ) * ( 0.35 + 0.65 * max( dot( n, tl / max( dl, 0.001 ) ), 0.0 ) ) * 0.6 / ( 1.0 + dl * dl * 1.4 )
+          + vec3( 1.0, 0.93, 0.8 ) * ndl * min( sun, 1.0 ) * 0.95;
+    }
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
     vec3 c = diffuse * tx.rgb * vCol * lit;
     if ( uWeather > 0.0 && uComic < 0.5 ) {
@@ -15219,7 +15343,7 @@ const EXT_FRAG = `
     }
     // the same sea haze the beach shader lays over the sand and the water
     c = mix( c, vec3( 0.66, 0.77, 0.87 ), ( 1.0 - exp( -vDist * 0.0035 ) ) * ( 1.0 - 0.85 * uComic ) );
-    gl_FragColor = vec4( c, 1.0 );
+    gl_FragColor = vec4( c, uAlpha );
   }`;
 let _extWhite = null;
 function extWhiteTex() {
@@ -15228,10 +15352,13 @@ function extWhiteTex() {
 }
 function extMaterial(map, color, opts = {}) {
   return new THREE.ShaderMaterial({
+    // (every material on these programs carries every uniform: one left out would keep the last material's value)
     uniforms: { map: { value: map || extWhiteTex() }, diffuse: { value: new THREE.Color(color) }, uSun: EXT_SUN,
-      uComic: EXT_COMIC, uAlphaTest: { value: opts.alphaTest || 0 }, uWeather: { value: opts.weather || 0 } },
+      uComic: EXT_COMIC, uAlphaTest: { value: opts.alphaTest || 0 }, uWeather: { value: opts.weather || 0 },
+      uInside: { value: opts.inside ? 1 : 0 }, uLamp: _cabinLamp, uBoatF: _beachBoat, uAlpha: { value: opts.alpha || 1 } },
     vertexShader: EXT_VERT, fragmentShader: EXT_FRAG,
     vertexColors: !!opts.vertexColors, side: opts.side || THREE.FrontSide, fog: false,
+    transparent: !!opts.alpha, depthWrite: !opts.alpha,
   });
 }
 // Canvas textures, made once: slate courses, and an atlas with a lancet
@@ -15969,6 +16096,1479 @@ function beachFrame(h) {
 /* ── Shorebirds: sandpipers chasing the swash, gulls on the dry sand ──
    Two instanced meshes (one draw call each), vertex-coloured, lit by the same
    sun; positions in world space on the active breach's beach. */
+/* ── The catamaran, shape by shape ──
+   A Wharram Tiki 46: two narrow V hulls with flared topsides and upswept
+   Polynesian end posts, a sheer band of painted triangles, low cabin tops
+   with portlights and hatches between the beams, four beams lashed across
+   with rope, a fore-and-aft slatted deck with netting between the bows, the
+   deck pod amidships (real windows, its door open aft), and a schooner rig
+   of two soft wingsails, each on a sleeve round its mast with a steep gaff,
+   plus a staysail; shrouds set up with rope lanyards, rudders lashed to the
+   sternposts, tillers joined by a bar, an outboard on the aft beam, the
+   dinghy upside down on the foredeck. Model space: bow +x, up +y (the
+   waterline at 0), the hulls at z = ±TIKI_HZ. Everything goes straight into
+   flat arrays (no per-part geometries), so she builds in a few
+   milliseconds. The saloon inside the pod is built separately, and only
+   once you come near her (tikiCabinJob). */
+const TIKI_HZ = 3.0;                                              // hull centres: a 7.3 m beam overall
+const POD = { x0: -3.1, x1: 1.4, z: 1.9, base: 1.42, floor: 1.45, wall: 1.9, crown: 0.3, rake: 0.28, t: 0.08 };
+const POD_WINS = [[-2.65, -1.75], [-1.2, -0.3], [0.15, 1.05]];    // side windows (x)
+const POD_FWINS = [[-1.55, -0.6], [-0.47, 0.47], [0.6, 1.55]];    // front windows (z)
+const POD_SILL = 0.85, POD_HEAD = 1.75, POD_DOOR = 0.42, POD_DOOR_H = 1.84;   // above the cabin sole
+function tikiRand(seed) {
+  let s = seed | 0;
+  return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// A mesh builder: triangles straight into position / normal / colour arrays.
+// `ao(p, n)` (optional) darkens each corner's colour where it sits.
+function tikiMB(ao) {
+  const P = [], N = [], C = [], U = [];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0]; };
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const put = (p, n, c) => {
+    const k = ao ? ao(p, n) : 1;
+    P.push(p[0], p[1], p[2]); N.push(n[0], n[1], n[2]); C.push(c[0] * k, c[1] * k, c[2] * k); U.push(0.5, 0.5);
+  };
+  const M = { P, N, C, U, sub, add, mul, dot, crs, nrm, lerp,
+    // flat triangle, facing the side its corners run anticlockwise from (both sides with `two`)
+    tri(a, b, c, col, two) {
+      const n = nrm(crs(sub(b, a), sub(c, a)));
+      put(a, n, col); put(b, n, col); put(c, n, col);
+      if (two) { const k = mul(n, -1); put(a, k, col); put(c, k, col); put(b, k, col); }
+    },
+    quad(a, b, c, d, col, two) { M.tri(a, b, c, col, two); M.tri(a, c, d, col, two); },
+    // the same, wound to face away from `ref` (a point inside the solid)
+    quadO(a, b, c, d, col, ref) {
+      const n = crs(sub(b, a), sub(c, a)), m = mul(add(add(a, b), add(c, d)), 0.25);
+      if (dot(n, sub(m, ref)) < 0) M.quad(a, d, c, b, col); else M.quad(a, b, c, d, col);
+    },
+    // …or to face toward `ref`
+    quadT(a, b, c, d, col, ref) {
+      const n = crs(sub(b, a), sub(c, a)), m = mul(add(add(a, b), add(c, d)), 0.25);
+      if (dot(n, sub(m, ref)) > 0) M.quad(a, d, c, b, col); else M.quad(a, b, c, d, col);
+    },
+    triT(a, b, c, col, ref) {
+      const n = crs(sub(b, a), sub(c, a)), m = mul(add(add(a, b), c), 1 / 3);
+      if (dot(n, sub(m, ref)) > 0) M.tri(a, c, b, col); else M.tri(a, b, c, col);
+    },
+    triO(a, b, c, col, ref) {
+      const n = crs(sub(b, a), sub(c, a)), m = mul(add(add(a, b), c), 1 / 3);
+      if (dot(n, sub(m, ref)) < 0) M.tri(a, c, b, col); else M.tri(a, b, c, col);
+    },
+    // smooth triangle: a normal per corner
+    triS(a, b, c, na, nb, nc, col) { put(a, na, col); put(b, nb, col); put(c, nc, col); },
+    // a box: centre o, half-axes ex, ey, ez (right-handed); `skip` names faces to leave off ('-y' …)
+    obox(o, ex, ey, ez, col, skip) {
+      const F = [['+x', ex, ey, ez], ['-x', mul(ex, -1), ez, ey], ['+y', ey, ez, ex], ['-y', mul(ey, -1), ex, ez], ['+z', ez, ex, ey], ['-z', mul(ez, -1), ey, ex]];
+      for (const [k, n, t1, t2] of F) {
+        if (skip && skip.includes(k)) continue;
+        const c = add(o, n), m1 = mul(t1, -1), m2 = mul(t2, -1);
+        M.quad(add(add(c, m1), m2), add(add(c, t1), m2), add(add(c, t1), t2), add(add(c, m1), t2), col);
+      }
+    },
+    box(x, y, z, sx, sy, sz, col, skip) { M.obox([x, y, z], [sx / 2, 0, 0], [0, sy / 2, 0], [0, 0, sz / 2], col, skip); },
+    // turned about the vertical by a (its length along (cos a, 0, −sin a))
+    boxR(x, y, z, sx, sy, sz, a, col, skip) {
+      const c = Math.cos(a), s = Math.sin(a);
+      M.obox([x, y, z], [c * sx / 2, 0, -s * sx / 2], [0, sy / 2, 0], [s * sz / 2, 0, c * sz / 2], col, skip);
+    },
+    // a square-sectioned bar from a to b
+    bar(a, b, w, h, col, skip) {
+      const d = sub(b, a), L = Math.hypot(d[0], d[1], d[2]);
+      const ref = Math.abs(d[1]) / L > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const ez = mul(nrm(crs(d, ref)), w / 2), ey = mul(nrm(crs(ez, d)), h / 2);
+      M.obox(mul(add(a, b), 0.5), mul(d, 0.5), ey, ez, col, skip);
+    },
+    // a (tapered) round bar from a to b, smooth sided
+    cyl(a, b, r0, r1, seg, col, caps) {
+      const d = sub(b, a), L = Math.hypot(d[0], d[1], d[2]) || 1, ax = mul(d, 1 / L);
+      const ref = Math.abs(ax[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const u = nrm(crs(ax, ref)), v = crs(ax, u), ring = [];
+      for (let i = 0; i <= seg; i++) { const t = i / seg * Math.PI * 2; ring.push(add(mul(u, Math.cos(t)), mul(v, Math.sin(t)))); }
+      for (let i = 0; i < seg; i++) {
+        const d0 = ring[i], d1 = ring[i + 1];
+        const A0 = add(a, mul(d0, r0)), A1 = add(a, mul(d1, r0)), B0 = add(b, mul(d0, r1)), B1 = add(b, mul(d1, r1));
+        M.triS(A0, A1, B1, d0, d1, d1, col); M.triS(A0, B1, B0, d0, d1, d0, col);
+        if (caps) { M.tri(a, A1, A0, col); M.tri(b, B0, B1, col); }
+      }
+    },
+    // an ellipsoid (smooth); `col2` for its lower half
+    ell(o, rx, ry, rz, col, cols, rows, col2) {
+      cols = cols || 10; rows = rows || 6;
+      const pt = (i, j) => {
+        const th = j / cols * Math.PI * 2, ph = i / rows * Math.PI, s = Math.sin(ph);
+        const n = [Math.cos(th) * s, Math.cos(ph), Math.sin(th) * s];
+        return [[o[0] + n[0] * rx, o[1] + n[1] * ry, o[2] + n[2] * rz], nrm([n[0] / rx, n[1] / ry, n[2] / rz])];
+      };
+      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+        const a = pt(i, j), b = pt(i, j + 1), c = pt(i + 1, j + 1), d = pt(i + 1, j), cc = col2 && i >= rows / 2 ? col2 : col;
+        M.triS(a[0], b[0], c[0], a[1], b[1], c[1], cc); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], cc);
+      }
+    },
+    // turned on a lathe about the vertical through o: prof is [[radius, height], …] from the bottom up
+    lathe(o, prof, seg, col, cols) {
+      for (let k = 0; k < prof.length - 1; k++) {
+        const [r0, y0] = prof[k], [r1, y1] = prof[k + 1], cc = cols && cols[k] ? cols[k] : col;
+        const dr = r1 - r0, dy = y1 - y0, ln = Math.hypot(dr, dy) || 1, ny = -dr / ln, nr = dy / ln;
+        for (let i = 0; i < seg; i++) {
+          const t0 = i / seg * Math.PI * 2, t1 = (i + 1) / seg * Math.PI * 2;
+          const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
+          const A = [o[0] + c0 * r0, o[1] + y0, o[2] + s0 * r0], B = [o[0] + c1 * r0, o[1] + y0, o[2] + s1 * r0];
+          const Cc = [o[0] + c1 * r1, o[1] + y1, o[2] + s1 * r1], D = [o[0] + c0 * r1, o[1] + y1, o[2] + s0 * r1];
+          const n0 = [c0 * nr, ny, s0 * nr], n1 = [c1 * nr, ny, s1 * nr];
+          M.triS(A, Cc, B, n0, n1, n1, cc); M.triS(A, D, Cc, n0, n0, n1, cc);
+        }
+      }
+    },
+    // a ring round axis 'x', 'y' or 'z' through o
+    torus(o, R, r, ax, seg, segr, col) {
+      const A = ax === 'x' ? [1, 0, 0] : ax === 'z' ? [0, 0, 1] : [0, 1, 0];
+      const e1 = ax === 'x' ? [0, 1, 0] : ax === 'z' ? [1, 0, 0] : [0, 0, 1], e2 = crs(A, e1);
+      const pt = (i, j) => {
+        const th = i / seg * Math.PI * 2, ph = j / segr * Math.PI * 2;
+        const rd = add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th))), n = add(mul(rd, Math.cos(ph)), mul(A, Math.sin(ph)));
+        return [add(add(o, mul(rd, R)), mul(n, r)), n];
+      };
+      for (let i = 0; i < seg; i++) for (let j = 0; j < segr; j++) {
+        const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1);
+        M.triS(a[0], b[0], c[0], a[1], b[1], c[1], col); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], col);
+      }
+    },
+    // a flat wall from corner o along unit u (length lu) and up unit v (lv), facing u × v,
+    // with rectangular openings [u0, u1, v0, v1]; colAt(v0, v1) colours each band
+    wall(o, u, v, lu, lv, holes, colAt, breaks) {
+      const vs = [0, lv].concat(breaks || []);
+      for (const h of holes) vs.push(h[2], h[3]);
+      const V = [...new Set(vs.filter(x => x >= 0 && x <= lv).map(x => +x.toFixed(5)))].sort((a, b) => a - b);
+      const p = (uu, vv) => add(o, add(mul(u, uu), mul(v, vv)));
+      for (let k = 0; k < V.length - 1; k++) {
+        const va = V[k], vb = V[k + 1];
+        if (vb - va < 1e-4) continue;
+        const col = colAt(va, vb);
+        const hs = holes.filter(h => h[2] <= va + 1e-4 && h[3] >= vb - 1e-4).sort((a, b) => a[0] - b[0]);
+        let u0 = 0;
+        const seg = (ua, ub) => { ua = Math.max(0, ua); ub = Math.min(lu, ub); if (ub - ua > 1e-4) M.quad(p(ua, va), p(ub, va), p(ub, vb), p(ua, vb), col); };
+        for (const h of hs) { seg(u0, h[0]); u0 = Math.max(u0, h[1]); }
+        seg(u0, lu);
+      }
+    },
+    // the sides of an opening in such a wall, `depth` deep into it (against its facing)
+    reveal(o, u, v, h, depth, col) {
+      const n = nrm(crs(u, v)), d = mul(n, -depth), p = (uu, vv) => add(o, add(mul(u, uu), mul(v, vv)));
+      const [u0, u1, v0, v1] = h;
+      let A = p(u0, v0), B = p(u1, v0); M.quad(A, B, add(B, d), add(A, d), col);           // sill, facing up the wall
+      A = p(u0, v1); B = p(u1, v1); M.quad(B, A, add(A, d), add(B, d), col);               // head
+      A = p(u0, v0); B = p(u0, v1); M.quad(B, A, add(A, d), add(B, d), col);               // sides
+      A = p(u1, v0); B = p(u1, v1); M.quad(A, B, add(B, d), add(A, d), col);
+    },
+    // a flat trim round an opening, `w` wide, lifted `off` off the wall
+    frame(o, u, v, h, w, off, col) {
+      const n = nrm(crs(u, v)), p = (uu, vv) => add(add(o, add(mul(u, uu), mul(v, vv))), mul(n, off));
+      const [u0, u1, v0, v1] = h;
+      M.quad(p(u0 - w, v0 - w), p(u1 + w, v0 - w), p(u1 + w, v0), p(u0 - w, v0), col);
+      M.quad(p(u0 - w, v1), p(u1 + w, v1), p(u1 + w, v1 + w), p(u0 - w, v1 + w), col);
+      M.quad(p(u0 - w, v0), p(u0, v0), p(u0, v1), p(u0 - w, v1), col);
+      M.quad(p(u1, v0), p(u1 + w, v0), p(u1 + w, v1), p(u1, v1), col);
+    },
+    count() { return P.length / 9; },
+    geometry() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      g.computeBoundingSphere();
+      return g;
+    },
+  };
+  return M;
+}
+// The pod's walls as the builder's wall() calls: outer faces (and, with
+// `inner`, the faces inside the cabin), each with its openings
+function podWalls(inner) {
+  const { x0, x1, z, base, floor, rake, t } = POD, top = floor + POD.wall;
+  if (!inner) {
+    const lv = top - base, xr = x1 - rake, sv = floor - base, wv = [sv + POD_SILL, sv + POD_HEAD];
+    const lvs = Math.hypot(rake, lv), vd = [-rake / lvs, lv / lvs, 0];
+    return [
+      { o: [x0, base, z], u: [1, 0, 0], v: [0, 1, 0], lu: xr - x0, lv, holes: POD_WINS.map(w => [w[0] - x0, w[1] - x0, wv[0], wv[1]]) },
+      { o: [xr, base, -z], u: [-1, 0, 0], v: [0, 1, 0], lu: xr - x0, lv, holes: POD_WINS.map(w => [xr - w[1], xr - w[0], wv[0], wv[1]]) },
+      { o: [x0, base, -z], u: [0, 0, 1], v: [0, 1, 0], lu: 2 * z, lv, holes: [[z - POD_DOOR, z + POD_DOOR, 0, sv + POD_DOOR_H]], door: true },
+      { o: [x1, base, z], u: [0, 0, -1], v: vd, lu: 2 * z, lv: lvs, holes: POD_FWINS.map(w => [z - w[1], z - w[0], wv[0] / vd[1], wv[1] / vd[1]]) },
+    ];
+  }
+  const xi0 = x0 + t, zi = z - t, lv = top - floor;
+  const xF = (y) => x1 - t - rake * (y - base) / (top - base), xr = xF(top);
+  const lvs0 = Math.hypot(rake, top - base), vd = [-rake / lvs0, (top - base) / lvs0, 0];
+  return [
+    { o: [xr, floor, zi], u: [-1, 0, 0], v: [0, 1, 0], lu: xr - xi0, lv, holes: POD_WINS.map(w => [xr - w[1], xr - w[0], POD_SILL, POD_HEAD]) },
+    { o: [xi0, floor, -zi], u: [1, 0, 0], v: [0, 1, 0], lu: xr - xi0, lv, holes: POD_WINS.map(w => [w[0] - xi0, w[1] - xi0, POD_SILL, POD_HEAD]) },
+    { o: [xi0, floor, zi], u: [0, 0, -1], v: [0, 1, 0], lu: 2 * zi, lv, holes: [[zi - POD_DOOR, zi + POD_DOOR, 0, POD_DOOR_H]], door: true },
+    { o: [xF(floor), floor, -zi], u: [0, 0, 1], v: vd, lu: 2 * zi, lv: lv / vd[1], holes: POD_FWINS.map(w => [w[0] + zi, w[1] + zi, POD_SILL / vd[1], POD_HEAD / vd[1]]) },
+  ];
+}
+function* tikiGeometryJob(out) {
+  const R = tikiRand(46), M = tikiMB();
+  const jit = (c, k) => { const f = 1 + (R() - 0.5) * k; return [c[0] * f, c[1] * f, c[2] * f]; };
+  const WHITE = [0.93, 0.91, 0.85], AF = [0.4, 0.13, 0.1], BOOT = [0.07, 0.07, 0.08], TEAL = [0.06, 0.31, 0.36], OCHRE = [0.85, 0.58, 0.2];
+  const RUB = [0.48, 0.3, 0.15], DECK = [0.8, 0.74, 0.61], NONSKID = [0.71, 0.65, 0.52], CREAM = [0.91, 0.87, 0.77], WOOD = [0.5, 0.32, 0.17];
+  const ROPE = [0.8, 0.73, 0.57], ROPE2 = [0.66, 0.59, 0.45], DARK = [0.06, 0.07, 0.08], GLASS = [0.09, 0.12, 0.15], METAL = [0.6, 0.6, 0.58];
+  const TAN = [0.72, 0.42, 0.25], TAN2 = [0.66, 0.37, 0.21], SPAR = [0.62, 0.47, 0.29], WIRE = [0.3, 0.31, 0.33], POST = [0.3, 0.19, 0.11];
+  const PAINT = [0.93, 0.89, 0.79], ROOFC = [0.86, 0.84, 0.78];
+  const HL = 7.0, NS = 48;
+  // her lines: half beam at the sheer, sheer and keel heights, all by t = |x| / half length
+  const hw = (t) => 0.7 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.4)), 0.6);
+  const htop = (t) => 1.08 + 0.34 * Math.pow(t, 2.6);
+  const hkeel = (t) => -0.62 + 0.97 * Math.pow(t, 3.2);
+  const shp = (e) => (1 - (1 - e) * (1 - e)) * 0.88 + 0.12 * e;     // a V below, flaring out to the sheer
+  for (const zc of [-TIKI_HZ, TIKI_HZ]) {
+    // ── the hull: stations along her, rows up each side at the paint lines
+    const G = [];
+    for (let i = 0; i <= NS; i++) {
+      const x = -HL + 2 * HL * i / NS, t = Math.abs(x) / HL, yk = hkeel(t), yt = htop(t), H = yt - yk, w = hw(t);
+      const et = (y) => Math.min(1, Math.max(0, (y - yk) / H));
+      const ew = et(0), eb = et(0.09), e0 = et(yt - 0.36), e1 = et(yt - 0.13);
+      const E = [0, ew * 0.35, ew * 0.7, ew, eb, eb + (e0 - eb) * 0.4, eb + (e0 - eb) * 0.75, e0, e1, 1];
+      for (let k = 1; k < E.length; k++) E[k] = Math.max(E[k], E[k - 1]);
+      G.push({ x, w, yt, r: E.map(e => [yk + e * H, w * shp(e)]) });
+    }
+    const NR = G[0].r.length, BAND = ['af', 'af', 'af', 'boot', 'w', 'w', 'w', 'zig', 'rub'], BC = { af: AF, boot: BOOT, w: WHITE, rub: RUB };
+    for (const sg of [-1, 1]) {
+      const pos = (i, r) => [G[i].x, G[i].r[r][0], zc + sg * G[i].r[r][1]];
+      const nor = [];
+      for (let i = 0; i <= NS; i++) {
+        const row = [];
+        for (let r = 0; r < NR; r++) {
+          const dx = M.sub(pos(Math.min(NS, i + 1), r), pos(Math.max(0, i - 1), r));
+          const dr = M.sub(pos(i, Math.min(NR - 1, r + 1)), pos(i, Math.max(0, r - 1)));
+          const n = sg > 0 ? M.crs(dx, dr) : M.crs(dr, dx);
+          row.push(Math.hypot(n[0], n[1], n[2]) < 1e-8 ? [0, 0, sg] : M.nrm(n));
+        }
+        nor.push(row);
+      }
+      const T = (a, b, c, col) => {
+        const A = pos(a[0], a[1]), B = pos(b[0], b[1]), Cc = pos(c[0], c[1]);
+        if (sg > 0) M.triS(A, B, Cc, nor[a[0]][a[1]], nor[b[0]][b[1]], nor[c[0]][c[1]], col);
+        else M.triS(A, Cc, B, nor[a[0]][a[1]], nor[c[0]][c[1]], nor[b[0]][b[1]], col);
+      };
+      for (let i = 0; i < NS; i++) for (let r = 0; r < NR - 1; r++) {
+        const b = BAND[r];
+        // the sheer band: a run of ochre triangles on teal, Polynesian fashion
+        if (b === 'zig') { T([i, r], [i + 1, r], [i + 1, r + 1], OCHRE); T([i, r], [i + 1, r + 1], [i, r + 1], TEAL); }
+        else { T([i, r], [i + 1, r], [i + 1, r + 1], BC[b]); T([i, r], [i + 1, r + 1], [i, r + 1], BC[b]); }
+      }
+    }
+    yield;
+    // the hull deck, crowned, a non-skid strip down its middle
+    const F5 = [-1, -0.45, 0, 0.45, 1], dp = (g, f) => [g.x, g.yt + 0.05 * (1 - f * f) * Math.min(1, g.w / 0.3), zc + f * g.w];
+    for (let i = 0; i < NS; i++) for (let k = 0; k < 4; k++) M.quad(dp(G[i], F5[k]), dp(G[i], F5[k + 1]), dp(G[i + 1], F5[k + 1]), dp(G[i + 1], F5[k]), k === 1 || k === 2 ? NONSKID : DECK);
+    yield;
+    // ── the end posts: a tapering blade up from the cutwater, leaning out and curling back, a carved head
+    for (const e of [1, -1]) {
+      const top = htop(1), rise = e > 0 ? 0.95 : 0.62, K = 14, ring = [];
+      for (let k = 0; k <= K; k++) {
+        const s = k / K, y = 0.42 + s * (top - 0.42 + rise);
+        const lean = (e > 0 ? 0.2 : 0.12) * Math.sin(s * Math.PI * 0.85) - 0.1 * Math.pow(s, 5);
+        ring.push({ c: [e * (HL + lean - 0.03), y, zc], ch: 0.34 * (1 - s) + 0.11, th: 0.05 - 0.012 * s });
+      }
+      const Q = ring.map((q, k) => {
+        const Tn = M.nrm(M.sub(ring[Math.min(K, k + 1)].c, ring[Math.max(0, k - 1)].c)), S = [0, 0, 1], Fd = M.nrm(M.crs(Tn, S));
+        const a = q.ch / 2, b = q.th;
+        return [M.add(M.add(q.c, M.mul(Fd, -a)), M.mul(S, -b)), M.add(M.add(q.c, M.mul(Fd, a)), M.mul(S, -b)),
+                M.add(M.add(q.c, M.mul(Fd, a)), M.mul(S, b)), M.add(M.add(q.c, M.mul(Fd, -a)), M.mul(S, b))];
+      });
+      for (let k = 0; k < K; k++) for (let j = 0; j < 4; j++) M.quadO(Q[k][j], Q[k + 1][j], Q[k + 1][(j + 1) % 4], Q[k][(j + 1) % 4], ring[k].c[1] < top - 0.05 ? TEAL : POST, ring[k].c);
+      M.quadO(Q[K][0], Q[K][1], Q[K][2], Q[K][3], POST, ring[K - 1].c);
+      const hd = M.add(ring[K].c, [0, 0.07, 0]);
+      M.ell(hd, 0.075, 0.11, 0.06, POST, 8, 5);
+      for (const s of [-1, 1]) M.ell(M.add(hd, [e * 0.065, 0.025, s * 0.026]), 0.014, 0.014, 0.014, OCHRE, 5, 3);
+      if (e > 0) M.box(e * (HL + 0.12), top + 0.25, zc + (zc > 0 ? 0.055 : -0.055), 0.06, 0.05, 0.02, zc > 0 ? [0.15, 1.2, 0.3] : [1.3, 0.12, 0.1]);   // her running lights
+      M.box(e * 5.9, htop(5.9 / HL) + 0.06, zc, 0.2, 0.05, 0.05, METAL);   // cleats
+    }
+    // ── cabin tops between the beams: the long one amidships with portlights, a low doghouse forward, a hatch aft
+    const cabinTop = (x0, x1, hb, ht, h, rake, ports, hatches) => {
+      const yb = htop(Math.abs((x0 + x1) / 2) / HL) + 0.02;
+      const sec = [[-hb, 0], [-ht, h], [-ht * 0.45, h + 0.045], [ht * 0.45, h + 0.045], [ht, h], [hb, 0]];
+      const at = (x, k, fr) => { const s = sec[k]; return [x - (fr && s[1] > 0 ? rake * s[1] / h : 0), yb + s[1], zc + s[0]]; };
+      const ref = [(x0 + x1) / 2, yb + h * 0.4, zc];
+      for (let k = 0; k < sec.length - 1; k++) M.quadO(at(x0, k), at(x1, k, true), at(x1, k + 1, true), at(x0, k + 1), k >= 1 && k <= 3 ? NONSKID : CREAM, ref);
+      for (const fr of [false, true]) for (let k = 1; k < sec.length - 1; k++) M.triO(at(fr ? x1 : x0, 0, fr), at(fr ? x1 : x0, k, fr), at(fr ? x1 : x0, k + 1, fr), CREAM, ref);
+      for (const side of [-1, 1]) {
+        const dz = side * (ht - hb), up = M.nrm([0, h, dz]), n = M.nrm([0, -dz * side, h * side]);
+        for (const xc of ports) {
+          const pc = [xc, yb + 0.55 * h, zc + side * hb + 0.55 * dz], X = [1, 0, 0];
+          const q = (a, b, off) => M.add(M.add(M.add(pc, M.mul(X, a)), M.mul(up, b)), M.mul(n, off));
+          const inside = M.sub(pc, n);
+          M.quadO(q(-0.19, -0.075, 0.003), q(0.19, -0.075, 0.003), q(0.19, 0.075, 0.003), q(-0.19, 0.075, 0.003), METAL, inside);
+          M.quadO(q(-0.16, -0.052, 0.006), q(0.16, -0.052, 0.006), q(0.16, 0.052, 0.006), q(-0.16, 0.052, 0.006), GLASS, inside);
+        }
+      }
+      for (const xh of hatches) {
+        M.box(xh, yb + h + 0.075, zc, 0.56, 0.07, 0.5, CREAM, '-y');
+        M.box(xh, yb + h + 0.112, zc, 0.44, 0.006, 0.38, GLASS, '-y');
+      }
+      // grab rails along the top
+      for (const s of [-1, 1]) {
+        const y = yb + h + 0.13, z = zc + s * ht * 0.72;
+        M.cyl([x0 + 0.3, y, z], [x1 - rake - 0.35, y, z], 0.017, 0.017, 5, WOOD);
+        for (let x = x0 + 0.35; x < x1 - rake - 0.3; x += 0.75) M.cyl([x, yb + h + 0.03, z], [x, y, z], 0.014, 0.014, 4, WOOD);
+      }
+    };
+    yield;
+    cabinTop(-2.75, 1.08, 0.52, 0.43, 0.42, 0.22, [-2.25, -1.3, -0.35, 0.55], [-2.35, 0.45]);
+    cabinTop(1.55, 3.85, 0.42, 0.34, 0.26, 0.15, [2.45], [2.75]);
+    M.box(-4.1, htop(4.1 / HL) + 0.07, zc, 0.5, 0.09, 0.44, CREAM);
+    M.box(-4.1, htop(4.1 / HL) + 0.118, zc, 0.4, 0.006, 0.34, GLASS);
+    // ── her rudder, lashed to the sternpost, and its tiller
+    M.box(-7.42, 0.28, zc, 0.52, 1.72, 0.055, jit(POST, 0.1));
+    M.box(-7.2, 1.32, zc, 0.12, 0.34, 0.07, POST);
+    for (const y of [0.35, 0.8, 1.18]) M.box(-7.16, y, zc, 0.12, 0.06, 0.09, ROPE);
+    const zt = zc - Math.sign(zc) * 0.12;
+    M.cyl([-7.2, 1.46, zt], [-5.95, 1.62, zt], 0.032, 0.024, 6, SPAR);
+  }
+  M.cyl([-5.95, 1.62, -TIKI_HZ + 0.12], [-5.95, 1.62, TIKI_HZ - 0.12], 0.024, 0.024, 6, SPAR);   // the bar joining the tillers
+  yield;
+  // ── the beams, lashed down to the hulls with rope
+  for (const x of [-5.0, -2.95, 1.3, 4.4]) {
+    M.box(x, 1.27, 0, 0.18, 0.3, 2 * (TIKI_HZ + 0.62), jit(WOOD, 0.12));
+    for (const zc of [-TIKI_HZ, TIKI_HZ]) for (const d of [-0.36, 0.36]) for (let k = 0; k < 5; k++)
+      M.box(x, 1.272, zc + d + (k - 2) * 0.026, 0.205, 0.31, 0.021, k % 2 ? ROPE2 : ROPE, '-y');
+  }
+  M.box(6.3, 1.45, 0, 0.14, 0.2, 2 * TIKI_HZ + 0.7, jit(WOOD, 0.12));                                  // the bow beam
+  for (const zc of [-TIKI_HZ, TIKI_HZ]) for (let k = 0; k < 4; k++) M.box(6.3, 1.452, zc + (k - 1.5) * 0.026, 0.16, 0.215, 0.021, k % 2 ? ROPE2 : ROPE, '-y');
+  // ── the slatted deck, fore and aft, with the pod set down on it; netting between the bows
+  const inner = TIKI_HZ - 0.72;
+  for (let z = -inner + 0.05; z <= inner - 0.049; z += 0.135) {
+    const col = jit([0.62, 0.47, 0.31], 0.22);
+    const segs = Math.abs(z) < POD.z + 0.06 ? [[-5.09, POD.x0 - 0.02], [POD.x1 + 0.02, 4.49]] : [[-5.09, 4.49]];
+    for (const [a, b] of segs) M.box((a + b) / 2, 1.4375, z, b - a, 0.035, 0.1, col, '-y');
+  }
+  for (let z = -2.45; z <= 2.451; z += 0.2) M.box(5.36, 1.395, z, 1.72, 0.012, 0.014, ROPE, '-y');
+  for (let x = 4.6; x <= 6.16; x += 0.2) M.box(x, 1.397, 0, 0.014, 0.012, 4.95, ROPE, '-y');
+  yield;
+  // ── the deck pod: walls with their windows and door, a crowned roof
+  {
+    const { x0, x1, z: PZ, base, floor, rake } = POD, top = floor + POD.wall, xr = x1 - rake;
+    for (const W of podWalls(false)) {
+      M.wall(W.o, W.u, W.v, W.lu, W.lv, W.holes, () => PAINT);
+      for (const h of W.holes) {
+        M.reveal(W.o, W.u, W.v, h, POD.t, WOOD);
+        if (!W.door) M.frame(W.o, W.u, W.v, h, 0.04, 0.004, WOOD);
+      }
+    }
+    M.tri([xr, base, PZ], [x1, base, PZ], [xr, top, PZ], PAINT);
+    M.tri([x1, base, -PZ], [xr, base, -PZ], [xr, top, -PZ], PAINT);
+    // corner posts
+    for (const s of [-1, 1]) { M.box(x0, (base + top) / 2, s * PZ, 0.1, top - base, 0.1, WOOD); M.bar([x1, base, s * PZ], [xr, top, s * PZ], 0.1, 0.1, WOOD); }
+    const ov = 0.11, RZ = PZ + ov, rx0 = x0 - 0.15, rx1 = xr + 0.12, NZ = 12;
+    const ry = (z) => top + POD.crown * Math.max(0, 1 - (z / PZ) * (z / PZ));
+    for (let k = 0; k < NZ; k++) {
+      const za = -RZ + 2 * RZ * k / NZ, zb = -RZ + 2 * RZ * (k + 1) / NZ;
+      M.quad([rx0, ry(za) + 0.08, za], [rx0, ry(zb) + 0.08, zb], [rx1, ry(zb) + 0.08, zb], [rx1, ry(za) + 0.08, za], ROOFC);
+      M.quad([rx0, ry(za), za], [rx1, ry(za), za], [rx1, ry(zb), zb], [rx0, ry(zb), zb], PAINT);
+      M.quad([rx1, ry(za), za], [rx1, ry(za) + 0.08, za], [rx1, ry(zb) + 0.08, zb], [rx1, ry(zb), zb], WOOD);
+      M.quad([rx0, ry(za), za], [rx0, ry(zb), zb], [rx0, ry(zb) + 0.08, zb], [rx0, ry(za) + 0.08, za], WOOD);
+    }
+    for (const s of [-1, 1]) M.quadO([rx0, ry(RZ), s * RZ], [rx1, ry(RZ), s * RZ], [rx1, ry(RZ) + 0.08, s * RZ], [rx0, ry(RZ) + 0.08, s * RZ], WOOD, [0, top, 0]);
+    // the gable ends between the walls and the crowned roof, and a plain sole (the saloon's own covers it once built)
+    for (let k = 0; k < NZ; k++) {
+      const za = -PZ + 2 * PZ * k / NZ, zb = -PZ + 2 * PZ * (k + 1) / NZ;
+      for (const x of [x0, xr]) M.quadO([x, top, za], [x, top, zb], [x, ry(zb), zb], [x, ry(za), za], PAINT, [(x0 + xr) / 2, top, 0]);
+    }
+    M.quad([x0, floor - 0.012, -PZ], [x0, floor - 0.012, PZ], [x1, floor - 0.012, PZ], [x1, floor - 0.012, -PZ], [0.3, 0.2, 0.12]);
+    // on the roof: two solar panels, a skylight, grab rails, an aerial
+    for (const xc of [-2.35, -1.1]) {
+      const y = ry(0) + 0.16;
+      M.box(xc, y, 0, 1.12, 0.035, 1.5, [0.74, 0.75, 0.76]);
+      M.box(xc, y + 0.019, 0, 1.06, 0.004, 1.44, [0.05, 0.08, 0.19], '-y');
+      for (const z of [-0.36, 0, 0.36]) M.box(xc, y + 0.0215, z, 1.06, 0.002, 0.008, [0.3, 0.34, 0.45], '-y');
+      for (const [a, b] of [[-0.5, -0.65], [0.5, -0.65], [-0.5, 0.65], [0.5, 0.65]]) M.box(xc + a, (y + ry(b * 1.0)) / 2 + 0.04, b, 0.03, y - ry(b) - 0.06, 0.03, METAL);
+    }
+    M.box(0.45, ry(0) + 0.13, 0, 0.62, 0.1, 0.62, CREAM, '-y');
+    M.box(0.45, ry(0) + 0.183, 0, 0.5, 0.006, 0.5, GLASS, '-y');
+    for (const s of [-1, 1]) {
+      const z = s * 1.55, y = ry(z) + 0.2;
+      M.cyl([rx0 + 0.3, y, z], [xr - 0.25, y, z], 0.017, 0.017, 5, WOOD);
+      for (let x = rx0 + 0.35; x < xr - 0.2; x += 0.9) M.cyl([x, ry(z) + 0.08, z], [x, y, z], 0.014, 0.014, 4, WOOD);
+    }
+    M.cyl([x0 + 0.05, ry(1.72) + 0.08, 1.72], [x0 + 0.05, ry(1.72) + 1.7, 1.72], 0.012, 0.005, 4, [0.88, 0.88, 0.86]);
+    // the door, swung open aft against its stop; a lifebuoy by it
+    const da = Math.PI - 0.2, L = 2 * POD_DOOR - 0.02, dir = [Math.cos(da), 0, -Math.sin(da)];
+    const dcx = x0 - 0.01 + dir[0] * L / 2, dcz = -POD_DOOR - 0.01 + dir[2] * L / 2, dcy = floor + POD_DOOR_H / 2;
+    M.boxR(dcx, dcy, dcz, L, POD_DOOR_H, 0.045, da, WOOD);
+    M.boxR(dcx, dcy + 0.42, dcz, 0.5, 0.5, 0.05, da, GLASS);
+    M.boxR(dcx - dir[0] * 0.3, dcy - 0.05, dcz - dir[2] * 0.3, 0.03, 0.14, 0.09, da, [0.78, 0.6, 0.28]);
+    M.torus([x0 - 0.075, floor + 1.25, 1.2], 0.25, 0.062, 'x', 16, 6, [0.95, 0.38, 0.1]);
+  }
+  yield;
+  // ── the rig: two masts, each with a wingsail — a sleeve round the mast, a steep gaff, a boom — and a staysail
+  const wingsail = (mx, yb, yt, boom, gaff, sheet, belly) => {
+    const bd = [-Math.cos(sheet), 0, -Math.sin(sheet)], lee = [Math.sin(sheet), 0, -Math.cos(sheet)];
+    const tack = [mx, yb, 0], throat = [mx, yt, 0];
+    const clew = M.add(M.add(tack, M.mul(bd, boom)), [0, 0.12, 0]);
+    const gd = M.nrm(M.add(M.mul(bd, 0.52), [0, 0.85, 0])), peak = M.add(throat, M.mul(gd, gaff));
+    const RW = 9, CL = 4;
+    const at = (r, c) => {
+      const a = r / RW, L = M.lerp(tack, throat, a), E = M.lerp(clew, peak, a), m = M.lerp(L, E, c / CL);
+      return M.add(m, M.mul(lee, belly * Math.sin(Math.PI * c / CL) * (0.35 + 0.65 * Math.sin(Math.PI * a)) * (1 - Math.pow(a, 6))));
+    };
+    for (let r = 0; r < RW; r++) for (let c = 0; c < CL; c++) M.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? TAN2 : TAN, true);
+    M.cyl([mx, yb - 0.1, 0], [mx, yt + 0.05, 0], 0.13, 0.11, 8, TAN);
+    M.cyl(tack, clew, 0.05, 0.045, 6, SPAR, true);
+    M.cyl(throat, peak, 0.05, 0.035, 6, SPAR, true);
+    return { clew, peak, throat };
+  };
+  const masts = [[4.4, 1.42, 10.2], [1.65, 1.455, 11.4]];
+  for (const [mx, yb, yt] of masts) {
+    M.cyl([mx, yb, 0], [mx, yt, 0], 0.085, 0.055, 8, SPAR, true);
+    for (const s of [-1, 1]) M.box(mx, yb + 0.3, s * 0.11, 0.26, 0.6, 0.03, WOOD);
+    M.cyl([mx + 0.1, yt - 0.05, 0], [mx + 0.1, yb + 0.9, 0], 0.006, 0.006, 3, ROPE);            // halyard
+    M.box(mx, yt + 0.03, 0, 0.06, 0.06, 0.06, [1.4, 1.35, 1.2]);                               // masthead light
+  }
+  const fore = wingsail(4.4, 2.6, 9.5, 3.0, 2.8, 0.44, 0.36);
+  const main = wingsail(1.65, 3.95, 10.8, 4.0, 3.3, 0.5, 0.44);
+  M.cyl([4.5, 10.15, 0], M.lerp(fore.throat, fore.peak, 0.55), 0.006, 0.006, 3, ROPE);             // peak halyards
+  M.cyl([1.75, 11.35, 0], M.lerp(main.throat, main.peak, 0.55), 0.006, 0.006, 3, ROPE);
+  M.cyl(fore.clew, [fore.clew[0] + 0.2, 1.46, -2.15], 0.009, 0.009, 4, ROPE);                      // sheets
+  M.cyl(main.clew, [main.clew[0], POD.floor + POD.wall + 0.12, -1.75], 0.009, 0.009, 4, ROPE);
+  {
+    // the staysail, on the forestay
+    const jt = [6.25, 1.6, 0], jh = [4.71, 8.6, 0], jc = [4.05, 2.15, -1.3];
+    let jn = M.nrm(M.crs(M.sub(jh, jt), M.sub(jc, jt))); if (jn[2] > 0) jn = M.mul(jn, -1);
+    const RW = 8, at = (r, c) => { const a = r / RW, m = M.lerp(M.lerp(jt, jh, a), M.lerp(jc, jh, a), c / 3); return M.add(m, M.mul(jn, 0.3 * Math.sin(Math.PI * c / 3) * (1 - a))); };
+    for (let r = 0; r < RW; r++) for (let c = 0; c < 3; c++) M.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? [0.76, 0.58, 0.39] : [0.81, 0.63, 0.43], true);
+    M.cyl(jc, [3.9, 1.46, -2.0], 0.008, 0.008, 4, ROPE);
+  }
+  // standing rigging: forestay, the triatic between the mastheads, shrouds set up with lanyards to the hulls
+  M.cyl([6.3, 1.56, 0], [4.42, 9.9, 0], 0.01, 0.01, 4, WIRE);
+  M.cyl([4.4, 10.05, 0], [1.65, 11.2, 0], 0.008, 0.008, 4, WIRE);
+  for (const [mx, , yt] of masts) for (const s of [-1, 1]) for (const dx of [-0.5, 0.5]) {
+    const x = mx + dx, t = Math.abs(x) / HL, chain = [x, htop(t) - 0.06, s * (TIKI_HZ + hw(t) + 0.02)];
+    const hound = [mx, yt - 0.45, 0], dead = M.lerp(chain, hound, 0.065);
+    M.cyl(hound, dead, 0.009, 0.009, 4, WIRE);
+    M.ell(dead, 0.035, 0.035, 0.035, POST, 6, 4);
+    for (const o of [-0.022, 0, 0.022]) M.cyl(M.add(dead, [o, 0, 0]), M.add(chain, [o, 0, 0]), 0.006, 0.006, 3, ROPE);
+    M.box(x, chain[1] - 0.06, chain[2], 0.06, 0.18, 0.02, METAL);
+  }
+  // a burgee at the main masthead, a radar reflector on the foremast
+  M.cyl([1.65, 11.4, 0], [1.65, 11.9, 0], 0.01, 0.01, 4, WIRE);
+  M.tri([1.65, 11.88, 0], [1.65, 11.68, 0], [1.05, 11.8, -0.08], [0.78, 0.16, 0.12], true);
+  M.ell([4.4, 8.3, 0], 0.14, 0.2, 0.14, METAL, 4, 2);
+  yield;
+  // ── aft: an outboard on its bracket, a wind generator on a pole, fuel cans, a coil of line
+  M.box(-5.12, 1.33, 0, 0.1, 0.3, 0.36, WOOD);
+  M.box(-5.36, 1.32, 0, 0.42, 0.42, 0.32, [0.86, 0.87, 0.86]);
+  M.box(-5.36, 1.07, 0, 0.3, 0.1, 0.26, DARK);
+  M.box(-5.4, 0.45, 0, 0.12, 1.2, 0.07, [0.22, 0.23, 0.24]);
+  M.box(-5.38, -0.12, 0, 0.36, 0.02, 0.16, [0.22, 0.23, 0.24]);
+  M.ell([-5.58, -0.2, 0], 0.05, 0.12, 0.12, DARK, 6, 4);
+  M.cyl([-5.15, 1.4, 0], [-4.75, 1.5, 0], 0.02, 0.02, 4, DARK);
+  M.cyl([-5.0, 1.42, -2.2], [-5.0, 3.7, -2.2], 0.035, 0.03, 6, METAL);
+  M.ell([-5.0, 3.78, -2.2], 0.2, 0.09, 0.09, [0.9, 0.9, 0.9], 8, 5);
+  for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.3; M.bar([-4.78, 3.78, -2.2], [-4.78, 3.78 + Math.cos(a) * 0.62, -2.2 + Math.sin(a) * 0.62], 0.06, 0.012, [0.92, 0.92, 0.9]); }
+  M.box(-5.32, 3.8, -2.2, 0.3, 0.22, 0.01, [0.9, 0.9, 0.9]);
+  M.box(-4.2, 1.62, -1.75, 0.18, 0.33, 0.3, [0.86, 0.66, 0.1]); M.box(-4.2, 1.62, -1.43, 0.18, 0.33, 0.3, [0.72, 0.13, 0.08]);
+  M.torus([-3.75, 1.48, 1.35], 0.2, 0.025, 'y', 12, 4, ROPE); M.torus([-3.75, 1.53, 1.35], 0.17, 0.025, 'y', 12, 4, ROPE2);
+  // ── forward: the dinghy upside down between the masts; the anchor on the bow beam
+  {
+    const cx = 3.0, L = 2.0, Wd = 1.1, y0 = 1.46, d = 0.36, gun = [], bot = [];
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      const ex = Math.sign(c) * Math.pow(Math.abs(c), 0.35), ez = Math.sign(s) * Math.pow(Math.abs(s), 0.35);
+      gun.push([cx + ex * L / 2, y0, ez * Wd / 2]); bot.push([cx + ex * L / 2 * 0.86, y0 + d, ez * Wd / 2 * 0.72]);
+    }
+    for (let k = 0; k < 16; k++) { const k2 = (k + 1) % 16; M.quadO(gun[k], gun[k2], bot[k2], bot[k], [0.16, 0.38, 0.35], [cx, y0 + d * 0.4, 0]); M.cyl(gun[k], gun[k2], 0.03, 0.03, 4, WOOD); }
+    for (let k = 1; k < 15; k++) M.triO(bot[0], bot[k], bot[k + 1], [0.88, 0.86, 0.8], [cx, y0, 0]);
+    M.box(cx, y0 + d + 0.02, 0, L * 0.8, 0.04, 0.05, WOOD);
+  }
+  M.cyl([6.2, 1.6, 1.0], [6.68, 1.5, 1.0], 0.025, 0.02, 5, METAL);
+  M.tri([6.68, 1.5, 1.0], [6.55, 1.42, 1.18], [6.6, 1.6, 1.0], METAL, true);
+  M.tri([6.68, 1.5, 1.0], [6.55, 1.42, 0.82], [6.6, 1.6, 1.0], METAL, true);
+  for (let k = 0; k < 9; k++) M.boxR(6.3, 1.565, 0.92 - k * 0.075, 0.06, 0.02, 0.03, k % 2 ? 0 : Math.PI / 2, [0.35, 0.35, 0.34]);
+  out.geo = M.geometry();
+}
+
+/* ── The saloon, inside the deck pod ──
+   Built only when you come near her (a load point: nothing of it exists at
+   page open, and it is put together over a few frames, a few milliseconds
+   at a time, so walking out onto the beach never stutters). Teak and holly
+   underfoot, varnished wainscot and cream panelling, a U of indigo cushions
+   round a coffee table with the sketchbook open on it, a galley to starboard,
+   the chart table to port, a gallery painting on the aft bulkhead, a brass
+   oil lamp swinging over the table. All in one mesh (plus the lamp, the
+   book's pages and the painting), lit by the window light, the lamp and the
+   sun falling through the glass (the exterior shader's uInside branch). */
+const CABIN = { u0: POD.x0 + POD.t, u1: 1.3, v: POD.z - POD.t, R: 0.24, eye: 1.58 };
+const CABIN_TT = POD.floor + 0.47;                                // the coffee table's top
+const CABIN_TABLE = { u: -0.15, v: 0, hu: 0.58, hv: 0.38 };
+const CABIN_OBS = [[0.72, 1.5, -1.9, 1.9], [-0.62, 0.74, 1.24, 1.9], [-0.62, 0.74, -1.9, -1.24], [-0.75, 0.45, -0.4, 0.4],
+  [-3.1, -1.32, 1.22, 1.9], [-3.1, -1.58, -1.9, -1.2], [-2.4, -2.0, -1.15, -0.75]];
+const CABIN_BOOK = { u: -0.33, v: 0, pw: 0.28, ph: 0.21 };         // the open sketchbook: a page's width (across) and height (fore and aft)
+const CABIN_READ = { u: -1.1, v: 0 };                              // where you stand to draw in it
+const CABIN_LAMP = [-0.15, 3.58, 0];                               // the lamp's hook
+const CABIN_PAINTINGS = ['Coastal Headland', 'Bolsa Chica', 'Arch Beach Heights', 'Coastal Strata', 'Inlet Rocks'];
+const _cabinLamp = { value: new THREE.Vector3(0, -100, 0) };
+// The window glass: always there (part of her outside), dark until the saloon behind it exists
+function tikiGlassGeometry() {
+  const M = tikiMB(), G = [1, 1, 1];
+  for (const W of podWalls(false)) {
+    if (W.door) continue;
+    const n = M.nrm(M.crs(W.u, W.v)), off = M.mul(n, -POD.t * 0.5);
+    for (const h of W.holes) {
+      const p = (a, b) => M.add(M.add(W.o, M.add(M.mul(W.u, a), M.mul(W.v, b))), off);
+      M.quad(p(h[0], h[2]), p(h[1], h[2]), p(h[1], h[3]), p(h[0], h[3]), G);
+    }
+  }
+  return M.geometry();
+}
+// The book's two pages, curving down into the gutter: uv x runs across the spread, y from its near edge to its far one
+function tikiPageGeometry() {
+  const P = [], N = [], U = [], { u, v, pw, ph } = CABIN_BOOK, y0 = CABIN_TT + 0.0165, NC = 10;
+  const at = (k) => { const s = k / NC * 2 - 1, a = Math.abs(s); return [v + s * pw, y0 + 0.005 * Math.sin(a * Math.PI * 0.9) - 0.007 * Math.pow(1 - a, 6)]; };
+  for (let k = 0; k < NC; k++) {
+    const [z0, y0a] = at(k), [z1, y1a] = at(k + 1), ua = u - ph / 2, ub = u + ph / 2, sx0 = k / NC, sx1 = (k + 1) / NC;
+    const tri = (a, b, c) => { for (const q of [a, b, c]) { P.push(q[0], q[1], q[2]); N.push(0, 1, 0); U.push(q[3], q[4]); } };
+    const A = [ua, y0a, z0, sx0, 0], B = [ua, y1a, z1, sx1, 0], C = [ub, y1a, z1, sx1, 1], D = [ub, y0a, z0, sx0, 1];
+    tri(A, B, C); tri(A, C, D);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.computeBoundingSphere();
+  return g;
+}
+// The interior, a piece at a time (a generator: the caller runs it a few ms per frame)
+function* tikiCabinJob(out) {
+  const F = POD.floor, top = F + POD.wall, R = tikiRand(4646);
+  const { u0: X0, v: ZI } = CABIN;
+  const xF = (y) => POD.x1 - POD.t - POD.rake * (y - POD.base) / (top - POD.base);
+  const ceil = (z) => top - 0.02 + 0.28 * Math.max(0, 1 - (z / POD.z) * (z / POD.z));
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // ambient occlusion by where a corner sits: dim low down, into the corners, under the table and the settees
+  const ao = (p, n) => {
+    const [x, y, z] = p, dw = Math.min(x - X0, xF(y) - x, ZI - Math.abs(z));
+    let k = (0.62 + 0.38 * ss(0, 0.55, y - F)) * (0.8 + 0.2 * ss(0, 0.4, dw));
+    if (y < CABIN_TT - 0.02 && Math.abs(x - CABIN_TABLE.u) < 0.62 && Math.abs(z) < 0.42) k *= 0.62 + 0.38 * ss(0, 0.3, Math.max(Math.abs(x - CABIN_TABLE.u) - 0.5, Math.abs(z) - 0.3) + 0.1);
+    if (y > top - 0.1) k *= 0.85 + 0.15 * ss(0, 0.5, Math.min(x - X0, xF(top) - x));
+    return k;
+  };
+  const M = tikiMB(ao);
+  const jit = (c, k) => { const f = 1 + (R() - 0.5) * k; return [c[0] * f, c[1] * f, c[2] * f]; };
+  const TEAK = [0.44, 0.25, 0.12], HOLLY = [0.84, 0.78, 0.64], WAINS = [0.5, 0.29, 0.14], PANEL = [0.92, 0.88, 0.78], TRIM = [0.42, 0.24, 0.11];
+  const CEIL = [0.95, 0.93, 0.87], INDIGO = [0.13, 0.18, 0.37], INDIGO2 = [0.18, 0.24, 0.45], BRASS = [0.82, 0.62, 0.28], STEEL = [0.66, 0.67, 0.68];
+  const DARK = [0.06, 0.06, 0.07], CREAM = [0.93, 0.9, 0.82], TERRA = [0.74, 0.37, 0.22], LEAF = [0.2, 0.45, 0.18], LEAF2 = [0.3, 0.56, 0.22];
+  // ── the sole: teak planks with holly lines, a hatch near the door
+  for (let z = -ZI; z < ZI - 1e-3; z += 0.122) {
+    const zb = Math.min(ZI, z + 0.11), zc = Math.min(ZI, z + 0.122), col = jit(TEAK, 0.18), xe = xF(F), NS = 9;
+    for (let k = 0; k < NS; k++) {
+      const xa = X0 + (xe - X0) * k / NS, xb = X0 + (xe - X0) * (k + 1) / NS;
+      M.quad([xa, F, z], [xa, F, zb], [xb, F, zb], [xb, F, z], col);
+      if (zc > zb) M.quad([xa, F, zb], [xa, F, zc], [xb, F, zc], [xb, F, zb], HOLLY);
+    }
+  }
+  for (const [a, b, c, d] of [[-2.25, -1.7, -0.33, -0.31], [-2.25, -1.7, 0.31, 0.33], [-2.25, -2.23, -0.33, 0.33], [-1.72, -1.7, -0.33, 0.33]])
+    M.quad([a, F + 0.001, c], [a, F + 0.001, d], [b, F + 0.001, d], [b, F + 0.001, c], [0.12, 0.07, 0.04]);
+  M.torus([-1.82, F + 0.004, 0], 0.035, 0.006, 'y', 10, 4, BRASS);
+  yield;
+  // ── the walls: varnished wainscot to the window sills, cream panelling above, a chair rail; window trim and curtains
+  const vd1 = (top - POD.base) / Math.hypot(POD.rake, top - POD.base);
+  for (const W of podWalls(true)) {
+    const fr = W.v[0] !== 0, sc = fr ? vd1 : 1;
+    M.wall(W.o, W.u, W.v, W.lu, W.lv, W.holes, (a, b) => ((a + b) / 2 * sc < 0.835 ? jit(WAINS, 0.06) : PANEL), [0.835 / sc, 0.4 / sc]);
+    const n = M.nrm(M.crs(W.u, W.v)), p = (a, b, off) => M.add(M.add(W.o, M.add(M.mul(W.u, a), M.mul(W.v, b))), M.mul(n, off));
+    // the chair rail, broken by the door
+    const segs = W.door ? [[0, W.holes[0][0]], [W.holes[0][1], W.lu]] : [[0, W.lu]];
+    for (const [a, b] of segs) if (b - a > 0.02) M.bar(p(a, 0.835 / sc, 0.015), p(b, 0.835 / sc, 0.015), 0.03, 0.045, TRIM);
+    for (const h of W.holes) {
+      M.frame(W.o, W.u, W.v, h, 0.035, 0.006, TRIM);
+      if (W.door) continue;
+      if (!fr) {
+        // curtains tied back each side, on a brass rod
+        M.cyl(p(h[0] - 0.08, h[3] + 0.06, 0.04), p(h[1] + 0.08, h[3] + 0.06, 0.04), 0.008, 0.008, 5, BRASS);
+        for (const [a, s] of [[h[0] - 0.05, 1], [h[1] + 0.05, -1]]) {
+          const c0 = p(a, h[3] + 0.04, 0.045), c1 = p(a + s * 0.02, h[2] + 0.2, 0.05), c2 = p(a, h[2] - 0.05, 0.045);
+          if (c0[2] < 0 && c0[0] > -1.8 && c0[0] < -1.15) continue;      // (the bookshelf is there)
+          M.bar(c0, c1, 0.075, 0.03, [0.9, 0.85, 0.74]); M.bar(c1, c2, 0.09, 0.035, [0.86, 0.8, 0.69]);
+          M.bar(M.add(c1, [0, -0.018, 0]), M.add(c1, [0, 0.018, 0]), 0.1, 0.04, TERRA);
+        }
+      }
+    }
+  }
+  {
+    const xr = xF(top), xf = xF(F), c = [-1, (F + top) / 2, 0];
+    M.triT([xr, F, ZI], [xf, F, ZI], [xr, top, ZI], PANEL, c); M.triT([xr, F, -ZI], [xf, F, -ZI], [xr, top, -ZI], PANEL, c);
+  }
+  yield;
+  // ── the deckhead: a crowned ceiling with carlins across it, the skylight, grab rails each side
+  {
+    const xa = X0, xb = xF(top), NZ = 14;
+    for (let k = 0; k < NZ; k++) {
+      const za = -ZI + 2 * ZI * k / NZ, zb = -ZI + 2 * ZI * (k + 1) / NZ;
+      for (let j = 0; j < 6; j++) {
+        const x0 = xa + (xb - xa) * j / 6, x1 = xa + (xb - xa) * (j + 1) / 6;
+        M.quad([x0, ceil(za), za], [x1, ceil(za), za], [x1, ceil(zb), zb], [x0, ceil(zb), zb], CEIL);
+      }
+      // the curved tops of the end bulkheads, up to the crown
+      M.quad([xa, top, zb], [xa, top, za], [xa, ceil(za), za], [xa, ceil(zb), zb], PANEL);
+      M.quad([xb, top, za], [xb, top, zb], [xb, ceil(zb), zb], [xb, ceil(za), za], PANEL);
+      for (let x = xa + 0.45; x < xb - 0.1; x += 0.62) M.quad([x - 0.03, ceil(za) - 0.012, za], [x + 0.03, ceil(za) - 0.012, za], [x + 0.03, ceil(zb) - 0.012, zb], [x - 0.03, ceil(zb) - 0.012, zb], TRIM);
+    }
+    const sy = ceil(0) - 0.014;
+    M.quad([0.2, sy, -0.25], [0.7, sy, -0.25], [0.7, sy, 0.25], [0.2, sy, 0.25], [1.35, 1.4, 1.45]);
+    for (const [a, b, c, d] of [[0.16, 0.74, -0.29, -0.25], [0.16, 0.74, 0.25, 0.29], [0.16, 0.2, -0.29, 0.29], [0.7, 0.74, -0.29, 0.29]]) M.box((a + b) / 2, sy - 0.01, (c + d) / 2, b - a, 0.025, d - c, TRIM);
+    for (const s of [-1, 1]) {
+      const z = s * 0.9, y = ceil(z) - 0.09;
+      M.cyl([-2.7, y, z], [0.75, y, z], 0.018, 0.018, 6, TRIM);
+      for (const x of [-2.6, -1.4, -0.2, 0.65]) M.cyl([x, y, z], [x, ceil(z), z], 0.014, 0.014, 4, TRIM);
+    }
+  }
+  yield;
+  // ── the settee: a U of indigo cushions round the table, forward and down both sides
+  {
+    const SH = F + 0.36, ST = F + 0.46, BT = F + 0.84;
+    const seat = (x0, x1, z0, z1) => {
+      M.box((x0 + x1) / 2, (F + SH) / 2, (z0 + z1) / 2, x1 - x0, SH - F, z1 - z0, jit(WAINS, 0.08));
+      M.box((x0 + x1) / 2, (SH + ST) / 2 + 0.005, (z0 + z1) / 2, x1 - x0 - 0.02, ST - SH - 0.01, z1 - z0 - 0.02, INDIGO, '-y');
+      M.box((x0 + x1) / 2, ST - 0.002, (z0 + z1) / 2, x1 - x0 - 0.06, 0.012, z1 - z0 - 0.06, INDIGO2, '-y');
+    };
+    const xe = xF(SH) - 0.01;
+    seat(0.74, xe, -ZI, ZI);
+    seat(-0.6, 0.74, 1.26, ZI); seat(-0.6, 0.74, -ZI, -1.26);
+    // kick strip under the front edges
+    M.box(0.735, F + 0.04, 0, 0.02, 0.08, 2 * ZI, DARK);
+    // back cushions: against the raked front bulkhead, and the sides
+    const wl = Math.hypot(POD.rake, top - POD.base), ud = [-POD.rake / wl, (top - POD.base) / wl, 0], nd = [-ud[1], ud[0], 0];
+    for (let k = 0; k < 4; k++) {
+      const z = -ZI + 0.03 + (2 * ZI - 0.06) * (k + 0.5) / 4, yc = (ST + BT) / 2;
+      const o = [xF(yc) - 0.075, yc, z];
+      M.obox(o, M.mul(nd, -0.065), M.mul(ud, (BT - ST) / 2), [0, 0, (2 * ZI - 0.06) / 8 - 0.01], k % 2 ? INDIGO2 : INDIGO);
+    }
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {
+      const x = -0.6 + 0.02 + (1.34 - 0.04) * (k + 0.5) / 2;
+      M.box(x, (ST + BT) / 2, s * (ZI - 0.07), 0.64, BT - ST, 0.13, k ? INDIGO : INDIGO2);
+    }
+    // throw pillows, a folded blanket
+    const pil = (x, z, col, rz) => { M.ell([x, ST + 0.13, z], 0.065, 0.12, rz, col, 12, 7); M.ell([x, ST + 0.13, z], 0.075, 0.02, rz * 1.05, col, 12, 3); };
+    pil(1.12, -1.42, [0.86, 0.6, 0.18], 0.18); pil(1.12, 1.4, [0.1, 0.42, 0.44], 0.18); pil(1.13, 0.12, [0.85, 0.42, 0.33], 0.17);
+    for (let k = 0; k < 3; k++) M.box(0.1, ST + 0.008 + k * 0.012, 1.52, 0.52, 0.012, 0.5 - k * 0.01, k % 2 ? [0.86, 0.8, 0.66] : [0.66, 0.24, 0.17]);
+    M.box(0.1, ST - 0.13, 1.262, 0.52, 0.27, 0.012, [0.66, 0.24, 0.17]);
+    for (let k = 0; k < 4; k++) M.box(0.1, ST - 0.04 - k * 0.06, 1.255, 0.52, 0.012, 0.004, [0.86, 0.8, 0.66]);
+  }
+  yield;
+  // ── the rug, and the coffee table on its pedestal
+  {
+    const x0 = -1.0, x1 = 0.68, z0 = -0.96, z1 = 0.96, y = F + 0.005, NS = 13;
+    const STR = [[0.62, 0.25, 0.16], [0.88, 0.8, 0.64], [0.18, 0.26, 0.42], [0.88, 0.8, 0.64], [0.8, 0.55, 0.2]];
+    for (let k = 0; k < NS; k++) {
+      const xa = x0 + (x1 - x0) * k / NS, xb = x0 + (x1 - x0) * (k + 1) / NS, col = STR[k === 0 || k === NS - 1 ? 0 : (k % 4) + 1];
+      for (let j = 0; j < 4; j++) { const za = z0 + (z1 - z0) * j / 4, zb = z0 + (z1 - z0) * (j + 1) / 4; M.quad([xa, y, za], [xa, y, zb], [xb, y, zb], [xb, y, za], col); }
+    }
+    for (let z = z0 + 0.02; z < z1; z += 0.05) for (const x of [x0, x1]) M.quad([x - 0.04, y, z], [x - 0.04, y, z + 0.02], [x + 0.04, y, z + 0.02], [x + 0.04, y, z], [0.9, 0.86, 0.74]);
+    const { u, v, hu, hv } = CABIN_TABLE, T = CABIN_TT;
+    M.lathe([u, F, v], [[0.24, 0], [0.24, 0.02], [0.2, 0.04], [0.06, 0.06], [0.05, T - F - 0.04], [0.09, T - F - 0.03], [0.09, T - F - 0.035]], 12, TEAK);
+    M.box(u, T - 0.0175, v, 2 * hu, 0.035, 2 * hv, jit(TEAK, 0.05));
+    for (const s of [-1, 1]) {
+      M.box(u, T + 0.012, v + s * (hv - 0.01), 2 * hu - 0.16, 0.024, 0.02, TRIM);
+      M.box(u + s * (hu - 0.01), T + 0.012, v, 0.02, 0.024, 2 * hv - 0.16, TRIM);
+    }
+  }
+  yield;
+  // ── on the table: the sketchbook open, pencils, a pencil cup, a mug of coffee, a conch, a paint tin
+  {
+    const { u, v, pw, ph } = CABIN_BOOK, T = CABIN_TT, COVER = [0.22, 0.27, 0.2];
+    M.box(u, T + 0.003, v, ph + 0.016, 0.006, 2 * pw + 0.03, COVER);
+    for (const s of [-1, 1]) M.box(u, T + 0.009, v + s * pw / 2, ph - 0.002, 0.008, pw - 0.012, [0.9, 0.88, 0.82]);
+    M.box(u, T + 0.0065, v, ph + 0.018, 0.004, 0.012, [0.12, 0.14, 0.1]);
+    M.cyl([u + ph / 2 + 0.002, T + 0.005, v - pw - 0.012], [u + ph / 2 + 0.002, T + 0.005, v + pw + 0.012], 0.0025, 0.0025, 4, [0.08, 0.08, 0.08]);
+    const pencil = (a, b, col) => {
+      const d = M.nrm(M.sub(b, a)), tip = M.add(b, M.mul(d, 0.02));
+      M.cyl(a, b, 0.0045, 0.0045, 6, col, true); M.cyl(b, tip, 0.0045, 0.0006, 6, [0.86, 0.72, 0.52]);
+      M.cyl(M.add(a, M.mul(d, -0.012)), a, 0.0046, 0.0046, 6, [0.85, 0.55, 0.55], true);
+    };
+    pencil([u - 0.08, T + 0.005, v + pw + 0.04], [u + 0.08, T + 0.005, v + pw + 0.05], [0.95, 0.75, 0.15]);
+    pencil([u - 0.06, T + 0.005, v + pw + 0.065], [u + 0.07, T + 0.005, v + pw + 0.06], [0.18, 0.36, 0.22]);
+    pencil([u + 0.06, T + 0.005, v - pw - 0.04], [u - 0.09, T + 0.005, v - pw - 0.05], [0.1, 0.1, 0.1]);
+    // the cup of pencils and brushes
+    const cu = 0.25, cv = 0.24;
+    M.lathe([cu, T, cv], [[0.0, 0], [0.04, 0], [0.042, 0.11], [0.038, 0.11], [0.036, 0.004]], 12, [0.45, 0.6, 0.62]);
+    for (let k = 0; k < 6; k++) { const a = k * 1.05, b = [cu + Math.cos(a) * 0.02, T + 0.02, cv + Math.sin(a) * 0.02]; M.cyl(b, M.add(b, [Math.cos(a) * 0.03, 0.16 + k * 0.01, Math.sin(a) * 0.03]), 0.004, 0.003, 5, k % 2 ? [0.92, 0.72, 0.15] : [0.5, 0.3, 0.16]); }
+    // the mug, half drunk
+    const mu = 0.18, mv = -0.25;
+    M.lathe([mu, T, mv], [[0, 0], [0.04, 0], [0.042, 0.095], [0.038, 0.095], [0.036, 0.07]], 12, [0.92, 0.9, 0.85]);
+    M.lathe([mu, T + 0.07, mv], [[0, 0], [0.036, 0]], 10, [0.2, 0.11, 0.06]);
+    M.torus([mu + 0.05, T + 0.05, mv], 0.022, 0.006, 'z', 10, 4, [0.92, 0.9, 0.85]);
+    // a conch, pink in its mouth
+    M.ell([0.3, T + 0.04, -0.05], 0.09, 0.04, 0.05, [0.95, 0.86, 0.72], 10, 6, [0.93, 0.62, 0.55]);
+    M.lathe([0.21, T + 0.03, -0.05], [[0.04, 0], [0.025, 0.03], [0.005, 0.06]], 8, [0.9, 0.8, 0.66]);
+    // a watercolour tin, open
+    M.box(-0.62, T + 0.007, -0.2, 0.09, 0.014, 0.18, [0.08, 0.08, 0.08]);
+    const pans = [[0.75, 0.15, 0.12], [0.92, 0.7, 0.15], [0.2, 0.35, 0.65], [0.25, 0.5, 0.25], [0.5, 0.28, 0.15], [0.1, 0.12, 0.2]];
+    for (let k = 0; k < 6; k++) M.box(-0.62 + (k % 2 ? 0.02 : -0.02), T + 0.0145, -0.26 + Math.floor(k / 2) * 0.05, 0.034, 0.002, 0.04, pans[k]);
+  }
+  yield;
+  // ── the galley, to starboard aft: counter, sink, gimballed stove with the kettle on, a shelf of jars
+  {
+    const x0 = -3.02, x1 = -1.32, z0 = 1.24, T = F + 0.84;
+    M.box((x0 + x1) / 2, (F + T - 0.04) / 2, (z0 + ZI) / 2, x1 - x0, T - 0.04 - F, ZI - z0, jit(WAINS, 0.05), ['-y', '+y']);
+    for (const [a, b] of [[-2.98, -2.42], [-2.4, -1.86], [-1.84, -1.36]]) {
+      M.box((a + b) / 2, (F + 0.1 + T - 0.1) / 2, z0 - 0.004, b - a - 0.02, T - F - 0.22, 0.008, [0.55, 0.33, 0.17]);
+      M.box((a + b) / 2, T - 0.2, z0 - 0.014, 0.05, 0.02, 0.012, BRASS);
+    }
+    // the counter top, round the sink, and the sink sunk into it with its tap
+    const sx0 = -2.9, sx1 = -2.5, sz0 = 1.36, sz1 = 1.7, sd = T - 0.14, CT = [0.78, 0.7, 0.55], za = z0 - 0.02;
+    const slab = (a, b, c, d) => M.box((a + b) / 2, T - 0.02, (c + d) / 2, b - a, 0.04, d - c, CT);
+    slab(x0, sx0, za, ZI); slab(sx1, x1, za, ZI); slab(sx0, sx1, za, sz0); slab(sx0, sx1, sz1, ZI);
+    M.box((x0 + x1) / 2, T + 0.015, z0 - 0.01, x1 - x0, 0.03, 0.02, TRIM);
+    const sc = [(sx0 + sx1) / 2, T, (sz0 + sz1) / 2];
+    M.quad([sx0, sd, sz0], [sx0, sd, sz1], [sx1, sd, sz1], [sx1, sd, sz0], [0.4, 0.42, 0.44]);
+    M.quadT([sx0, T + 0.001, sz0], [sx1, T + 0.001, sz0], [sx1, sd, sz0], [sx0, sd, sz0], STEEL, sc);
+    M.quadT([sx1, T + 0.001, sz1], [sx0, T + 0.001, sz1], [sx0, sd, sz1], [sx1, sd, sz1], STEEL, sc);
+    M.quadT([sx0, T + 0.001, sz1], [sx0, T + 0.001, sz0], [sx0, sd, sz0], [sx0, sd, sz1], STEEL, sc);
+    M.quadT([sx1, T + 0.001, sz0], [sx1, T + 0.001, sz1], [sx1, sd, sz1], [sx1, sd, sz0], STEEL, sc);
+    M.cyl([-2.7, T, 1.76], [-2.7, T + 0.22, 1.76], 0.012, 0.012, 6, STEEL);
+    M.cyl([-2.7, T + 0.22, 1.76], [-2.7, T + 0.2, 1.6], 0.011, 0.009, 6, STEEL);
+    // the stove in its gimbals, the kettle on a burner
+    const gx = -1.68, gz = 1.52;
+    M.box(gx, T + 0.07, gz, 0.52, 0.12, 0.44, STEEL);
+    M.box(gx, T + 0.131, gz, 0.5, 0.004, 0.42, [0.12, 0.12, 0.13], '-y');
+    for (const dx of [-0.12, 0.12]) M.torus([gx + dx, T + 0.136, gz], 0.07, 0.008, 'y', 12, 4, [0.3, 0.3, 0.3]);
+    for (const dx of [-0.29, 0.29]) M.box(gx + dx, T + 0.12, gz, 0.03, 0.14, 0.05, BRASS);
+    const kx = gx - 0.12;
+    M.lathe([kx, T + 0.14, gz], [[0, 0], [0.09, 0.0], [0.1, 0.05], [0.08, 0.11], [0.03, 0.14], [0.025, 0.16], [0, 0.16]], 12, [0.78, 0.15, 0.1]);
+    M.cyl([kx + 0.08, T + 0.2, gz], [kx + 0.15, T + 0.27, gz], 0.016, 0.009, 6, [0.78, 0.15, 0.1]);
+    M.torus([kx, T + 0.33, gz], 0.07, 0.009, 'x', 12, 4, DARK);
+    // the cutting board, two limes, a knife
+    M.box(-2.15, T + 0.012, 1.5, 0.34, 0.022, 0.24, [0.7, 0.52, 0.3]);
+    M.ell([-2.2, T + 0.05, 1.46], 0.03, 0.026, 0.026, [0.45, 0.68, 0.18], 8, 5); M.ell([-2.12, T + 0.05, 1.54], 0.03, 0.026, 0.026, [0.4, 0.62, 0.15], 8, 5);
+    M.boxR(-2.06, T + 0.026, 1.42, 0.16, 0.006, 0.022, 0.4, STEEL); M.boxR(-1.95, T + 0.028, 1.38, 0.08, 0.014, 0.02, 0.4, DARK);
+    // the jar shelf on the aft bulkhead, mugs hanging under it
+    const shy = T + 0.46, shx = X0 + 0.09;
+    M.box(shx, shy, 1.39, 0.18, 0.025, 0.78, TRIM);
+    M.box(shx + 0.085, shy + 0.04, 1.39, 0.012, 0.06, 0.78, TRIM);
+    const fill = [[0.95, 0.94, 0.9], [0.85, 0.45, 0.15], [0.9, 0.78, 0.35], [0.3, 0.18, 0.1], [0.55, 0.65, 0.3]];
+    for (let k = 0; k < 5; k++) {
+      const z = 1.07 + k * 0.155, h = 0.14 + 0.03 * ((k * 7) % 3);
+      M.lathe([shx, shy + 0.0125, z], [[0, 0], [0.05, 0], [0.052, h * 0.85], [0.05, h * 0.85]], 10, fill[k]);
+      M.lathe([shx, shy + 0.0125 + h * 0.85, z], [[0.052, 0], [0.054, 0.035], [0, 0.035]], 10, [0.25, 0.2, 0.16]);
+    }
+    for (let k = 0; k < 3; k++) {
+      const z = 1.12 + k * 0.22, my = shy - 0.13;
+      M.box(shx - 0.01, shy - 0.03, z, 0.04, 0.012, 0.012, BRASS);
+      M.lathe([shx + 0.02, my, z], [[0, 0], [0.04, 0], [0.042, 0.09], [0.038, 0.09]], 10, [[0.85, 0.35, 0.2], [0.2, 0.4, 0.5], [0.92, 0.9, 0.84]][k]);
+    }
+    // a hammock of fruit swinging under the deckhead
+    const hx = -2.05, hz = 1.42, hy = ceil(hz) - 0.42;
+    for (const [a, b] of [[-0.25, -0.12], [0.25, 0.12]]) M.cyl([hx + a, ceil(hz) - 0.01, hz], [hx + b, hy, hz], 0.004, 0.004, 3, [0.85, 0.8, 0.65]);
+    for (let k = 0; k <= 6; k++) { const a = -0.12 + 0.04 * k; M.cyl([hx + a, hy, hz - 0.08], [hx + a, hy - 0.06 + Math.abs(a) * 0.3, hz + 0.08], 0.003, 0.003, 3, [0.85, 0.8, 0.65]); }
+    for (const [dx, dz, c, r] of [[-0.06, -0.02, [0.95, 0.55, 0.1], 0.045], [0.04, 0.02, [0.95, 0.58, 0.12], 0.045], [0.0, -0.03, [0.6, 0.75, 0.2], 0.035]]) M.ell([hx + dx, hy + 0.0, hz + dz], r, r, r, c, 8, 5);
+    for (let k = 0; k < 3; k++) M.cyl([hx - 0.08 + k * 0.025, hy + 0.06, hz + 0.05], [hx + 0.08 + k * 0.02, hy + 0.0, hz + 0.02], 0.016, 0.012, 6, [0.95, 0.85, 0.3]);
+  }
+  yield;
+  // ── the chart table, to port aft: a chart with the coast on it, dividers, a rule, a compass, binoculars; its stool
+  {
+    const x0 = -3.02, x1 = -1.58, z1 = -1.22, T = F + 0.74;
+    M.box((x0 + x1) / 2, (F + T - 0.03) / 2, (-ZI + z1) / 2, x1 - x0, T - 0.03 - F, z1 + ZI, jit(WAINS, 0.05), '-y');
+    M.box((x0 + x1) / 2, T - 0.015, (-ZI + z1) / 2 + 0.02, x1 - x0 + 0.02, 0.03, z1 + ZI + 0.04, jit(TEAK, 0.05));
+    for (const [a, b] of [[-2.98, -2.3], [-2.28, -1.62]]) {
+      M.box((a + b) / 2, (F + 0.1 + T - 0.12) / 2, z1 + 0.004, b - a - 0.02, T - F - 0.24, 0.008, [0.55, 0.33, 0.17]);
+      M.box((a + b) / 2, T - 0.16, z1 + 0.014, 0.08, 0.02, 0.012, BRASS);
+    }
+    const cx0 = -2.92, cx1 = -1.72, cz0 = -1.76, cz1 = -1.3, cy = T + 0.002;
+    M.quad([cx0, cy, cz0], [cx0, cy, cz1], [cx1, cy, cz1], [cx1, cy, cz0], [0.92, 0.9, 0.8]);
+    // the sea, and the coast drawn along it
+    const coast = [];
+    for (let k = 0; k <= 16; k++) { const x = cx0 + 0.04 + (cx1 - cx0 - 0.08) * k / 16; coast.push([x, cz0 + 0.17 + 0.07 * Math.sin(k * 0.9) + 0.04 * Math.sin(k * 2.3 + 1)]); }
+    for (let k = 0; k < 16; k++) {
+      const [xa, za] = coast[k], [xb, zb] = coast[k + 1];
+      M.quad([xa, cy + 0.0005, za], [xa, cy + 0.0005, cz1 - 0.04], [xb, cy + 0.0005, cz1 - 0.04], [xb, cy + 0.0005, zb], [0.72, 0.84, 0.88]);
+      M.bar([xa, cy + 0.001, za], [xb, cy + 0.001, zb], 0.004, 0.001, [0.3, 0.25, 0.2]);
+    }
+    M.boxR(-2.2, cy + 0.003, -1.42, 0.4, 0.004, 0.06, 0.3, [0.85, 0.88, 0.9]); M.boxR(-2.22, cy + 0.003, -1.36, 0.4, 0.004, 0.06, 0.3, [0.85, 0.88, 0.9]);
+    M.cyl([-2.6, cy + 0.004, -1.5], [-2.42, cy + 0.03, -1.56], 0.003, 0.002, 4, STEEL); M.cyl([-2.6, cy + 0.004, -1.5], [-2.44, cy + 0.03, -1.46], 0.003, 0.002, 4, STEEL);
+    M.lathe([-1.9, cy, -1.62], [[0, 0], [0.045, 0], [0.045, 0.03], [0, 0.035]], 10, [0.1, 0.1, 0.1]);
+    for (const dz of [-0.04, 0.04]) M.cyl([-2.75, cy + 0.03, -1.4 + dz], [-2.6, cy + 0.03, -1.4 + dz], 0.028, 0.024, 8, [0.12, 0.12, 0.12], true);
+    M.box(-2.66, cy + 0.04, -1.4, 0.05, 0.02, 0.08, [0.2, 0.2, 0.2]);
+    // the stool
+    M.lathe([-2.2, F, -0.95], [[0.17, 0.48], [0.18, 0.5], [0.17, 0.53], [0, 0.535]], 12, jit(TEAK, 0.05));
+    for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.4; M.cyl([-2.2 + Math.cos(a) * 0.08, F + 0.48, -0.95 + Math.sin(a) * 0.08], [-2.2 + Math.cos(a) * 0.17, F, -0.95 + Math.sin(a) * 0.17], 0.016, 0.014, 5, TRIM); }
+    // over the chart table: the VHF and its handset; a little bookshelf between the windows
+    M.box(X0 + 0.07, T + 0.2, -1.55, 0.12, 0.07, 0.2, [0.1, 0.1, 0.11]);
+    M.box(X0 + 0.131, T + 0.205, -1.57, 0.003, 0.028, 0.08, [0.45, 0.9, 0.55]);
+    for (const dz of [-1.48, -1.62]) M.cyl([X0 + 0.13, T + 0.2, dz], [X0 + 0.15, T + 0.2, dz], 0.01, 0.01, 6, [0.25, 0.25, 0.25], true);
+    M.box(X0 + 0.04, T + 0.32, -1.3, 0.05, 0.14, 0.05, [0.1, 0.1, 0.11]);
+    for (let k = 0; k < 8; k++) M.torus([X0 + 0.05, T + 0.22 - k * 0.012, -1.3], 0.012, 0.0025, 'y', 6, 3, [0.1, 0.1, 0.11]);
+    const bx0 = -1.74, bx1 = -1.21, bz = -ZI + 0.1, by0 = F + 0.86, by1 = F + 1.72;
+    M.box((bx0 + bx1) / 2, (by0 + by1) / 2, -ZI + 0.005, bx1 - bx0, by1 - by0, 0.01, TRIM);
+    for (const x of [bx0, bx1]) M.box(x, (by0 + by1) / 2, bz, 0.02, by1 - by0, 0.2, TRIM);
+    for (let s = 0; s < 3; s++) {
+      const y = by0 + s * 0.29;
+      M.box((bx0 + bx1) / 2, y, bz, bx1 - bx0, 0.02, 0.2, TRIM);
+      M.box((bx0 + bx1) / 2, y + 0.06, bz + 0.095, bx1 - bx0, 0.012, 0.012, BRASS);
+      let x = bx0 + 0.02;
+      while (x < bx1 - 0.05) {
+        const w = 0.025 + R() * 0.03, h = 0.17 + R() * 0.07, col = [[0.55, 0.12, 0.1], [0.15, 0.25, 0.45], [0.2, 0.38, 0.25], [0.85, 0.75, 0.5], [0.3, 0.2, 0.12], [0.8, 0.45, 0.15]][Math.floor(R() * 6)];
+        M.box(x + w / 2, y + 0.01 + h / 2, bz - 0.01, w - 0.003, h, 0.15 + R() * 0.03, col);
+        x += w;
+      }
+    }
+  }
+  yield;
+  // ── the aft bulkhead and the walls: the painting's frame, the barometer and the clock, hooks with a jacket, sconces
+  {
+    const pf = out.paint, pv = -1.12, py = F + 1.38;
+    if (pf) {
+      const w = pf.w + 0.07, h = pf.h + 0.07;
+      M.box(X0 + 0.02, py, pv, 0.03, h, w, [0.55, 0.42, 0.22]);
+      M.box(X0 + 0.04, py, pv, 0.012, pf.h + 0.02, pf.w + 0.02, [0.9, 0.86, 0.76]);
+      M.box(X0 + 0.031, py - h / 2 - 0.01, pv, 0.03, 0.02, 0.05, BRASS);
+    }
+    // barometer and clock between the starboard windows
+    for (const [y, face] of [[F + 1.52, [0.95, 0.93, 0.86]], [F + 1.16, [0.95, 0.93, 0.86]]]) {
+      const o = [-1.475, y, ZI];
+      M.cyl([o[0], y, ZI], [o[0], y, ZI - 0.05], 0.095, 0.095, 16, BRASS, true);
+      M.cyl([o[0], y, ZI - 0.05], [o[0], y, ZI - 0.052], 0.08, 0.08, 16, face, true);
+      M.bar([o[0], y, ZI - 0.055], [o[0] + 0.05, y + 0.03, ZI - 0.055], 0.006, 0.002, DARK);
+      M.bar([o[0], y, ZI - 0.055], [o[0] - 0.02, y + 0.06, ZI - 0.055], 0.006, 0.002, DARK);
+    }
+    // hooks either side of the door: a yellow oilskin, a straw hat
+    M.box(X0 + 0.02, F + 1.7, -0.62, 0.04, 0.03, 0.03, BRASS);
+    M.obox([X0 + 0.07, F + 1.32, -0.64], [0.06, 0, 0], [0, 0.34, 0], [0, 0, 0.17], [0.95, 0.78, 0.12]);
+    M.obox([X0 + 0.07, F + 1.22, -0.84], [0.05, 0, 0], [0, 0.3, 0.02], [0, -0.004, 0.05], [0.9, 0.72, 0.1]);
+    M.ell([X0 + 0.08, F + 1.66, -0.64], 0.06, 0.08, 0.1, [0.92, 0.75, 0.12], 8, 5);
+    M.box(X0 + 0.02, F + 1.7, 0.62, 0.04, 0.03, 0.03, BRASS);
+    M.cyl([X0 + 0.02, F + 1.62, 0.62], [X0 + 0.04, F + 1.62, 0.62], 0.19, 0.19, 16, [0.88, 0.76, 0.5], true);
+    M.cyl([X0 + 0.04, F + 1.62, 0.62], [X0 + 0.12, F + 1.62, 0.62], 0.1, 0.09, 12, [0.86, 0.74, 0.48], true);
+    M.cyl([X0 + 0.06, F + 1.62, 0.62], [X0 + 0.065, F + 1.62, 0.62], 0.102, 0.102, 12, [0.4, 0.2, 0.12]);
+    // brass sconces between the forward windows, glowing
+    for (const s of [-1, 1]) {
+      const z = s * (ZI - 0.02), y = F + 1.55;
+      M.box(-0.075, y - 0.04, z, 0.08, 0.12, 0.02, BRASS);
+      M.cyl([-0.075, y - 0.02, z - s * 0.01], [-0.075, y - 0.02, z - s * 0.08], 0.008, 0.008, 5, BRASS);
+      M.lathe([-0.075, y - 0.03, z - s * 0.09], [[0.03, 0], [0.04, 0.04], [0.035, 0.08]], 10, [1.7, 1.35, 0.85]);
+    }
+  }
+  yield;
+  // ── things about the place: a ukulele on the settee, the cat asleep on the other side, a pothos hanging forward
+  {
+    const ST = F + 0.46;
+    // the ukulele, lying on the starboard settee
+    const uo = [0.25, ST + 0.035, 1.5], ua = -0.35, c = Math.cos(ua), s = Math.sin(ua);
+    const ut = (dx, dz) => [uo[0] + dx * c - dz * s, uo[1], uo[2] + dx * s + dz * c];
+    M.ell(ut(-0.08, 0), 0.11, 0.035, 0.1, [0.72, 0.45, 0.2], 12, 5); M.ell(ut(0.06, 0), 0.085, 0.034, 0.08, [0.72, 0.45, 0.2], 12, 5);
+    M.lathe(M.add(ut(-0.02, 0), [0, 0.034, 0]), [[0.028, 0], [0, 0.001]], 10, [0.12, 0.08, 0.05]);
+    M.boxR(ut(0.26, 0)[0], uo[1] + 0.02, ut(0.26, 0)[2], 0.3, 0.02, 0.04, -ua, [0.35, 0.2, 0.1]);
+    M.boxR(ut(0.45, 0)[0], uo[1] + 0.02, ut(0.45, 0)[2], 0.09, 0.022, 0.06, -ua, [0.3, 0.17, 0.08]);
+    for (const dz of [-0.012, -0.004, 0.004, 0.012]) M.bar(M.add(ut(-0.1, dz), [0, 0.036, 0]), M.add(ut(0.42, dz), [0, 0.033, 0]), 0.0015, 0.0015, [0.9, 0.9, 0.86]);
+    // the cat: curled up nose to tail on the port settee
+    const ko = [0.05, ST + 0.01, -1.52], ORANGE = [0.88, 0.52, 0.2], CREAMF = [0.98, 0.88, 0.72];
+    M.ell(M.add(ko, [0, 0.08, 0]), 0.2, 0.09, 0.15, ORANGE, 12, 7, CREAMF);
+    M.ell(M.add(ko, [0.14, 0.11, 0.07]), 0.075, 0.065, 0.07, ORANGE, 10, 6, CREAMF);
+    for (const dz of [0.03, 0.11]) M.tri(M.add(ko, [0.13, 0.16, dz - 0.02]), M.add(ko, [0.15, 0.16, dz + 0.02]), M.add(ko, [0.15, 0.21, dz]), ORANGE, true);
+    M.torus(M.add(ko, [0, 0.05, 0]), 0.17, 0.035, 'y', 14, 5, ORANGE);
+    for (const dz of [0.04, 0.1]) M.bar(M.add(ko, [0.205, 0.115, dz]), M.add(ko, [0.207, 0.112, dz + 0.012]), 0.004, 0.004, DARK);
+    // the pothos, in a pot hung from the deckhead forward to port, trailing
+    const px = 1.0, pz = -1.35, py = ceil(pz) - 0.55;
+    for (let k = 0; k < 3; k++) { const a = k * 2.094; M.cyl([px, ceil(pz) - 0.01, pz], [px + Math.cos(a) * 0.1, py + 0.14, pz + Math.sin(a) * 0.1], 0.003, 0.003, 3, [0.85, 0.8, 0.65]); }
+    M.lathe([px, py, pz], [[0.0, 0], [0.07, 0], [0.11, 0.14], [0.1, 0.14], [0.06, 0.02]], 12, TERRA);
+    for (let v = 0; v < 7; v++) {
+      const a = v * 0.9 + R(), len = 0.25 + R() * 0.55;
+      let p = [px + Math.cos(a) * 0.08, py + 0.13, pz + Math.sin(a) * 0.08];
+      for (let k = 0; k < 9; k++) {
+        const t = k / 8, q = [px + Math.cos(a) * (0.12 + t * 0.08), py + 0.13 - t * len, pz + Math.sin(a) * (0.12 + t * 0.08)];
+        M.cyl(p, q, 0.003, 0.003, 3, [0.25, 0.4, 0.16]);
+        const la = a + (k % 2 ? 0.8 : -0.8);
+        M.ell(M.add(q, [Math.cos(la) * 0.03, -0.005, Math.sin(la) * 0.03]), 0.03, 0.006, 0.022, k % 3 ? LEAF : LEAF2, 6, 3);
+        p = q;
+      }
+    }
+    // a doormat inside the door, and the door's sill
+    M.box(X0 + 0.25, F + 0.006, 0, 0.36, 0.012, 0.6, [0.55, 0.42, 0.26]);
+    M.box(X0 - 0.04, F + 0.02, 0, 0.12, 0.04, 2 * POD_DOOR, TRIM);
+  }
+  yield;
+  // ── the lamp: brass font and smoke bell, a glowing chimney, on a short chain (its own mesh, so it can swing)
+  {
+    const L = tikiMB(), y = -0.32;
+    for (let k = 0; k < 9; k++) L.torus([0, -0.015 - k * 0.022, 0], 0.011, 0.0025, k % 2 ? 'x' : 'z', 8, 3, BRASS);
+    L.cyl([0, -0.2, 0], [0, y + 0.1, 0], 0.004, 0.004, 4, BRASS);
+    L.lathe([0, y - 0.13, 0], [[0, 0], [0.05, 0.0], [0.075, 0.03], [0.07, 0.06], [0.03, 0.075]], 12, BRASS);
+    L.lathe([0, y - 0.055, 0], [[0.03, 0], [0.042, 0.03], [0.045, 0.07], [0.032, 0.12], [0.026, 0.14]], 12, [2.4, 1.75, 0.95]);
+    L.lathe([0, y + 0.085, 0], [[0.03, 0], [0.085, 0.01], [0.06, 0.04], [0.02, 0.06], [0.0, 0.065]], 12, BRASS);
+    for (let k = 0; k < 3; k++) { const a = k * 2.094; L.cyl([Math.cos(a) * 0.07, y - 0.08, Math.sin(a) * 0.07], [Math.cos(a) * 0.06, y + 0.09, Math.sin(a) * 0.06], 0.003, 0.003, 3, BRASS); }
+    out.lampGeo = L.geometry();
+    out.lampGeo.deleteAttribute('uv');
+    out.lampFlame = new THREE.Vector3(0, y + 0.0, 0);
+  }
+  out.geo = M.geometry();
+  out.geo.deleteAttribute('uv');
+  out.tris = M.count();
+}
+
+/* ── Building her, a few milliseconds a frame ──
+   Her outside starts the moment the beach is built and is finished a few
+   frames later; the saloon only when you come within reach of her. */
+function tikiPlaceholder() {
+  const g = new THREE.BufferGeometry(), z = new Array(9).fill(0);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(z, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(6).fill(0), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(9).fill(1), 3));
+  return g;
+}
+// The cabin's group rides with her (its matrix is hers, set each frame); the window glass is in it from the start
+function ensureCabinShell(group) {
+  if (arsenal.cabin) return arsenal.cabin;
+  const g = new THREE.Group();
+  g.matrixAutoUpdate = false;
+  group.add(g);
+  const glassMat = extMaterial(null, 0x161d22, { side: THREE.DoubleSide, alpha: 0.9 });
+  const glass = new THREE.Mesh(tikiGlassGeometry(), glassMat);
+  glass.raycast = () => {};
+  g.add(glass);
+  arsenal.cabin = { group: g, glass, glassMat, built: false, job: null, out: null, inner: null };
+  return arsenal.cabin;
+}
+function tikiJobsTick() {
+  const t0 = performance.now();
+  if (arsenal.boatJob) {
+    while (performance.now() - t0 < 4) {
+      if (arsenal.boatJob.next().done) {
+        const m = arsenal.birds.boatMesh, old = m.geometry;
+        m.geometry = arsenal.boatJobOut.geo;
+        old.dispose();
+        arsenal.boatJob = arsenal.boatJobOut = null;
+        break;
+      }
+    }
+    return;
+  }
+  const CB = arsenal.cabin;
+  if (CB && CB.job) {
+    while (performance.now() - t0 < 4) if (CB.job.next().done) { cabinFinish(); break; }
+  }
+}
+function cabinPainting() {
+  const ok = (m) => m && m.material && m.material.map && m.material.map.image;
+  for (const t of CABIN_PAINTINGS) {
+    const p = paintingMeshes.find(m => ARTWORKS[m.userData.artIndex] && ARTWORKS[m.userData.artIndex].title === t && ok(m));
+    if (p) return p;
+  }
+  return paintingMeshes.find(ok) || null;
+}
+function cabinStart() {
+  const CB = arsenal.cabin;
+  if (!CB || CB.built || CB.job) return;
+  const p = cabinPainting();
+  let paint = null;
+  if (p) {
+    const pr = p.geometry.parameters || {}, a = (pr.width || 4) / (pr.height || 3);
+    let w = 0.56, h = w / a;
+    if (h > 0.42) { h = 0.42; w = h * a; }
+    paint = { w, h, map: p.material.map };
+  }
+  CB.out = { paint };
+  CB.job = tikiCabinJob(CB.out);
+}
+function ensureCabin(sync) {
+  const CB = arsenal.cabin;
+  if (!CB || CB.built) return;
+  if (!CB.job) cabinStart();
+  if (sync) { while (!CB.job.next().done); cabinFinish(); }
+}
+function cabinFinish() {
+  const CB = arsenal.cabin, o = CB.out;
+  CB.job = null; CB.built = true;
+  const inner = new THREE.Group();
+  const mat = extMaterial(null, 0xffffff, { vertexColors: true, inside: true });
+  inner.add(new THREE.Mesh(o.geo, mat));
+  CB.lamp = new THREE.Mesh(o.lampGeo, mat);
+  CB.lamp.position.set(CABIN_LAMP[0], CABIN_LAMP[1], CABIN_LAMP[2]);
+  CB.lampY = o.lampFlame.y;
+  inner.add(CB.lamp);
+  // the sketchbook's open pages: the spread is drawn on a canvas (each 4:3 page squeezed into 512 square)
+  CB.spread = document.createElement('canvas');
+  CB.spread.width = 1024; CB.spread.height = 512;
+  CB.spreadTex = new THREE.CanvasTexture(CB.spread);
+  inner.add(new THREE.Mesh(tikiPageGeometry(), extMaterial(CB.spreadTex, 0xffffff, { inside: true })));
+  if (o.paint) {
+    const pg = new THREE.PlaneGeometry(o.paint.w, o.paint.h);
+    pg.rotateY(Math.PI / 2);
+    const pm = new THREE.Mesh(pg, extMaterial(o.paint.map, 0xffffff, { inside: true }));
+    pm.position.set(CABIN.u0 + 0.0475, POD.floor + 1.38, -1.12);
+    inner.add(pm);
+  }
+  inner.traverse(m => { m.raycast = () => {}; });
+  CB.group.add(inner);
+  CB.inner = inner;
+  CB.out = null;
+  // now there's something to see through the glass
+  CB.glassMat.uniforms.uAlpha.value = 0.2;
+  CB.glassMat.uniforms.diffuse.value.setRGB(0.72, 0.82, 0.88);
+  skDrawSpread();
+}
+// Her model space (u forward, v to starboard) to the rooms' local (unflipped) coordinates, and back
+function boatModelToLocal(B, u, v) {
+  const sx = worldRoot.scale.x < 0 ? -1 : 1;
+  return { x: B.lx + u * B.hx - v * sx * B.hz, z: B.lz + u * B.hz + v * sx * B.hx };
+}
+function boatLocalToModel(B, x, z) {
+  const sx = worldRoot.scale.x < 0 ? -1 : 1, q = boatUV(B, x, z);
+  return { u: q.u, v: q.v * sx };
+}
+function boatBob(t) { return 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9); }
+/* ── Inside her ──
+   From the helm, tap the deck pod (or "Go inside"): you step across the aft
+   deck and in at the door, and she lies quiet while you're below. Walk about
+   the saloon with the usual controls; out of the door again and you're back
+   at the helm. A tap on the coffee table opens the sketchbook. */
+function enterCabin() {
+  const B = arsenal.boat;
+  if (!B || !B.aboard || B.tween || B.inside) return;
+  ensureCabin(true);
+  B.spd = B.speed = B.throttle = B.rudder = 0;
+  tapWalkTarget = null;
+  const ey = POD.floor + CABIN.eye, d = boatModelToLocal(B, POD.x0 - 0.6, 0), c = camLocal(), th = boatTheta(B) - Math.PI / 2;
+  startBoatHop(B, d.x, d.z, 0.45 + Math.hypot(d.x - c.x, d.z - c.z) / 9, ey, th, { hop: 0.22, then: () => {
+    const p = boatModelToLocal(B, -2.45, 0);
+    startBoatHop(B, p.x, p.z, 0.55, ey, th, { hop: 0.06, then: () => {
+      B.inside = true; B.lastCam = null;
+      boatUI();
+      if (!arsenal.cabinHinted) {
+        arsenal.cabinHinted = true;
+        flashCustomHint('the saloon — tap the coffee table to draw in the sketchbook · out the door to go back on deck', 5200);
+      }
+    } });
+  } });
+}
+function leaveCabin() {
+  const B = arsenal.boat;
+  if (!B || !B.inside || B.tween) return;
+  if (SK.open) skHide();
+  B.inside = false;
+  tapWalkTarget = null;
+  const ey = POD.floor + CABIN.eye, d = boatModelToLocal(B, POD.x0 - 0.6, 0), th = boatTheta(B) - Math.PI / 2;
+  startBoatHop(B, d.x, d.z, 0.5, ey, th + Math.PI, { hop: 0.06, then: () => {
+    const o = helmOffset(B), c = camLocal(), tx = B.lx + o.x, tz = B.lz + o.z;
+    startBoatHop(B, tx, tz, 0.45 + Math.hypot(tx - c.x, tz - c.z) / 9, B.baseY + BOAT_DECK, th, { hop: 0.25, then: () => { B.lastCam = null; boatUI(); } });
+  } });
+  boatUI();
+}
+// Walking about inside: the walls, the settee, the table, the galley, the chart table and its stool
+function clampCabin(h, x, z, move) {
+  const B = arsenal.boat, q = boatLocalToModel(B, x, z), R = CABIN.R, out = (p) => ({ x: p.x, z: p.z, roomId: h.room || currentRoomId });
+  let u = q.u, v = q.v;
+  if (move && u < CABIN.u0 + R + 0.03 && Math.abs(v) < POD_DOOR - 0.1) { leaveCabin(); return out(camLocal()); }
+  u = Math.max(CABIN.u0 + R, Math.min(CABIN.u1 - R, u));
+  v = Math.max(-CABIN.v + R, Math.min(CABIN.v - R, v));
+  for (const o of CABIN_OBS) {
+    const cu = Math.max(o[0], Math.min(o[1], u)), cv = Math.max(o[2], Math.min(o[3], v));
+    const du = u - cu, dv = v - cv, d = Math.hypot(du, dv);
+    if (d >= R) continue;
+    if (d > 1e-5) { u = cu + du / d * R; v = cv + dv / d * R; }
+    else {
+      const e = [u - o[0], o[1] - u, v - o[2], o[3] - v], k = e.indexOf(Math.min(e[0], e[1], e[2], e[3]));
+      if (k === 0) u = o[0] - R; else if (k === 1) u = o[1] + R; else if (k === 2) v = o[2] - R; else v = o[3] + R;
+    }
+  }
+  return out(boatModelToLocal(B, u, v));
+}
+// A tap while aboard: on the deck pod from the helm, you go in; inside, on the table it's the sketchbook,
+// anywhere else a walk there (and nothing fires in here)
+const _cabInv = new THREE.Matrix4(), _cabRay = new THREE.Ray(), _cabBox = new THREE.Box3(), _cabHit = new THREE.Vector3();
+const _cabPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function boatTap(cx, cy) {
+  const B = arsenal.boat, CB = arsenal.cabin;
+  if (!B || !CB || !arsenal.outside || !B.aboard || B.tween || SK.open) return false;
+  raycaster.setFromCamera({ x: cx / window.innerWidth * 2 - 1, y: -(cy / window.innerHeight) * 2 + 1 }, camera);
+  _cabInv.copy(CB.group.matrixWorld).invert();
+  _cabRay.copy(raycaster.ray).applyMatrix4(_cabInv);
+  if (B.inside) {
+    const T = CABIN_TABLE;
+    _cabBox.min.set(T.u - T.hu - 0.05, CABIN_TT - 0.08, T.v - T.hv - 0.05);
+    _cabBox.max.set(T.u + T.hu + 0.05, CABIN_TT + 0.14, T.v + T.hv + 0.05);
+    if (_cabRay.intersectBox(_cabBox, _cabHit)) { openSketchbook(); return true; }
+    _cabPlane.constant = -(POD.floor + (B.bob || 0));
+    const pt = raycaster.ray.intersectPlane(_cabPlane, _floorHitVec);
+    if (pt) { const c = clampToRooms(pt.x, pt.z); tapWalkTarget = { x: c.x, z: c.z }; noteUserInput(); }
+    return true;
+  }
+  _cabBox.min.set(POD.x0 - 0.2, POD.base, -POD.z - 0.12);
+  _cabBox.max.set(POD.x1, POD.floor + POD.wall + POD.crown + 0.1, POD.z + 0.12);
+  if (_cabRay.intersectBox(_cabBox, _cabHit)) { enterCabin(); return true; }
+  return false;
+}
+// The pill at the bottom: "Go inside" at the helm; "Sketchbook" and "Back on deck" below
+let _boatUIKey = '';
+function boatUI() {
+  const B = arsenal.boat;
+  const key = !B || !arsenal.outside || !B.aboard || B.tween ? '' : B.inside ? 'in' : 'helm';
+  if (key === _boatUIKey) return;
+  _boatUIKey = key;
+  const el = document.getElementById('boat-ui');
+  if (!el) return;
+  el.classList.toggle('show', !!key);
+  document.getElementById('boat-in').style.display = key === 'helm' ? '' : 'none';
+  document.getElementById('boat-sketch').style.display = key === 'in' ? '' : 'none';
+  document.getElementById('boat-out').style.display = key === 'in' ? '' : 'none';
+}
+function setupBoatUI() {
+  const on = (id, fn) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.addEventListener('click', (e) => { e.stopPropagation(); noteUserInput(); fn(); });
+  };
+  on('boat-in', enterCabin);
+  on('boat-out', leaveCabin);
+  on('boat-sketch', openSketchbook);
+  // a drawing in progress is kept if the page is put away
+  window.addEventListener('pagehide', () => { if (SK.open) skSave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && SK.open) skSave(); });
+}
+
+/* ── The sketchbook ──
+   24 pages, kept on this device (IndexedDB, else localStorage). Pencil with
+   a grain, ink, a watercolour wash, an eraser; eight colours, ten sizes;
+   pressure from an Apple Pencil (and the palm ignored once a pencil has
+   touched); undo and redo; Save hands the page to the share sheet (or
+   downloads it). Its canvases exist only once you first open it; while it's
+   open the world behind it stops drawing. Close it and the page shows in the
+   book on the table. */
+const SK_PAGES = 24, SK_W = 1600, SK_H = 1200, SK_KEY = 'tiki-sketchbook-v1';
+const SK_COLORS = ['#2b2b2e', '#121212', '#6b4226', '#2a4a8c', '#9c3b26', '#4b6b2c', '#c48a24', '#f7f3ea'];
+const SK_SIZES = [1.6, 2.4, 3.6, 5, 7, 9.5, 13, 17, 23, 30];
+const SK_PAPER = '#f6f1e4';
+const SK = { open: false, ready: false, cur: 0, loaded: -1, tool: 'pencil', color: 0, size: 3, strokes: [], redo: [], dirty: false,
+  stroke: null, pid: null, penSeen: false, pats: {}, cache: {}, main: null, live: null, base: null, cx: null, lx: null, bx: null };
+try { const m = JSON.parse(localStorage.getItem(SK_KEY + ':meta') || '{}'); if (m.cur >= 0 && m.cur < SK_PAGES) SK.cur = m.cur | 0; } catch (e) {}
+let _skDB = null;
+function skDB() {
+  if (_skDB) return _skDB;
+  _skDB = new Promise((res) => {
+    try {
+      const r = indexedDB.open('tiki-sketchbook', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('pages');
+      r.onsuccess = () => res(r.result);
+      r.onerror = r.onblocked = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return _skDB;
+}
+async function skGet(i) {
+  if (i in SK.cache) return SK.cache[i];
+  const db = await skDB();
+  let v = null;
+  if (db) {
+    v = await new Promise((res) => {
+      try { const q = db.transaction('pages').objectStore('pages').get(i); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }
+      catch (e) { res(null); }
+    });
+  } else { try { v = localStorage.getItem(SK_KEY + ':p' + i); } catch (e) {} }
+  if (!(i in SK.cache)) SK.cache[i] = v;
+  return SK.cache[i];
+}
+async function skPut(i, data) {
+  SK.cache[i] = data;
+  const db = await skDB();
+  if (db) {
+    return new Promise((res) => {
+      try { const tx = db.transaction('pages', 'readwrite'); tx.objectStore('pages').put(data, i); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false); }
+      catch (e) { res(false); }
+    });
+  }
+  try { localStorage.setItem(SK_KEY + ':p' + i, data); return true; } catch (e) { return false; }
+}
+function skImg(src) {
+  return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+}
+function skToast(msg) {
+  const t = document.getElementById('sk-toast');
+  if (!t) return;
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(skToast._t); skToast._t = setTimeout(() => t.classList.remove('show'), 3200);
+}
+// The pencil's grain: the colour, speckled
+function skPattern(ctx, col) {
+  if (SK.pats[col]) return SK.pats[col];
+  const c = document.createElement('canvas'); c.width = c.height = 96;
+  const g = c.getContext('2d'), d = g.createImageData(96, 96), R = tikiRand(7);
+  const r = parseInt(col.slice(1, 3), 16), gg = parseInt(col.slice(3, 5), 16), b = parseInt(col.slice(5, 7), 16);
+  for (let i = 0; i < 96 * 96; i++) { const a = R(); d.data[i * 4] = r; d.data[i * 4 + 1] = gg; d.data[i * 4 + 2] = b; d.data[i * 4 + 3] = a < 0.22 ? 30 : 120 + a * 135; }
+  g.putImageData(d, 0, 0);
+  return (SK.pats[col] = ctx.createPattern(c, 'repeat'));
+}
+function skStyle(ctx, s, pr) {
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = s.tool === 'eraser' ? 'destination-out' : 'source-over';
+  if (s.tool === 'pencil') { ctx.strokeStyle = skPattern(ctx, s.color); ctx.lineWidth = s.size * (0.45 + 0.75 * pr); }
+  else if (s.tool === 'ink') { ctx.strokeStyle = s.color; ctx.lineWidth = s.size * (0.3 + 1.1 * pr); }
+  else if (s.tool === 'wash') { ctx.strokeStyle = s.color; ctx.lineWidth = s.size * 3.2 * (0.7 + 0.6 * pr); }
+  else { ctx.strokeStyle = '#000'; ctx.lineWidth = s.size * 2.6; }
+}
+// One piece of a stroke: up to its n-th point, smoothed through the midpoints (`end` finishes it)
+function skSeg(ctx, s, n, end) {
+  const P = s.pts;
+  if (n < 1) return;
+  const a = P[n - 1];
+  let pr;
+  ctx.beginPath();
+  if (end) {
+    if (n === 1) { ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0] + 0.01, a[1]); }
+    else { const b = P[n - 2]; ctx.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ctx.lineTo(a[0], a[1]); }
+    pr = a[2];
+  } else if (n === 2) {
+    const b = P[0];
+    ctx.moveTo(b[0], b[1]); ctx.lineTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pr = (a[2] + b[2]) / 2;
+  } else if (n >= 3) {
+    const b = P[n - 2], c = P[n - 3];
+    ctx.moveTo((b[0] + c[0]) / 2, (b[1] + c[1]) / 2); ctx.quadraticCurveTo(b[0], b[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pr = b[2];
+  } else return;
+  skStyle(ctx, s, pr);
+  ctx.stroke();
+}
+// Pencil and wash go down on the live layer first (so a stroke never darkens where it overlaps itself), then onto the page
+function skLayered(s) { return s.tool === 'pencil' || s.tool === 'wash'; }
+// Watercolour pigment settles into the paper's tooth: a grain taken out of each wash before it goes down
+function skGrain() {
+  if (SK.grain) return SK.grain;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), d = g.createImageData(128, 128), R = tikiRand(11), L = [];
+  for (let i = 0; i < 17 * 17; i++) L.push(R());
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const gx = x / 8, gy = y / 8, ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy;
+    const l = (L[iy * 17 + ix] * (1 - fx) + L[iy * 17 + ix + 1] * fx) * (1 - fy) + (L[(iy + 1) * 17 + ix] * (1 - fx) + L[(iy + 1) * 17 + ix + 1] * fx) * fy;
+    const r = R();
+    d.data[(y * 128 + x) * 4 + 3] = Math.min(255, r * r * 110 + l * 70);
+  }
+  g.putImageData(d, 0, 0);
+  return (SK.grain = SK.lx.createPattern(c, 'repeat'));
+}
+function skCommit(ctx, s) {
+  if (s.tool === 'wash' && s.pts.length) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const p of s.pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    const m = s.size * 2.6 + 2;
+    SK.lx.save(); SK.lx.globalCompositeOperation = 'destination-out'; SK.lx.globalAlpha = 1; SK.lx.fillStyle = skGrain();
+    SK.lx.fillRect(x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m); SK.lx.restore();
+  }
+  ctx.save();
+  ctx.globalAlpha = s.tool === 'wash' ? 0.45 : 0.88;
+  ctx.globalCompositeOperation = s.tool === 'wash' ? 'multiply' : 'source-over';
+  ctx.drawImage(SK.live, 0, 0);
+  ctx.restore();
+  SK.lx.clearRect(0, 0, SK_W, SK_H);
+}
+function skDraw(ctx, s) {
+  if (s.tool === 'clear') { ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, SK_W, SK_H); ctx.restore(); return; }
+  const tgt = skLayered(s) ? SK.lx : ctx;
+  for (let n = 2; n <= s.pts.length; n++) skSeg(tgt, s, n, false);
+  skSeg(tgt, s, s.pts.length, true);
+  if (skLayered(s)) skCommit(ctx, s);
+}
+function skRedraw() {
+  const c = SK.cx;
+  c.save(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, SK_W, SK_H); c.drawImage(SK.base, 0, 0);
+  c.restore();
+  for (const s of SK.strokes) skDraw(c, s);
+}
+function skPt(e) {
+  const r = SK.main.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * SK_W, (e.clientY - r.top) / r.height * SK_H, e.pointerType === 'pen' ? Math.max(0.05, e.pressure || 0.5) : 0.5];
+}
+function skAdd(p) {
+  const s = SK.stroke, P = s.pts, l = P[P.length - 1];
+  if (l && Math.hypot(p[0] - l[0], p[1] - l[1]) < 1.2) return;
+  P.push(p);
+  if (P.length >= 2) skSeg(skLayered(s) ? SK.lx : SK.cx, s, P.length, false);
+}
+function skDown(e) {
+  if (e.pointerType === 'pen') SK.penSeen = true;
+  else if (e.pointerType === 'touch' && SK.penSeen) return;          // a palm resting while the pencil draws
+  e.preventDefault();
+  if (SK.stroke) return;
+  try { SK.main.setPointerCapture(e.pointerId); } catch (err) {}
+  SK.pid = e.pointerId;
+  SK.stroke = { tool: SK.tool, color: SK_COLORS[SK.color], size: SK_SIZES[SK.size], pts: [] };
+  SK.live.style.opacity = SK.tool === 'wash' ? 0.45 : 0.88;
+  SK.live.style.mixBlendMode = SK.tool === 'wash' ? 'multiply' : 'normal';
+  skAdd(skPt(e));
+}
+function skMove(e) {
+  if (!SK.stroke || e.pointerId !== SK.pid) return;
+  e.preventDefault();
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+  if (evs && evs.length) for (const c of evs) skAdd(skPt(c)); else skAdd(skPt(e));
+}
+function skUp(e) {
+  if (!SK.stroke || e.pointerId !== SK.pid) return;
+  const s = SK.stroke;
+  SK.stroke = null; SK.pid = null;
+  skSeg(skLayered(s) ? SK.lx : SK.cx, s, s.pts.length, true);
+  if (skLayered(s)) skCommit(SK.cx, s);
+  SK.strokes.push(s); SK.redo.length = 0; SK.dirty = true;
+  if (SK.strokes.length > 60) skDraw(SK.bx, SK.strokes.shift());      // the oldest can't be undone any more
+  skUI();
+}
+function skBuild() {
+  if (SK.ready) return;
+  SK.ready = true;
+  const paper = document.getElementById('sk-paper');
+  const mk = (cls) => { const c = document.createElement('canvas'); c.width = SK_W; c.height = SK_H; if (cls) { c.className = cls; paper.appendChild(c); } return c; };
+  SK.main = mk('sk-main'); SK.live = mk('sk-live'); SK.base = mk(null);
+  SK.cx = SK.main.getContext('2d'); SK.lx = SK.live.getContext('2d'); SK.bx = SK.base.getContext('2d');
+  SK.main.addEventListener('pointerdown', skDown);
+  SK.main.addEventListener('pointermove', skMove);
+  for (const ev of ['pointerup', 'pointercancel']) SK.main.addEventListener(ev, skUp);
+  for (const ev of ['touchstart', 'touchmove', 'gesturestart']) SK.main.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  const sw = document.getElementById('sk-swatches');
+  SK_COLORS.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'sk-sw'; b.style.background = c; b.setAttribute('aria-label', 'Colour ' + (i + 1));
+    b.addEventListener('click', () => { SK.color = i; if (SK.tool === 'eraser') SK.tool = 'pencil'; skUI(); });
+    sw.appendChild(b);
+  });
+  document.querySelectorAll('#sk-toolset button').forEach(b => b.addEventListener('click', () => { SK.tool = b.dataset.tool; skUI(); }));
+  const size = document.getElementById('sk-size');
+  size.addEventListener('input', () => { SK.size = (+size.value || 4) - 1; });
+  const on = (id, fn) => document.getElementById(id).addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+  on('sk-close', skHide);
+  on('sk-prev', () => skTurn(-1));
+  on('sk-next', () => skTurn(1));
+  on('sk-undo', skUndo);
+  on('sk-redo', skRedo);
+  on('sk-clear', () => { SK.strokes.push({ tool: 'clear' }); SK.redo.length = 0; skDraw(SK.cx, { tool: 'clear' }); SK.dirty = true; skUI(); });
+  on('sk-save', skExport);
+  window.addEventListener('resize', () => { if (SK.open) skLayout(); });
+}
+function skLayout() {
+  const st = document.getElementById('sk-stage'), p = document.getElementById('sk-paper');
+  const w = st.clientWidth - 24, h = st.clientHeight - 16, k = Math.min(w / SK_W, h / SK_H);
+  p.style.width = Math.floor(SK_W * k) + 'px'; p.style.height = Math.floor(SK_H * k) + 'px';
+}
+function skUI() {
+  document.getElementById('sk-page').textContent = 'Page ' + (SK.cur + 1) + ' of ' + SK_PAGES;
+  document.getElementById('sk-prev').disabled = SK.cur <= 0;
+  document.getElementById('sk-next').disabled = SK.cur >= SK_PAGES - 1;
+  document.getElementById('sk-undo').disabled = !SK.strokes.length;
+  document.getElementById('sk-redo').disabled = !SK.redo.length;
+  document.querySelectorAll('#sk-toolset button').forEach(b => b.classList.toggle('on', b.dataset.tool === SK.tool));
+  document.querySelectorAll('#sk-swatches .sk-sw').forEach((b, i) => b.classList.toggle('on', i === SK.color && SK.tool !== 'eraser'));
+  document.getElementById('sk-size').value = SK.size + 1;
+}
+async function skLoad(i) {
+  SK.cur = i; SK.loaded = i;
+  SK.strokes = []; SK.redo = []; SK.dirty = false; SK.stroke = null;
+  for (const c of [SK.cx, SK.bx, SK.lx]) c.clearRect(0, 0, SK_W, SK_H);
+  try { localStorage.setItem(SK_KEY + ':meta', JSON.stringify({ cur: i })); } catch (e) {}
+  skUI();
+  const data = await skGet(i);
+  if (SK.loaded !== i || !data) return;
+  const im = await skImg(data);
+  if (SK.loaded !== i || !im) return;
+  SK.bx.drawImage(im, 0, 0, SK_W, SK_H);
+  skRedraw();
+}
+async function skSave() {
+  if (!SK.dirty || SK.loaded < 0) return;
+  SK.dirty = false;
+  const i = SK.loaded, data = SK.main.toDataURL('image/png');
+  if (!(await skPut(i, data))) skToast('This page couldn’t be kept on this device — use Save to keep a copy');
+}
+async function skTurn(d) {
+  const i = Math.max(0, Math.min(SK_PAGES - 1, SK.cur + d));
+  if (i === SK.cur) return;
+  await skSave();
+  skLoad(i);
+}
+function skUndo() { if (!SK.strokes.length) return; SK.redo.push(SK.strokes.pop()); skRedraw(); SK.dirty = true; skUI(); }
+function skRedo() { if (!SK.redo.length) return; const s = SK.redo.pop(); SK.strokes.push(s); skDraw(SK.cx, s); SK.dirty = true; skUI(); }
+// Save: the page on its paper as a PNG, to the share sheet where there is one (Photos, Files…), else a download
+function skExport() {
+  const c = document.createElement('canvas'); c.width = SK_W; c.height = SK_H;
+  const g = c.getContext('2d');
+  g.fillStyle = SK_PAPER; g.fillRect(0, 0, SK_W, SK_H);
+  g.drawImage(SK.main, 0, 0);
+  const url = c.toDataURL('image/png'), name = 'sketchbook-page-' + (SK.cur + 1) + '.png';
+  try {
+    const bin = atob(url.split(',')[1]), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const file = new File([u8], name, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(() => {}); return; }
+  } catch (e) {}
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+// From the cabin: step up to the table, look down at the book, and open it
+function openSketchbook() {
+  const B = arsenal.boat;
+  if (SK.open || !B || !B.inside || B.tween) return;
+  tapWalkTarget = null;
+  keys.w = keys.a = keys.s = keys.d = keys.tl = keys.tr = false;
+  joyVec.x = joyVec.y = 0; dpad.fwd = dpad.turn = 0;
+  const p = boatModelToLocal(B, CABIN_READ.u, CABIN_READ.v), c = camLocal();
+  startBoatHop(B, p.x, p.z, 0.35 + Math.hypot(p.x - c.x, p.z - c.z) / 3, POD.floor + CABIN.eye + (B.bob || 0), boatTheta(B) - Math.PI / 2, { hop: 0, pitch: -0.95, then: skShow });
+}
+function skShow() {
+  skBuild();
+  SK.open = true;
+  _viewCovered = true;
+  const el = document.getElementById('sketch');
+  el.classList.add('show'); el.setAttribute('aria-hidden', 'false');
+  skLayout();
+  if (SK.loaded !== SK.cur) skLoad(SK.cur); else skUI();
+  boatUI();
+}
+function skHide() {
+  if (!SK.open) return;
+  SK.open = false;
+  _viewCovered = false;
+  if (SK.stroke) { const s = SK.stroke; SK.stroke = null; if (skLayered(s)) SK.lx.clearRect(0, 0, SK_W, SK_H); }
+  const el = document.getElementById('sketch');
+  el.classList.remove('show'); el.setAttribute('aria-hidden', 'true');
+  skSave();
+  skDrawSpread();
+}
+function skKey(e) {
+  const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+  if (k === 'escape') skHide();
+  else if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) skRedo(); else skUndo(); }
+  else if (mod && k === 'y') { e.preventDefault(); skRedo(); }
+  else if (k === '[' || k === ']') { SK.size = Math.max(0, Math.min(SK_SIZES.length - 1, SK.size + (k === ']' ? 1 : -1))); skUI(); }
+  else if (k === 'p') { SK.tool = 'pencil'; skUI(); } else if (k === 'i') { SK.tool = 'ink'; skUI(); }
+  else if (k === 'w') { SK.tool = 'wash'; skUI(); } else if (k === 'e') { SK.tool = 'eraser'; skUI(); }
+}
+// The open book on the table: the page before on the left (the inside cover, with its title, before page 1), this one on the right
+async function skDrawSpread() {
+  const CB = arsenal.cabin;
+  if (!CB || !CB.spread) return;
+  const i = SK.cur, g = CB.spread.getContext('2d');
+  const left = i > 0 ? await skGet(i - 1) : null;
+  const right = SK.ready && SK.loaded === i ? SK.main : await skGet(i);
+  const [li, ri] = await Promise.all([left ? skImg(left) : null, right && typeof right === 'string' ? skImg(right) : right]);
+  if (SK.cur !== i) return;
+  for (const x of [0, 512]) { g.fillStyle = SK_PAPER; g.fillRect(x, 0, 512, 512); }
+  if (i === 0) {
+    g.fillStyle = '#ebe3cf'; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = '#5a4630'; g.textAlign = 'center';
+    g.font = 'italic 64px "Cormorant Garamond", Georgia, serif'; g.fillText('Sketchbook', 256, 250);
+    g.font = '22px "Cormorant Garamond", Georgia, serif'; g.fillText('aboard Contiki', 256, 300);
+  }
+  if (li) g.drawImage(li, 0, 0, 512, 512);
+  if (ri) g.drawImage(ri, 512, 0, 512, 512);
+  // the gutter's shadow, and the page number
+  const gr = g.createLinearGradient(448, 0, 576, 0);
+  gr.addColorStop(0, 'rgba(60,45,30,0)'); gr.addColorStop(0.5, 'rgba(60,45,30,0.28)'); gr.addColorStop(1, 'rgba(60,45,30,0)');
+  g.fillStyle = gr; g.fillRect(448, 0, 128, 512);
+  g.fillStyle = 'rgba(70,55,40,0.6)'; g.font = '18px Georgia, serif'; g.textAlign = 'right'; g.fillText(String(i + 1), 1000, 496);
+  CB.spreadTex.needsUpdate = true;
+}
+
 function birdGeometry(kind) {
   const A = { p: [], n: [], u: [], c: [] };
   const part = (geo, m, col, belly) => {
@@ -16028,92 +17628,6 @@ function birdGeometry(kind) {
         rod(V(x - 0.01, 0.06, sz * 0.13), V(x - 0.02, 0.0, sz * 0.165), 0.005, 0.003, leg);
       }
     }
-  } else if (kind === 'tiki') {
-    // A Wharram Tiki 46 "Contiki": 14 m Polynesian double canoe — two V hulls
-    // with upswept ends, crossbeams lashed across them, a slatted deck and the
-    // deck-pod cabin, little cabins on the hulls, and a schooner rig of two
-    // masts with tanbark wingsails (curved gaff, boom). Bow +x, waterline
-    // y = 0, the sails sheeted out to -z.
-    const white = [0.94, 0.93, 0.89], bottom = [0.58, 0.16, 0.12], hdeck = [0.78, 0.7, 0.56], beam = [0.47, 0.33, 0.2];
-    const slat = [0.66, 0.5, 0.32], pod = [0.92, 0.88, 0.78], roof = [0.18, 0.4, 0.48], dark = [0.08, 0.1, 0.12];
-    const spar = [0.55, 0.42, 0.28], tan = [0.74, 0.43, 0.25], tan2 = [0.8, 0.55, 0.34], stripe = [0.15, 0.3, 0.55];
-    const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
-    for (const zc of [-2.7, 2.7]) {
-      const N = 26, st = [];
-      for (let s = 0; s <= N; s++) {
-        const x = -7 + 14 * s / N, t = Math.abs(x / 7);
-        const w = Math.max(0.04, 0.62 * Math.pow(Math.max(0, 1 - Math.pow(t, 3.2)), 0.6));
-        const top = 1.05 + 1.3 * Math.pow(t, 6), keel = -0.55 + 0.8 * Math.pow(t, 3);
-        const kn = Math.min(0.3, top - 0.1);
-        st.push({ dl: V(x, top, zc - w), kl: V(x, kn, zc - w * 0.9), k: V(x, keel, zc), kr: V(x, kn, zc + w * 0.9), dr: V(x, top, zc + w),
-          sl: V(x, top - 0.12, zc - w * 0.995), sr: V(x, top - 0.12, zc + w * 0.995) });
-      }
-      for (let s = 0; s < N; s++) {
-        const a = st[s], b = st[s + 1];
-        quad(a.dl, b.dl, b.sl, a.sl, stripe); quad(a.sr, b.sr, b.dr, a.dr, stripe);        // sheer stripe
-        quad(a.sl, b.sl, b.kl, a.kl, white); quad(a.kr, b.kr, b.sr, a.sr, white);          // topsides
-        quad(a.kl, b.kl, b.k, a.k, bottom); quad(a.k, b.k, b.kr, a.kr, bottom);            // below the waterline
-        quad(a.dr, b.dr, b.dl, a.dl, hdeck);                                                // hull deck
-      }
-      // the little cabin on each hull, with its windows; the rudder
-      part(new THREE.BoxGeometry(4.6, 0.45, 0.86), M(-0.6, 1.27, zc, 1, 1, 1), white);
-      for (const sg of [-1, 1]) part(new THREE.BoxGeometry(3.6, 0.13, 0.02), M(-0.6, 1.3, zc + sg * 0.44, 1, 1, 1), dark);
-      part(new THREE.BoxGeometry(0.08, 1.3, 0.55), M(-6.75, 0.35, zc, 1, 1, 1), beam);
-    }
-    // crossbeams, and the slatted deck between the hulls
-    for (const x of [-4.6, -1.5, 1.8, 4.4]) part(new THREE.BoxGeometry(0.28, 0.24, 6.1), M(x, 1.2, 0, 1, 1, 1), beam);
-    for (let i = 0; i < 12; i++) part(new THREE.BoxGeometry(7.4, 0.05, 0.25), M(-1.3, 1.345, -1.87 + i * 0.34, 1, 1, 1), slat);
-    // the deck pod: a cabin with a rounded roof, windows, a door aft
-    part(new THREE.BoxGeometry(4.6, 1.55, 3.2), M(-1.1, 2.14, 0, 1, 1, 1), pod);
-    const rf = new THREE.CylinderGeometry(1.75, 1.75, 4.9, 14, 1, false, 0, Math.PI);
-    part(rf, new THREE.Matrix4().compose(V(-1.1, 2.9, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)), V(0.42, 1, 1)), roof);
-    for (const sg of [-1, 1]) for (const x of [-2.4, -1.1, 0.2]) part(new THREE.BoxGeometry(0.85, 0.45, 0.02), M(x, 2.35, sg * 1.61, 1, 1, 1), dark);
-    part(new THREE.BoxGeometry(0.02, 0.5, 2.2), M(1.21, 2.35, 0, 1, 1, 1), dark);
-    part(new THREE.BoxGeometry(0.02, 1.25, 0.8), M(-3.41, 1.98, 0, 1, 1, 1), dark);
-    // two masts, each with a wingsail: luff on the mast, a curved gaff above, a boom below
-    const wing = (mx, y0, y1, len, gl, sheet, belly) => {
-      const c = Math.cos(sheet), s = Math.sin(sheet), back = (d) => V(mx - d * c, 0, -d * s);
-      const tack = V(mx, y0, 0), throat = V(mx, y1, 0);
-      const peak = back(gl).add(V(0, y1 + gl * 0.42, 0)), clew = back(len).add(V(0, y0 + 0.15, 0));
-      rod(V(mx, 1.3, 0), V(mx, y1 + gl * 0.42 + 0.5, 0), 0.09, 0.06, spar);
-      rod(tack, clew, 0.05, 0.045, spar);
-      const gm = throat.clone().lerp(peak, 0.5).add(V(0, 0.28, 0));
-      rod(throat, gm, 0.045, 0.04, spar); rod(gm, peak, 0.04, 0.035, spar);
-      const bel = V(s, 0, -c).multiplyScalar(belly), rows = 6;
-      const at = (k, j) => {
-        const a = k / rows, l = tack.clone().lerp(throat, a), e = clew.clone().lerp(peak, a);
-        if (k === rows) { const g = throat.clone().lerp(peak, j / 2); return j === 1 ? g.add(V(0, 0.28, 0)) : g; }
-        const m = l.clone().lerp(e, j / 2);
-        return j === 1 ? m.addScaledVector(bel, Math.sin(Math.PI * (0.15 + 0.7 * a))) : m;
-      };
-      for (let k = 0; k < rows; k++) for (let j = 0; j < 2; j++) quad(at(k, j), at(k, j + 1), at(k + 1, j + 1), at(k + 1, j), k % 3 === 1 ? tan2 : tan);
-    };
-    wing(4.4, 2.3, 10.6, 3.5, 3.3, 0.42, 0.4);
-    wing(1.8, 3.7, 11.4, 4.2, 3.7, 0.46, 0.45);
-    tri(V(1.8, 13.4, 0), V(1.8, 13.0, 0), V(0.9, 13.2, -0.05), [0.85, 0.15, 0.12]);                  // pennant
-    // standing rigging: shrouds from each masthead to the gunwales, a forestay to the bow beam
-    const rope = [0.13, 0.12, 0.1], B3 = (a, b, c) => new THREE.BoxGeometry(a, b, c);
-    for (const [mx, top] of [[4.4, 11.9], [1.8, 12.8]]) for (const sg of [-1, 1]) {
-      rod(V(mx, top, 0), V(mx - 1.1, 1.12, sg * 2.7), 0.013, 0.013, rope);
-      rod(V(mx, top, 0), V(mx + 0.9, 1.12, sg * 2.7), 0.013, 0.013, rope);
-    }
-    rod(V(4.4, 11.4, 0), V(6.3, 1.55, 0), 0.013, 0.013, rope);
-    // the bow beam and its anchor; netting slung between the bows
-    part(B3(0.2, 0.18, 5.7), M(6.3, 1.45, 0, 1, 1, 1), beam);
-    for (let i = 0; i < 9; i++) part(B3(1.8, 0.02, 0.03), M(5.35, 1.36, -1.8 + i * 0.45, 1, 1, 1), rope);
-    for (let i = 0; i < 5; i++) part(B3(0.03, 0.02, 3.7), M(4.55 + i * 0.42, 1.36, 0, 1, 1, 1), rope);
-    part(B3(0.55, 0.1, 0.1), M(6.3, 1.62, 0.7, 1, 1, 1), dark); part(B3(0.1, 0.1, 0.5), M(6.5, 1.62, 0.7, 1, 1, 1), dark);
-    // every beam lashed down to the hulls
-    for (const x of [-4.6, -1.5, 1.8, 4.4, 6.3]) for (const z of [-3.12, -2.28, 2.28, 3.12]) part(B3(x > 6 ? 0.28 : 0.36, x > 6 ? 0.24 : 0.3, 0.1), M(x, x > 6 ? 1.45 : 1.2, z, 1, 1, 1), rope);
-    // steering: a tiller on each rudder, joined by a bar across the stern
-    for (const sg of [-1, 1]) rod(V(-6.75, 1.2, sg * 2.7), V(-5.2, 1.8, sg * 2.7), 0.035, 0.028, spar);
-    rod(V(-5.2, 1.8, -2.7), V(-5.2, 1.8, 2.7), 0.024, 0.024, spar);
-    // on the pod: a solar panel, a lifebuoy by the door, a lantern; hatches on the hull decks; a coil of line
-    part(B3(1.7, 0.04, 1.3), M(-0.3, 3.66, 0, 1, 1, 1), [0.07, 0.11, 0.24]);
-    part(new THREE.TorusGeometry(0.27, 0.07, 6, 12), new THREE.Matrix4().compose(V(-3.45, 2.75, 1.05), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), V(1, 1, 1)), [0.95, 0.38, 0.1]);
-    part(B3(0.12, 0.2, 0.12), M(-3.5, 3.05, -1.1, 1, 1, 1), [1.0, 0.85, 0.45]);
-    for (const zc of [-2.7, 2.7]) for (const x of [3.3, -4.4]) part(B3(0.7, 0.07, 0.52), M(x, 1.1, zc, 1, 1, 1), slat);
-    part(new THREE.TorusGeometry(0.2, 0.05, 5, 10), new THREE.Matrix4().compose(V(2.6, 1.42, -1.3), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), V(1, 1, 1)), [0.8, 0.74, 0.6]);
   } else if (kind === 'piper') {
     const back = [0.55, 0.49, 0.41], white = [0.93, 0.92, 0.89], dark = [0.1, 0.09, 0.08];
     part(new THREE.SphereGeometry(1, 8, 6), M(0, 0.1, 0, 0.1, 0.05, 0.055, -0.12), back, white);
@@ -16145,7 +17659,7 @@ function ensureShorebirds() {
   const gulls = new THREE.InstancedMesh(birdGeometry('gull'), mat, N_GULLS);
   // the crabs and the catamaran share the birds' material and program
   const crabs = new THREE.InstancedMesh(birdGeometry('crab'), mat, N_CRABS);
-  const boatMesh = new THREE.InstancedMesh(birdGeometry('tiki'), mat, 1);
+  const boatMesh = new THREE.InstancedMesh(tikiPlaceholder(), mat, 1);   // (her shape is built over the next few frames)
   for (const m of [pipers, gulls, crabs, boatMesh]) { m.frustumCulled = false; m.raycast = () => {}; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
   const group = new THREE.Group();
   group.add(pipers); group.add(gulls); group.add(crabs); group.add(boatMesh);
@@ -16165,7 +17679,10 @@ function ensureShorebirds() {
   }
   arsenal.birds = { group, pipers, gulls, crabs, boatMesh, birds, crabStates, mat, frameHole: null, F: null };
   if (!arsenal.boat) arsenal.boat = { placed: false, hole: null, lx: 0, lz: 0, hx: 1, hz: 0, aboard: false, armed: true,
-    vx: 0, vz: 0, speed: 0, tween: null, baseY: 1.65 };
+    vx: 0, vz: 0, speed: 0, tween: null, baseY: 1.65, inside: false, bob: 0 };
+  ensureCabinShell(group);
+  arsenal.boatJobOut = {};
+  arsenal.boatJob = tikiGeometryJob(arsenal.boatJobOut);
   return arsenal.birds;
 }
 // A unit icosphere as shared vertices and triangles (the stones are smooth-shaded)
@@ -16623,11 +18140,11 @@ function updateCrabs(B, h, dt, t, ps, pl) {
    like the rooms; drawn in world space with the birds. */
 const SAIL_FAR = 1400;                 // the far plane outside: the cathedral fades into the haze long before it
 const SAIL_SPEED = 1.8;                // × walking pace
-const BOAT_HL = 7.0, BOAT_HW = 3.35;   // half length, half beam
-const HELM_U = -5.6, HELM_V = 2.7;     // where you stand: aft of the deck pod, on the windward hull…
-const BOAT_DECK = 1.1;                 // …this far above the sand's level
+const BOAT_HL = 7.0, BOAT_HW = 3.75;   // half length, half beam
+const HELM_U = -5.6, HELM_V = 3.0;     // where you stand: aft of the deck pod, on the windward hull…
+const BOAT_DECK = 1.3;                 // …this far above the sand's level
 const _sailV = new THREE.Vector3(), _sailW = new THREE.Vector3();
-function moveSpeedScale() { return arsenal.boat && arsenal.boat.aboard ? SAIL_SPEED : 1; }
+function moveSpeedScale() { const B = arsenal.boat; return B && B.aboard ? (B.inside ? 0.62 : SAIL_SPEED) : 1; }
 function camLocal() { return worldRoot.worldToLocal(_sailV.copy(camera.position)); }
 function boatUV(B, x, z) {
   const rx = x - B.lx, rz = z - B.lz;
@@ -16653,10 +18170,13 @@ function placeBoat(h) {
   B.hx = ox; B.hz = oz;                                            // …her bows to the sea
   B.hole = h; B.placed = true; B.vx = B.vz = B.speed = B.spd = 0; B.armed = true;
 }
-function startBoatHop(B, tx, tz, dur, ty, toYaw) {
+// (o: hop — how high, pitch — where the look ends up, then — what follows)
+function startBoatHop(B, tx, tz, dur, ty, toYaw, o) {
+  o = o || {};
   const c = camLocal();
   const dy = toYaw == null ? 0 : Math.atan2(Math.sin(toYaw - yaw), Math.cos(toYaw - yaw));
-  B.tween = { fx: c.x, fz: c.z, tx, tz, t: 0, dur, fy: camera.position.y, ty, y0: yaw, dy, p0: pitch, turn: toYaw != null };
+  B.tween = { fx: c.x, fz: c.z, tx, tz, t: 0, dur, fy: camera.position.y, ty, y0: yaw, dy, p0: pitch, p1: o.pitch || 0, turn: toYaw != null,
+    hop: o.hop == null ? 0.45 : o.hop, then: o.then || null };
 }
 // Her heading as the angle of her model's turn in world space (θ), and back
 function boatTheta(B) { const sx = worldRoot.scale.x < 0 ? -1 : 1; return Math.atan2(-B.hz, B.hx * sx); }
@@ -16672,8 +18192,8 @@ function boardBoat() {
   startBoatHop(B, tx, tz, 0.5 + Math.hypot(tx - c.x, tz - c.z) / 12, B.baseY + BOAT_DECK, boatTheta(B) - Math.PI / 2);
   if (!arsenal.sailHinted) {
     arsenal.sailHinted = true;
-    flashCustomHint(hasTouch ? 'aboard — ▲ to sail · ◀ ▶ to steer · run her onto the sand to land'
-                             : 'aboard — W / ▲ to sail · A D / ◀ ▶ to steer · run her onto the sand to land', 5200);
+    flashCustomHint(hasTouch ? 'aboard — ▲ to sail · ◀ ▶ to steer · tap the deck pod to go inside · run her onto the sand to land'
+                             : 'aboard — W / ▲ to sail · A D / ◀ ▶ to steer · click the deck pod to go inside · run her onto the sand to land', 5600);
   }
 }
 function landBoat(h, end) {
@@ -16716,6 +18236,7 @@ function sailHelmStep(B, dth, ds) {
 // Aboard: anywhere on the water within reach; a step onto the sand lands her
 function clampSail(h, x, z, move) {
   const B = arsenal.boat;
+  if (B.inside) return clampCabin(h, x, z, move);
   const F = h._frame || (h._frame = beachFrame(h));
   const shoreAt = (px, pz) => beachShore(worldRoot.localToWorld(_sailW.set(px, 0, pz)).dot(F.L));
   if (!move) {
@@ -16736,9 +18257,11 @@ const _boatE = new THREE.Euler(0, 0, 0, 'YZX');
 function updateSail(dt, t) {
   const B = arsenal.boat, BR = arsenal.birds;
   if (!B || !BR || !worldRoot) return;
+  tikiJobsTick();
   if ((B.aboard || B.tween) && !arsenal.outside) {
     // the beach closed under us (the damage was cleared): back to the start
-    B.aboard = false; B.tween = null; B.placed = false; camera.position.y = B.baseY;   // (baseY: the walking height)
+    B.aboard = false; B.inside = false; B.tween = null; B.placed = false; camera.position.y = B.baseY;   // (baseY: the walking height)
+    if (SK.open) skHide();
   }
   const h = activeBreach();
   if (!B.aboard && !B.tween && (!B.placed || B.hole !== h)) {
@@ -16751,9 +18274,13 @@ function updateSail(dt, t) {
     const e = T.t * T.t * (3 - 2 * T.t);
     const w = worldRoot.localToWorld(_sailW.set(T.fx + (T.tx - T.fx) * e, 0, T.fz + (T.tz - T.fz) * e));
     camera.position.x = w.x; camera.position.z = w.z;
-    camera.position.y = T.fy + (T.ty - T.fy) * e + Math.sin(T.t * Math.PI) * 0.45;   // a hop
-    if (T.turn) { yaw = T.y0 + T.dy * e; pitch = T.p0 * (1 - e); }
-    if (T.t >= 1) { B.tween = null; camera.position.y = T.ty; B.lastCam = null; }
+    camera.position.y = T.fy + (T.ty - T.fy) * e + Math.sin(T.t * Math.PI) * T.hop;   // a hop
+    if (T.turn) { yaw = T.y0 + T.dy * e; pitch = T.p0 + (T.p1 - T.p0) * e; }
+    if (T.t >= 1) { B.tween = null; camera.position.y = T.ty; B.lastCam = null; if (T.then) T.then(); }
+  } else if (B.inside) {
+    // below in the saloon: she lies quiet, and you ride her swell
+    B.spd = B.speed = 0; B.lastCam = null;
+    camera.position.y = POD.floor + CABIN.eye + boatBob(t);
   } else if (B.aboard) {
     const c = camLocal();
     const moved = B.lastCam ? Math.hypot(c.x - B.lastCam.x, c.z - B.lastCam.z) : 0;
@@ -16782,6 +18309,7 @@ function updateSail(dt, t) {
       camera.position.y = B.baseY + BOAT_DECK + 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) - 0.06 * Math.sin(t * 0.72 + 1.3);
     }
   }
+  boatUI();
   // draw her, and tell the sea where her wake goes
   if (!B.placed || !BR.group.visible) { _beachBoat.value.set(1e5, 1e5, 1, 0); _beachBoatV.value = 0; return; }
   const sx = worldRoot.scale.x < 0 ? -1 : 1;
@@ -16799,6 +18327,24 @@ function updateSail(dt, t) {
   _bM.compose(_bP, _bQ, _bS);
   BR.boatMesh.setMatrixAt(0, _bM);
   BR.boatMesh.instanceMatrix.needsUpdate = true;
+  B.bob = _bP.y;
+  const CB = arsenal.cabin;
+  if (CB) {
+    // the cabin rides with her; the saloon is put together once you're within reach of her
+    CB.group.visible = !arsenal.boatJob;
+    CB.group.matrix.copy(_bM); CB.group.matrixWorldNeedsUpdate = true;
+    const dc = Math.hypot(camera.position.x - cw.x, camera.position.z - cw.z);
+    if (!CB.built && !CB.job && !arsenal.boatJob && dc < 45) cabinStart();
+    if (CB.inner) {
+      CB.inner.visible = dc < 70;
+      // the lamp hangs plumb as she rolls and pitches, lagging a little, swinging
+      const sw = CB.sw || (CB.sw = { a: 0, va: 0, b: 0, vb: 0 }), hd = Math.min(dt, 0.05);
+      sw.va += (-26 * (sw.a + _boatE.x) - 1.1 * sw.va) * hd; sw.a += sw.va * hd;
+      sw.vb += (-26 * (sw.b + _boatE.z) - 1.1 * sw.vb) * hd; sw.b += sw.vb * hd;
+      CB.lamp.rotation.set(sw.a, 0, sw.b);
+      _cabinLamp.value.set(CABIN_LAMP[0], CABIN_LAMP[1] + CB.lampY, CABIN_LAMP[2]).applyMatrix4(_bM);
+    }
+  }
   _beachBoat.value.set(cw.x, cw.z, dwx, dwz);
   _beachBoatV.value = B.aboard ? B.speed : 0;
 }
@@ -16970,7 +18516,7 @@ const BEACH_HOLE_FRAG = [
   '  if ( dot( br, br ) < 4900.0 ) {',
   '    vec2 bh = uBoat.zw;',
   '    vec2 o = vec2( dot( br, bh ), br.x * bh.y - br.y * bh.x ), dd = vec2( dot( rr.xz, bh ), rr.x * bh.y - rr.z * bh.x ) + vec2( 1e-5 );',
-  '    vec2 ha = ( vec2( -6.8, -3.3 ) - o ) / dd, hb = ( vec2( 6.8, 3.3 ) - o ) / dd;',
+  '    vec2 ha = ( vec2( -7.1, -3.7 ) - o ) / dd, hb = ( vec2( 7.1, 3.7 ) - o ) / dd;',
   '    vec2 h0 = min( ha, hb ), h1 = max( ha, hb );',
   '    float hn = max( h0.x, h0.y ), hf = min( h1.x, h1.y );',
   '    if ( hf > 0.0 && hn < hf && rr.y * max( hn, 0.0 ) < 1.5 ) c = hn < 0.0 ? vec3( 0.13, 0.12, 0.11 ) : vec3( 0.80, 0.79, 0.74 );',
@@ -17244,8 +18790,8 @@ const BEACH_HOLE_FRAG = [
   // the catamaran's shadow: two hulls and the trampoline, cast with the sun
   '      { vec2 bh = uBoat.zw, br = p.xz - uBoat.xy + sun.xz / max( sun.y, 0.2 ) * 1.0;',
   '        float bu = dot( br, bh ), bv = abs( br.x * bh.y - br.y * bh.x );',
-  '        float hs = ( 1.0 - smoothstep( 0.4, 0.75, abs( bv - 2.7 ) ) ) * ( 1.0 - smoothstep( 5.8, 6.8, abs( bu ) ) );',
-  '        float ts = ( 1.0 - smoothstep( 1.9, 2.2, bv ) ) * ( 1.0 - smoothstep( 3.4, 3.8, abs( bu + 1.3 ) ) ) * 0.7;',
+  '        float hs = ( 1.0 - smoothstep( 0.45, 0.8, abs( bv - 3.0 ) ) ) * ( 1.0 - smoothstep( 6.0, 7.0, abs( bu ) ) );',
+  '        float ts = ( 1.0 - smoothstep( 2.1, 2.4, bv ) ) * ( 1.0 - smoothstep( 4.6, 5.0, abs( bu + 0.3 ) ) ) * 0.7;',
   '        sand *= 1.0 - 0.42 * max( hs, ts ); }',
   '      col = sand;',
   '    } else {',
@@ -17277,7 +18823,7 @@ const BEACH_HOLE_FRAG = [
   // her shadow lies on the water too
   '      { vec2 bh = uBoat.zw, br = p.xz - uBoat.xy + sun.xz / max( sun.y, 0.2 ) * 0.6;',
   '        float bu = dot( br, bh ), bv = abs( br.x * bh.y - br.y * bh.x );',
-  '        c *= 1.0 - 0.4 * ( 1.0 - smoothstep( 2.6, 3.5, bv ) ) * ( 1.0 - smoothstep( 5.6, 7.0, abs( bu ) ) ) * dk; }',
+  '        c *= 1.0 - 0.4 * ( 1.0 - smoothstep( 2.9, 3.8, bv ) ) * ( 1.0 - smoothstep( 5.8, 7.2, abs( bu ) ) ) * dk; }',
 
   // the swash is a thin sheet: wet sand shows through it, most where it is thinnest
   '      float thin = clamp( ( shore - s ) / max( amp, 0.5 ), 0.0, 1.0 );',
@@ -17334,9 +18880,9 @@ const BEACH_HOLE_FRAG = [
   '          float ba = max( bu, 0.0 );',
   '          float bk = smoothstep( 0.2, 3.0, uBoatV ) * smoothstep( -13.4, -11.5, bu ) * ( 0.55 + 0.45 * smoothstep( -9.0, 0.0, bu ) );',
   // churned white water off each hull, spreading and breaking up as it falls behind
-  '          float hull = ( 1.0 - smoothstep( 0.1, 0.5 + 0.045 * ( bu + 13.0 ) + 0.09 * ba, abs( bv - 2.7 - 0.02 * ( bu + 13.0 ) - 0.06 * ba ) - 0.35 ) ) * exp( -ba * 0.2 );',
+  '          float hull = ( 1.0 - smoothstep( 0.1, 0.5 + 0.045 * ( bu + 13.0 ) + 0.09 * ba, abs( bv - 3.0 - 0.02 * ( bu + 13.0 ) - 0.06 * ba ) - 0.35 ) ) * exp( -ba * 0.2 );',
   // the V: thin broken lines of foam, fainter, a little farther
-  '          float vee = ( 1.0 - smoothstep( 0.0, 0.2 + 0.025 * ba, abs( bv - 3.3 - 0.34 * ba ) ) ) * exp( -ba * 0.14 ) * 0.55;',
+  '          float vee = ( 1.0 - smoothstep( 0.0, 0.2 + 0.025 * ba, abs( bv - 3.7 - 0.34 * ba ) ) ) * exp( -ba * 0.14 ) * 0.55;',
   '          float n = fbm( sp * 4.0 + uTime * 0.7 );',
   '          float wk = ( hull * smoothstep( 0.25 + 0.025 * ba, 0.65, n ) + vee * smoothstep( 0.4, 0.7, fbm( sp * 6.0 - uTime * 0.4 ) ) ) * bk;',
   '          c = mix( c, vec3( 0.95, 0.97, 0.97 ), wk );',
@@ -18167,7 +19713,7 @@ function updateArsenal(now, dt) {
   // First-person launcher
   const vm = arsenal.viewmodel;
   if (vm) {
-    const show = arsenal.armed && destruction.active && destruction.weapon === 'rocket';
+    const show = arsenal.armed && destruction.active && destruction.weapon === 'rocket' && !(arsenal.boat && arsenal.boat.inside);
     if (show && !vm.visible) arsenal.vmRaise = 1;
     vm.visible = show;
     if (show) {
@@ -18342,6 +19888,7 @@ function setView(view) {
 }
 
 function closeAllOverlays() {
+  if (SK.open) skHide();
   document.getElementById('modal').classList.remove('show');
   document.getElementById('settings-panel').classList.remove('show');
   document.getElementById('tutorial-overlay').classList.remove('show');
@@ -18417,6 +19964,7 @@ function wireUI() {
   // Prev/Next painting tour buttons
   const prevP = document.getElementById('prev-paint');
   const nextP = document.getElementById('next-paint');
+  setupBoatUI();
   if (prevP) prevP.addEventListener('click', (e) => { e.stopPropagation(); noteUserInput(); gotoAdjacentPainting(-1); });
   if (nextP) nextP.addEventListener('click', (e) => { e.stopPropagation(); noteUserInput(); gotoAdjacentPainting(1); });
   updatePaintNavLabel();
@@ -19752,7 +21300,7 @@ function animate() {
     mz += joyVec.y - dpad.fwd;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
-    const helm = arsenal.boat && arsenal.boat.aboard && !arsenal.boat.tween ? arsenal.boat : null;
+    const helm = arsenal.boat && arsenal.boat.aboard && !arsenal.boat.tween && !arsenal.boat.inside ? arsenal.boat : null;
     if (helm) {
       // aboard: forward/back is way on her, left/right (and the turn keys) her rudder
       helm.throttle = Math.max(-1, Math.min(1, -mz));
