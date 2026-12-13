@@ -13224,6 +13224,50 @@ const _beachBld = { value: new THREE.Vector4(-11, -20, 11, 15) };
 // The catamaran for the beach shader: world x, z and heading; its speed (the wake)
 const _beachBoat = { value: new THREE.Vector4(1e5, 1e5, 1, 0) };
 const _beachBoatV = { value: 0 };
+// What else the beach shader needs to know about the world it paints:
+// the halls as convex blocks with gable roofs (for the cathedral's shadow on
+// the sand) — A: centre x, z, half length along the ridge, half span across;
+// B: ridge direction x, z, eaves height, roof rise — and the skull's spire
+// (x, z, base y, tip y); the reef's biggest rocks (x, z, radius, height) for
+// their shadows and the foam about them; and the visitor's last footprints
+// (x, z, heading, ±(birth time + 1), the sign for which foot).
+const _far4 = () => new THREE.Vector4(1e5, 1e5, 0, 0);
+const _beachRoomA = { value: Array.from({ length: 6 }, _far4) };
+const _beachRoomB = { value: Array.from({ length: 6 }, () => new THREE.Vector4(1, 0, 0, 0)) };
+const _beachSpire = { value: _far4() };
+const _beachRocks = { value: Array.from({ length: 16 }, _far4) };
+const _beachFeet = { value: Array.from({ length: 24 }, _far4) };
+const _beachFeetB = { value: new THREE.Vector4(1e5, 1e5, 0, 0) };   // a circle round them all (x, z, r, any?)
+function syncFeetBounds() {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, n = 0;
+  for (const v of _beachFeet.value) if (v.x < 1e4) { n++; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.y); z1 = Math.max(z1, v.y); }
+  if (!n) _beachFeetB.value.set(1e5, 1e5, 0, 0);
+  else _beachFeetB.value.set((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 0.35, 1);
+}
+let _shadowKey = '';
+function syncBeachShadowCasters() {
+  const key = worldRoot.scale.x + ':' + Object.keys(ROOMS).length + ':' + (_skull.spire ? _skull.spire.tip : 0);
+  if (key === _shadowKey) return;
+  _shadowKey = key;
+  const T2 = WALL_THICKNESS / 2, ids = Object.keys(ROOMS);
+  for (let i = 0; i < 6; i++) {
+    const A = _beachRoomA.value[i], Bv = _beachRoomB.value[i];
+    if (i >= ids.length) { A.set(1e5, 1e5, 0, 0); Bv.set(1, 0, 0, 0); continue; }
+    const id = ids[i], r = ROOMS[id];
+    let cx = r.cx, cz = r.cz, along, across, rise, ax;
+    if (id === 'lobby') { ax = [1, 0]; along = r.w / 2 + T2 + 0.25; across = r.d / 2 + T2; rise = across * Math.tan(52 * Math.PI / 180); }
+    else if (id === 'older-work') {                     // the skull: its dome over the hall, its face out to the south
+      ax = [0, 1]; across = 6.9; const z0 = r.cz - r.d / 2 - T2, z1 = 20.4; cz = (z0 + z1) / 2; along = (z1 - z0) / 2; rise = 8.2;
+    } else { ax = [0, 1]; along = r.d / 2 + T2 + 0.25; across = r.w / 2 + T2; rise = across * Math.tan((r.w < 7 ? 58 : 42) * Math.PI / 180); }
+    const c = worldRoot.localToWorld(_arsBldA.set(cx, 0, cz));
+    const d = _arsBldB.set(ax[0], 0, ax[1]).transformDirection(worldRoot.matrixWorld);
+    A.set(c.x, c.z, along, across);
+    Bv.set(d.x, d.z, LOBBY_H + 0.95, rise);
+  }
+  const sp = _skull.spire || { base: 14.4, tip: 28.6 };
+  const c = worldRoot.localToWorld(_arsBldA.set(0, 0, typeof SK_SPIRE_Z === 'number' ? SK_SPIRE_Z : 15.4));
+  _beachSpire.value.set(c.x, c.z, sp.base, sp.tip);
+}
 function syncBeachBuilding() {
   if (!worldRoot || typeof buildingBox !== 'function') return;
   const B = buildingBox();
@@ -13231,6 +13275,7 @@ function syncBeachBuilding() {
   worldRoot.updateMatrixWorld();
   const a = worldRoot.localToWorld(_arsBldA.set(B.x0, 0, B.z0)), b = worldRoot.localToWorld(_arsBldB.set(B.x1, 0, B.z1));
   _beachBld.value.set(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z));
+  syncBeachShadowCasters();
 }
 const _arsBldA = new THREE.Vector3(), _arsBldB = new THREE.Vector3();
 const BEACH_TIME_WRAP = 14400;
@@ -14846,7 +14891,7 @@ function ensureBeachWorld() {
   if (arsenal.beachWorld) return arsenal.beachWorld;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
       uDepth: { value: 0 }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: 0 },
       uOrigin: { value: new THREE.Vector3() },
@@ -14920,7 +14965,7 @@ function warmBeachPrograms() {
   if (arsenal.beachWarm) return;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
       uDepth: { value: WALL_THICKNESS }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: BEACH_GROUND_Y },
     },
@@ -15127,7 +15172,7 @@ const WAVE_T = 7.5;
 const EXT_SUN = { value: new THREE.Vector3(0.3, 0.5, -0.8) };
 const EXT_COMIC = { value: 0 };
 const EXT_VERT = `
-  varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist;
+  varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
   void main() {
     vec3 p = position, n = normal;
     #ifdef USE_INSTANCING
@@ -15140,13 +15185,18 @@ const EXT_VERT = `
     #else
       vCol = vec3( 1.0 );
     #endif
-    vec4 mv = viewMatrix * modelMatrix * vec4( p, 1.0 );
+    vec4 wp = modelMatrix * vec4( p, 1.0 );
+    vWp = wp.xyz;
+    vec4 mv = viewMatrix * wp;
     vDist = length( mv.xyz );
     gl_Position = projectionMatrix * mv;
   }`;
 const EXT_FRAG = `
-  uniform sampler2D map; uniform vec3 diffuse; uniform vec3 uSun; uniform float uComic; uniform float uAlphaTest;
-  varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist;
+  uniform sampler2D map; uniform vec3 diffuse; uniform vec3 uSun; uniform float uComic; uniform float uAlphaTest; uniform float uWeather;
+  varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
+  float h21( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
+  float vn2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+    return mix( mix( h21( i ), h21( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h21( i + vec2( 0.0, 1.0 ) ), h21( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
   void main() {
     vec4 tx = texture2D( map, vUv );
     if ( tx.a < uAlphaTest ) discard;
@@ -15157,6 +15207,16 @@ const EXT_FRAG = `
     vec3 lit = amb + vec3( 1.0, 0.93, 0.8 ) * ndl * 0.85;
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
     vec3 c = diffuse * tx.rgb * vCol * lit;
+    if ( uWeather > 0.0 && uComic < 0.5 ) {
+      // weathered by the sea air: damp and sandy grime at the foot, rain streaks run down from the ledges, pale salt bloom in patches
+      float hz = vWp.x + vWp.z;
+      float foot = ( 1.0 - smoothstep( 0.0, 1.5 + 0.6 * vn2( vec2( hz * 0.8, 3.0 ) ), vWp.y ) );
+      float streak = smoothstep( 0.55, 0.9, vn2( vec2( hz * 2.6, vWp.y * 0.16 ) ) ) * ( 0.6 + 0.4 * vn2( vec2( hz * 0.7, vWp.y * 0.6 ) ) );
+      float salt = smoothstep( 0.62, 0.8, vn2( vec2( hz * 0.45, vWp.y * 0.45 ) + 7.0 ) );
+      c *= 1.0 - uWeather * ( 0.32 * foot + 0.16 * streak * ( 1.0 - abs( n.y ) ) );
+      c = mix( c, c * vec3( 0.86, 0.9, 0.78 ), foot * uWeather * 0.5 );
+      c = mix( c, vec3( 0.78, 0.76, 0.72 ) * lit * 0.8, salt * uWeather * 0.18 );
+    }
     // the same sea haze the beach shader lays over the sand and the water
     c = mix( c, vec3( 0.66, 0.77, 0.87 ), ( 1.0 - exp( -vDist * 0.0035 ) ) * ( 1.0 - 0.85 * uComic ) );
     gl_FragColor = vec4( c, 1.0 );
@@ -15169,7 +15229,7 @@ function extWhiteTex() {
 function extMaterial(map, color, opts = {}) {
   return new THREE.ShaderMaterial({
     uniforms: { map: { value: map || extWhiteTex() }, diffuse: { value: new THREE.Color(color) }, uSun: EXT_SUN,
-      uComic: EXT_COMIC, uAlphaTest: { value: opts.alphaTest || 0 } },
+      uComic: EXT_COMIC, uAlphaTest: { value: opts.alphaTest || 0 }, uWeather: { value: opts.weather || 0 } },
     vertexShader: EXT_VERT, fragmentShader: EXT_FRAG,
     vertexColors: !!opts.vertexColors, side: opts.side || THREE.FrontSide, fog: false,
   });
@@ -15695,6 +15755,7 @@ function accSkullSpire(G, SL, S) {
     accBox(SL, 0, base + 0.6 + (k + 0.5) * SK_VS, SK_SPIRE_Z, r * 2, SK_VS, r * 2, uvS);
   }
   const tipY = base + 0.6 + n * SK_VS;
+  _skull.spire = { base: base + 0.6, tip: tipY + 1.4 };
   accBox(S, 0, tipY + 0.7, SK_SPIRE_Z, 0.16, 1.4, 0.16);
   accBox(S, 0, tipY + 0.95, SK_SPIRE_Z, 0.8, 0.16, 0.16);
 }
@@ -15781,9 +15842,11 @@ function buildCathedral() {
   mats.skSlate.uniforms.map.value = mats.roof.uniforms.map.value;
   mats.skSlate.uniforms.diffuse.value.copy(mats.roof.uniforms.diffuse.value);
   mats.skDark.uniforms.diffuse.value.set(comic ? t.comic.wallLine : (stoneMap ? 0x4a4038 : 0x3a352f));
+  mats.skStone.uniforms.uWeather.value = 0.85; mats.skSlate.uniforms.uWeather.value = 0.45;
   // the skin lies a few millimetres off the walls' own faces: from far out at
   // sea that is within the depth buffer's step, so pull it (and its glass) forward
   mats.stone.polygonOffset = true; mats.stone.polygonOffsetFactor = -1; mats.stone.polygonOffsetUnits = -2;
+  mats.stone.uniforms.uWeather.value = 1; mats.roof.uniforms.uWeather.value = 0.45;
   mats.glass.polygonOffset = true; mats.glass.polygonOffsetFactor = -2; mats.glass.polygonOffsetUnits = -4;
   EXT_COMIC.value = comic ? 1 : 0;
   const S = geoAcc(), R = geoAcc(), W = geoAcc();
@@ -16105,106 +16168,281 @@ function ensureShorebirds() {
     vx: 0, vz: 0, speed: 0, tween: null, baseY: 1.65 };
   return arsenal.birds;
 }
-/* ── The reef ──
+// A unit icosphere as shared vertices and triangles (the stones are smooth-shaded)
+const _icoU = {};
+function icoSphere(detail) {
+  if (_icoU[detail]) return _icoU[detail];
+  const g = new THREE.IcosahedronGeometry(1, detail), P = g.attributes.position.array, map = new Map(), V = [], T = [];
+  for (let i = 0; i < P.length; i += 3) {
+    const k = Math.round(P[i] * 1e4) + ',' + Math.round(P[i + 1] * 1e4) + ',' + Math.round(P[i + 2] * 1e4);
+    let id = map.get(k);
+    if (id === undefined) { id = V.length / 3; map.set(k, id); V.push(P[i], P[i + 1], P[i + 2]); }
+    T.push(id);
+  }
+  g.dispose();
+  return (_icoU[detail] = { V, T });
+}
+// 3D value noise (0..1), for the stones' shapes and colours
+function _h3(x, y, z) { let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vn3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  let fx = x - xi, fy = y - yi, fz = z - zi;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
+  const L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(_h3(xi, yi, zi), _h3(xi + 1, yi, zi), fx), L(_h3(xi, yi + 1, zi), _h3(xi + 1, yi + 1, zi), fx), fy),
+           L(L(_h3(xi, yi, zi + 1), _h3(xi + 1, yi, zi + 1), fx), L(_h3(xi, yi + 1, zi + 1), _h3(xi + 1, yi + 1, zi + 1), fx), fy), fz);
+}
+/* ── The reef, the palms and the driftwood ──
    Down the beach from the breach (REEF_L along it, the side away from the
    boat) the sand gives way to a rock shelf: the beach shader paints the shelf,
    its pools and the kelp afloat beyond it, and this stands the rocks on it —
-   some fifty boulders, each a lumpy faceted stone, dark and wet at the foot,
-   grown over with surfgrass (blades combed seaward down its flanks), rockweed
-   or barnacles and red coralline, with kelp blades trailing off across the
-   sand. One merged, vertex-coloured mesh on the birds' material, laid out in
+   some fifty stones, rounded and eroded flat on top, sunk in the sand, smooth-
+   shaded, dark and wet at the foot, mottled, grown over with surfgrass (blades
+   combed seaward down their flanks), rockweed, mussels, barnacles and red
+   coralline, with kelp blades trailing off across the sand. The biggest tell
+   the beach shader where they are, for their shadows and the foam about them.
+   The palms stand where the shader has always planted them (and their shadows
+   lie): curved, ringed trunks, a crown of fronds of separate leaflets with dead
+   ones hanging below, coconuts. Some bleached driftwood lies along the wrack
+   line. One merged, vertex-coloured mesh on the birds' material, laid out in
    the beach's own frame and rebuilt only when the active breach changes. */
 const REEF_L = 26;                 // (the beach shader has the same number)
-let _reefIco = null;
 function buildReef(B, h) {
   if (B.reef) { B.group.remove(B.reef); B.reef.geometry.dispose(); B.reef = null; }
   arsenal.reefRocks = [];
-  if (!_reefIco) { const g = new THREE.IcosahedronGeometry(1, 2); _reefIco = (g.index ? g.toNonIndexed() : g).attributes.position.array.slice(); g.dispose(); }
   const F = B.F, cl = F.C.dot(F.L), gy = F.C.y - h.center.y;
   let seed = 7;
   const R = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const P = [], N = [], U = [], C = [];
   const put = (v, n, c, k) => { P.push(v[0], v[1], v[2]); N.push(n[0], n[1], n[2]); U.push(0.5, 0.5); C.push(c[0] * k, c[1] * k, c[2] * k); };
-  // a ribbon through pts (each [x, y, z]) of half-width w across `side`, seen from both faces
-  const ribbon = (pts, sides, w, c0, c1) => {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  // a smooth-shaded triangle of {p, n, c}, wound to face along its normals
+  const stri = (a, b, c) => {
+    const fn = cross(sub(b.p, a.p), sub(c.p, a.p));
+    if (dot(fn, add(add(a.n, b.n), c.n)) < 0) { const t = b; b = c; c = t; }
+    put(a.p, a.n, a.c, 1); put(b.p, b.n, b.c, 1); put(c.p, c.n, c.c, 1);
+  };
+  // a flat quad seen from both faces (leaflets, blades), each face lit as its own side
+  const quad2 = (q, n, ca, cb) => {
+    const fn = cross(sub(q[1], q[0]), sub(q[3], q[0]));
+    const order = dot(fn, n) >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    const back = [order[0], order[2], order[1], order[3], order[5], order[4]], nb = mul(n, -1);
+    for (const j of order) put(q[j], n, j < 2 ? ca : cb, 1);
+    for (const j of back) put(q[j], nb, j < 2 ? ca : cb, 0.78);
+  };
+  // a ribbon through pts of half-width w across sides, from colour c0 to c1
+  const ribbon = (pts, sides, w, c0, c1, taper) => {
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i], b = pts[i + 1], sa = sides[i], sb = sides[i + 1];
-      const wa = w * (1 - 0.5 * i / pts.length), wb = w * (1 - 0.5 * (i + 1) / pts.length);
-      const q = [[a[0] - sa[0] * wa, a[1], a[2] - sa[2] * wa], [a[0] + sa[0] * wa, a[1], a[2] + sa[2] * wa], [b[0] + sb[0] * wb, b[1], b[2] + sb[2] * wb], [b[0] - sb[0] * wb, b[1], b[2] - sb[2] * wb]];
-      const e1 = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]], e2 = [q[3][0] - q[0][0], q[3][1] - q[0][1], q[3][2] - q[0][2]];
-      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      const nl = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / nl, n[1] / nl, n[2] / nl];
-      if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
+      const tp = taper == null ? 0.5 : taper;
+      const wa = w * (1 - tp * i / pts.length), wb = w * (1 - tp * (i + 1) / pts.length);
+      const q = [sub(a, mul(sa, wa)), add(a, mul(sa, wa)), add(b, mul(sb, wb)), sub(b, mul(sb, wb))];
+      let n = nrm(cross(sub(q[1], q[0]), sub(q[3], q[0])));
+      if (n[1] < 0) n = mul(n, -1);
       const k0 = i / (pts.length - 1), k1 = (i + 1) / (pts.length - 1);
-      const ca = [0, 1, 2].map(j => c0[j] + (c1[j] - c0[j]) * k0), cb = [0, 1, 2].map(j => c0[j] + (c1[j] - c0[j]) * k1);
-      for (const [idx, nn] of [[[0, 1, 2, 0, 2, 3], n], [[0, 2, 1, 0, 3, 2], [-n[0], -n[1], -n[2]]]]) {
-        for (const j of idx) put(q[j], nn, j < 2 ? ca : cb, nn === n ? 1 : 0.8);
-      }
+      quad2(q, n, mix3(c0, c1, k0), mix3(c0, c1, k1));
     }
   };
+
+  // ── the stones
+  const big16 = [];
   for (let r = 0; r < 52; r++) {
     const lr = REEF_L + (R() + R() + R() - 1.5) * 15, l = cl + lr, shore = beachShore(l);
-    const big = R() < 0.27, rx = big ? 1.4 + R() * 1.3 : 0.4 + R() * 0.75, rz = rx * (0.7 + R() * 0.6), ry = rx * (0.42 + R() * 0.38);
+    const slab = R() < 0.2, big = slab || R() < 0.27;
+    const rx = slab ? 1.6 + R() * 1.6 : (big ? 1.4 + R() * 1.3 : 0.4 + R() * 0.75), rz = rx * (0.7 + R() * 0.6);
+    const ry = slab ? 0.22 + R() * 0.22 : rx * (0.42 + R() * 0.38);
     const s = shore - 9 + R() * 15.5, kind = R() < 0.42 ? 0 : (R() < 0.55 ? 1 : 2);
-    const yaw = R() * 6.28, cy = Math.cos(yaw), sy = Math.sin(yaw), y0 = ry * 0.28;
-    const s1 = R() * 6.28, s2 = R() * 6.28, s3 = R() * 6.28;
-    const surf = (dx, dy, dz, k) => {
-      const f = (1 + 0.14 * Math.sin(dx * 3.1 + s1) * Math.sin(dz * 2.7 + s2) + 0.09 * Math.sin(dy * 5.3 + s3 + dx * 2.0) + 0.05 * Math.sin(dz * 7.1 + s1 * 2)) * (k || 1);
-      const x = dx * rx * f, z = dz * rz * f;
-      return [s + x * cy - z * sy, Math.max(0.0, dy * ry * f + y0) , -lr + x * sy + z * cy];
+    const yaw = R() * 6.28, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const o1 = R() * 50, o2 = R() * 50, o3 = R() * 50, mussels = R() < 0.4;
+    // the shape: lumpy, eroded flat on top, sunk a little in the sand
+    const shape = (dx, dy, dz, k) => {
+      const f = 1 + 0.42 * (vn3(dx * 1.5 + o1, dy * 1.5, dz * 1.5) - 0.5) + 0.2 * (vn3(dx * 3.4 + o2, dy * 3.4, dz * 3.4) - 0.5) + 0.11 * (vn3(dx * 7.5 + o3, dy * 7.5, dz * 7.5) - 0.5) + 0.05 * (vn3(dx * 15 + o1, dy * 15, dz * 15) - 0.5);
+      let v = dy * f;
+      if (v > 0.42) v = 0.42 + (v - 0.42) * (slab ? 0.15 : 0.35);
+      const x = dx * rx * f * (k || 1), z = dz * rz * f * (k || 1);
+      return [s + x * cy - z * sy, Math.max(-0.3, v * ry * (k || 1) - ry * 0.12), -lr + x * sy + z * cy];
     };
-    const tone = 0.8 + R() * 0.35;
-    for (let i = 0; i < _reefIco.length; i += 9) {
-      const v = [0, 1, 2].map(j => surf(_reefIco[i + j * 3], _reefIco[i + j * 3 + 1], _reefIco[i + j * 3 + 2]));
-      const e1 = [v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]], e2 = [v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]];
-      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      const nl = Math.hypot(n[0], n[1], n[2]); if (nl < 1e-9) continue; n = [n[0] / nl, n[1] / nl, n[2] / nl];
-      const hgt = (v[0][1] + v[1][1] + v[2][1]) / 3 / (ry + y0), fj = 0.82 + 0.3 * R();
-      let c = [0.16, 0.148, 0.135];
-      if (kind === 0 && n[1] > 0.15 && hgt > 0.3) c = R() < 0.8 ? [0.25, 0.42, 0.13] : [0.38, 0.5, 0.18];
-      else if (kind === 1 && hgt > 0.22) c = R() < 0.75 ? [0.40, 0.33, 0.11] : [0.3, 0.27, 0.1];
-      else if (kind === 2 && n[1] > 0.35 && hgt > 0.45) c = [0.44, 0.42, 0.38];
-      else if (hgt < 0.42 && hgt > 0.12 && R() < 0.5) c = [0.42, 0.15, 0.19];
-      const wet = hgt < 0.14 ? 0.6 : 1;
-      for (const q of v) put(q, n, c, tone * fj * wet);
+    const ico = icoSphere(rx > 1.3 ? 4 : 2), nv = ico.V.length / 3;
+    const pos = [], acc = [];
+    for (let i = 0; i < nv; i++) { pos.push(shape(ico.V[i * 3], ico.V[i * 3 + 1], ico.V[i * 3 + 2])); acc.push([0, 0, 0]); }
+    for (let i = 0; i < ico.T.length; i += 3) {
+      const a = ico.T[i], b = ico.T[i + 1], c = ico.T[i + 2];
+      const fn = cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]));
+      for (const j of [a, b, c]) acc[j] = add(acc[j], fn);
     }
-    // surfgrass: blades combed down the seaward flank
+    let ymax = 0.01; for (const q of pos) ymax = Math.max(ymax, q[1]);
+    const tone = 0.82 + R() * 0.3, warm = R() * 0.06;
+    const col = pos.map((q, i) => {
+      const n = nrm(acc[i]), hgt = Math.max(0, q[1]) / ymax;
+      const mx = vn3(q[0] * 2.2 + o1, q[1] * 2.2, q[2] * 2.2), fine = vn3(q[0] * 9 + o2, q[1] * 9, q[2] * 9);
+      let c = [(0.2 + warm) * (0.65 + 0.7 * mx), 0.185 * (0.65 + 0.7 * mx), 0.17 * (0.65 + 0.7 * mx)];
+      const top = n[1] > 0.25 && hgt > 0.45;
+      const patch = vn3(q[0] * 1.3 + o3, q[1] * 1.3, q[2] * 1.3 + 5);
+      if (kind === 0 && top && patch > 0.4) c = mix3([0.09, 0.15, 0.05], [0.2, 0.3, 0.1], fine);
+      else if (kind === 1 && hgt > 0.15 && hgt < 0.6 && patch > 0.52) c = mix3([0.22, 0.17, 0.06], [0.42, 0.34, 0.12], fine);
+      else if (kind === 2 && top && fine > 0.55) c = [0.6, 0.58, 0.52];
+      if (mussels && hgt > 0.12 && hgt < 0.5 && vn3(q[0] * 4 + o3, q[1] * 4, q[2] * 4) > 0.55) c = [0.07, 0.08, 0.11];
+      else if (hgt > 0.15 && hgt < 0.5 && vn3(q[0] * 3 + o2, q[1] * 3, q[2] * 3 + 9) > 0.66) c = [0.55, 0.19, 0.25];
+      let k = tone * (0.9 + 0.2 * fine);
+      if (hgt < 0.22) k *= 0.55 + 0.45 * hgt / 0.22;           // wet at the foot
+      return { p: q, n, c: [c[0] * k, c[1] * k, c[2] * k] };
+    });
+    // craggy: each face's own slope shows through the smoothing, as broken rock does
+    for (let i = 0; i < ico.T.length; i += 3) {
+      const a = col[ico.T[i]], b = col[ico.T[i + 1]], c = col[ico.T[i + 2]];
+      if (a.p[1] < -0.25 && b.p[1] < -0.25 && c.p[1] < -0.25) continue;     // under the sand
+      let fn = nrm(cross(sub(b.p, a.p), sub(c.p, a.p)));
+      if (dot(fn, add(add(a.n, b.n), c.n)) < 0) fn = mul(fn, -1);
+      const bl = (v) => ({ p: v.p, n: nrm(add(mul(v.n, 0.45), mul(fn, 0.55))), c: v.c });
+      stri(bl(a), bl(b), bl(c));
+    }
+    // the rock's top surface at a point of the beach frame (its rounded, flattened shape, without the noise)
+    const topY = (xb, zb) => {
+      const ux = xb - s, uz = zb + lr, lx = ux * cy + uz * sy, lz = -ux * sy + uz * cy;
+      const e = (lx / rx) * (lx / rx) + (lz / rz) * (lz / rz);
+      if (e >= 1) return 0;
+      let v = Math.sqrt(1 - e); if (v > 0.42) v = 0.42 + (v - 0.42) * (slab ? 0.15 : 0.35);
+      return Math.max(0, v * ry - ry * 0.12);
+    };
+    // surfgrass: a mat of blades lying over the top, all combed seaward, draping off onto the sand
     if (kind === 0) {
-      const nb = big ? 26 : 12;
-      for (let b = 0; b < nb; b++) {
-        const phi = (R() - 0.5) * 2.6 - yaw, cp = Math.cos(phi), sp = Math.sin(phi), th1 = 1.15 + R() * 0.5, pts = [], sides = [];
-        const g0 = 0.75 + R() * 0.4;
-        for (let k = 0; k <= 5; k++) {
-          const th = 0.12 + (th1 - 0.12) * k / 5;
-          pts.push(surf(Math.sin(th) * cp, Math.cos(th), Math.sin(th) * sp, 1.05 + 0.03 * k));
-          sides.push([-(sp * cy + cp * sy) , 0, cp * cy - sp * sy]);
+      const nb = big ? 34 : 14;
+      for (let bI = 0; bI < nb; bI++) {
+        const rr0 = Math.sqrt(R()) * 0.85, aa = R() * 6.28, lx = Math.cos(aa) * rr0 * rx, lz = Math.sin(aa) * rr0 * rz;
+        const x0 = s + lx * cy - lz * sy, z0 = -lr + lx * sy + lz * cy;
+        const ang = (R() - 0.5) * 0.9, dir = [Math.cos(ang), 0, Math.sin(ang)], len = 0.45 + R() * 0.6, pts = [], sides = [];
+        for (let k = 0; k <= 4; k++) {
+          const t = k / 4, x = x0 + dir[0] * len * t, z = z0 + dir[2] * len * t + 0.05 * Math.sin(t * 5 + bI);
+          pts.push([x, topY(x, z) + 0.05 + 0.02 * Math.sin(t * 3 + bI), z]);
+          sides.push([-dir[2], 0, dir[0]]);
         }
-        // side: across the blade (horizontal, at right angles to its run), in the mesh's frame
-        for (const sd of sides) { const x = -sp, z = cp; sd[0] = x * cy - z * sy; sd[2] = x * sy + z * cy; }
-        ribbon(pts, sides, 0.05 + R() * 0.05, [0.17 * g0, 0.36 * g0, 0.09 * g0], [0.48 * g0, 0.62 * g0, 0.22 * g0]);
+        const g0 = 0.7 + R() * 0.45;
+        ribbon(pts, sides, 0.018 + R() * 0.016, [0.10 * g0, 0.24 * g0, 0.06 * g0], [0.32 * g0, 0.5 * g0, 0.16 * g0], 0.7);
       }
     }
-    // kelp: a few broad blades off the rock and away across the sand
+    // kelp: broad dark blades lying on the sand from the rock's foot, rippled along their edges
     if (kind !== 0 || big) {
       const nk = 2 + Math.floor(R() * 3);
-      for (let b = 0; b < nk; b++) {
-        const a0 = R() * 6.28, len = 1.2 + R() * 2.2, wob = R() * 6.28, pts = [], sides = [];
-        const sx0 = s + Math.cos(a0) * rx * 0.75, sz0 = -lr + Math.sin(a0) * rz * 0.75;
+      for (let bI = 0; bI < nk; bI++) {
+        const a0 = R() * 6.28, len = 1.0 + R() * 2.0, wob = R() * 6.28, pts = [], sides = [];
+        const sx0 = s + Math.cos(a0) * rx * 0.95, sz0 = -lr + Math.sin(a0) * rz * 0.95;
         for (let k = 0; k <= 8; k++) {
-          const t = k / 8, a = a0 + 0.5 * Math.sin(wob + t * 4.0) * t;
-          const d = t * len;
-          pts.push([sx0 + Math.cos(a) * d, Math.max(0.03 + 0.03 * Math.sin(t * 9 + wob), ry * 0.6 * (1 - t * 3.2)), sz0 + Math.sin(a) * d]);
+          const t = k / 8, a = a0 + 0.45 * Math.sin(wob + t * 3.5) * t, d = t * len;
+          pts.push([sx0 + Math.cos(a) * d, 0.03 + 0.025 * Math.abs(Math.sin(t * 11 + wob)), sz0 + Math.sin(a) * d]);
           sides.push([-Math.sin(a), 0, Math.cos(a)]);
         }
         const kc = 0.8 + R() * 0.4;
-        ribbon(pts, sides, 0.1 + R() * 0.1, [0.34 * kc, 0.19 * kc, 0.06 * kc], [0.6 * kc, 0.38 * kc, 0.1 * kc]);
+        ribbon(pts, sides, 0.09 + R() * 0.08, [0.15 * kc, 0.1 * kc, 0.035 * kc], [0.33 * kc, 0.23 * kc, 0.07 * kc], 0.4);
       }
     }
+    const w = F.C.clone().addScaledVector(F.O, s).addScaledVector(F.L, lr);
+    big16.push({ x: w.x, z: w.z, r: (rx + rz) / 2 * 0.95, h: ymax, a: rx * rz });
     if (rx > 0.95 && s < shore + 1.5) {
-      const w = F.C.clone().addScaledVector(F.O, s).addScaledVector(F.L, lr); worldRoot.worldToLocal(w);
-      arsenal.reefRocks.push({ x: w.x, z: w.z, r: Math.max(rx, rz) * 0.85 + 0.3 });
+      const wl = worldRoot.worldToLocal(w.clone());
+      arsenal.reefRocks.push({ x: wl.x, z: wl.z, r: Math.max(rx, rz) * 0.85 + 0.3 });
     }
   }
+  big16.sort((a, b) => b.a - a.a);
+  _beachRocks.value.forEach((v, i) => { const q = big16[i]; if (q) v.set(q.x, q.z, q.r, q.h); else v.set(1e5, 1e5, 0, 0); });
+
+  // ── the palms, where the shader plants them (and casts their shadows)
+  const ln = Math.floor(cl / 9 + 0.5) * 9, lc = Math.floor(cl / 30 + 0.5) * 30;
+  const palms = [[3.4, ln + 1.9 - cl, 3.4, -1.3], [5.0, lc - 3.5 - cl, 4.7, 1.0], [8.5, lc + 4.5 - cl, 5.5, -0.8], [6.0, lc + 12.0 - cl, 4.3, 0.6], [7.0, lc - 13.0 - cl, 5.1, -0.5]];
+  const UP = [0, 1, 0];
+  for (const [ps0, loff, H, lean] of palms) {
+    const ctr = (k) => [ps0, -0.08 + k * H, -(loff + lean * 0.22 * H * k * k)];
+    const rad = (k) => (0.17 - 0.08 * k + 0.065 * Math.exp(-k * H * 5)) * (1 + 0.07 * Math.max(0, Math.sin(k * H * 17)));
+    const RS = 9, RN = 18, rings = [];
+    for (let i = 0; i <= RN; i++) {
+      const k = i / RN, c0 = ctr(k), r0 = rad(k), band = Math.sin(k * H * 17) > 0.55, ring = [];
+      for (let j = 0; j < RS; j++) {
+        const a = j / RS * Math.PI * 2, n = [Math.cos(a), 0, Math.sin(a)];
+        const tc = band ? [0.30, 0.25, 0.19] : (k > 0.92 ? [0.27, 0.2, 0.13] : [0.44, 0.38, 0.3]);
+        const jit = 0.9 + 0.2 * _h3(i, j, Math.round(ps0 * 10));
+        ring.push({ p: add(c0, mul(n, r0)), n, c: mul(tc, jit * (k < 0.08 ? 0.75 : 1)) });
+      }
+      rings.push(ring);
+    }
+    for (let i = 0; i < RN; i++) for (let j = 0; j < RS; j++) {
+      const a = rings[i][j], b = rings[i][(j + 1) % RS], c = rings[i + 1][(j + 1) % RS], d = rings[i + 1][j];
+      stri(a, b, c); stri(a, c, d);
+    }
+    const top = ctr(1);
+    // the boot of old frond bases, and coconuts under the crown
+    const knob = (c, r, colr, sq) => {
+      const ico = icoSphere(1), nv = ico.V.length / 3, vv = [];
+      for (let i = 0; i < nv; i++) { const n = [ico.V[i * 3], ico.V[i * 3 + 1], ico.V[i * 3 + 2]]; vv.push({ p: add(c, [n[0] * r, n[1] * r * (sq || 1), n[2] * r]), n, c: colr }); }
+      for (let i = 0; i < ico.T.length; i += 3) stri(vv[ico.T[i]], vv[ico.T[i + 1]], vv[ico.T[i + 2]]);
+    };
+    knob(add(top, [0, 0.05, 0]), 0.24, [0.3, 0.23, 0.14], 1.3);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * 6.28 + R(), cc = R() < 0.6 ? [0.40, 0.42, 0.14] : [0.38, 0.26, 0.12];
+      knob(add(top, [Math.cos(a) * 0.2, -0.16 - 0.06 * R(), Math.sin(a) * 0.2]), 0.1, cc, 1.1);
+    }
+    // the fronds: a rachis arching out and drooping, leaflets in a V along it
+    const frond = (az, elev, len, droop, dead) => {
+      const at = (t) => add(top, [Math.cos(az) * Math.cos(elev) * len * t, Math.sin(elev) * len * t - droop * len * t * t, Math.sin(az) * Math.cos(elev) * len * t]);
+      const NL = dead ? 12 : 19, hue = 0.85 + 0.25 * R(), bleach = !dead && R() < 0.3;
+      const rpts = [], rsides = [];
+      for (let j = 0; j < NL; j++) {
+        const t = 0.06 + 0.92 * j / (NL - 1), Pp = at(t), Tn = nrm(sub(at(t + 0.02), Pp));
+        let side = cross(Tn, UP); side = Math.hypot(side[0], side[1], side[2]) < 1e-3 ? [-Math.sin(az), 0, Math.cos(az)] : nrm(side);
+        rpts.push(Pp); rsides.push(side);
+        const ll = (dead ? 0.35 : 0.68) * Math.sin(Math.PI * (0.1 + 0.85 * t)) * len / 2.8 + 0.07;
+        for (const sg of [-1, 1]) {
+          const D = nrm(dead ? add(add(mul(Tn, 0.75), mul(side, sg * 0.3)), [0, -0.2, 0]) : add(add(mul(side, sg * 0.85), mul(Tn, 0.42)), [0, -0.45 - 0.15 * t, 0]));
+          const W = mul(nrm(cross(D, Tn)), dead ? 0.02 : 0.033);
+          const q = [Pp, add(add(Pp, mul(D, ll * 0.45)), W), add(Pp, mul(D, ll)), sub(add(Pp, mul(D, ll * 0.45)), W)];
+          let n = nrm(cross(D, W)); if (n[1] < 0) n = mul(n, -1); n = nrm(add(mul(n, 0.65), [0, 0.35, 0]));
+          const c0 = dead ? [0.33, 0.25, 0.13] : [0.09 * hue, 0.2 * hue, 0.06 * hue];
+          const c1 = dead ? [0.46, 0.37, 0.21] : (bleach && t > 0.6 ? [0.42, 0.4, 0.17] : [0.27 * hue, 0.4 * hue, 0.12 * hue]);
+          quad2(q, n, mix3(c0, c1, t * 0.6), mix3(c0, c1, Math.min(1, t * 0.6 + 0.4)));
+        }
+      }
+      ribbon(rpts, rsides, 0.022, dead ? [0.36, 0.28, 0.16] : [0.42, 0.4, 0.2], dead ? [0.4, 0.32, 0.18] : [0.36, 0.4, 0.16], 0.6);
+    };
+    const sc = 0.75 + H / 20, NF = 13, az0 = R() * 6.28;
+    for (let i = 0; i < NF; i++) frond(az0 + i / NF * 6.28 + (R() - 0.5) * 0.35, 0.55 - R() * 1.0, (2.3 + R() * 0.9) * sc, 0.5 + R() * 0.3);
+    for (let i = 0; i < 3; i++) frond(az0 + R() * 6.28, -1.25 - R() * 0.2, 1.5 * sc, 0.1, true);
+  }
+
+  // ── driftwood along the wrack line, bleached grey, half buried
+  for (const lr of [6.5, -30, -41]) {
+    const l = cl + lr, s0 = beachShore(l) - 5.6 + (R() - 0.5) * 1.2;
+    const len = 2.2 + R() * 1.8, r0 = 0.11 + R() * 0.07, ang = (R() - 0.5) * 1.0, bend = (R() - 0.5) * 0.5;
+    const axis = [Math.sin(ang), 0, Math.cos(ang)], perp = [Math.cos(ang), 0, -Math.sin(ang)];
+    const ctr = (t) => add(add([s0, r0 * 0.25, -lr], mul(axis, (t - 0.5) * len)), mul(perp, bend * Math.sin(t * Math.PI)));
+    const RS = 7, RN = 10, rings = [];
+    for (let i = 0; i <= RN; i++) {
+      const t = i / RN, c0 = ctr(t), rr = r0 * (1 + 0.9 * Math.max(0, 0.15 - t) / 0.15) * (1 - 0.35 * t) * (1 + 0.12 * Math.sin(i * 2.3 + lr)), ring = [];
+      for (let j = 0; j < RS; j++) {
+        const a = j / RS * Math.PI * 2 + i * 0.35, n = nrm(add(mul(perp, Math.cos(a)), [0, Math.sin(a), 0]));
+        // knots and splits: the section never quite round
+        const rk = rr * (0.82 + 0.3 * _h3(i, j, Math.round(lr * 7)));
+        // weathered silver, warmer where it is sheltered, the grain running along it in streaks
+        const grain = 0.78 + 0.22 * _h3(j * 3 + 1, Math.floor(i / 3), Math.round(lr * 3)), crack = _h3(i * 7, j, Math.round(lr)) > 0.82 ? 0.55 : 1;
+        const tint = mix3([0.6, 0.57, 0.51], [0.4, 0.34, 0.27], 0.5 - 0.5 * Math.sin(a));
+        ring.push({ p: add(c0, mul(n, rk)), n, c: mul(tint, grain * crack) });
+      }
+      rings.push(ring);
+    }
+    for (let i = 0; i < RN; i++) for (let j = 0; j < RS; j++) {
+      const a = rings[i][j], b = rings[i][(j + 1) % RS], c = rings[i + 1][(j + 1) % RS], d = rings[i + 1][j];
+      if (a.p[1] < 0 && b.p[1] < 0 && c.p[1] < 0 && d.p[1] < 0) continue;
+      stri(a, b, c); stri(a, c, d);
+    }
+    // root stubs at the thick end, a broken branch along it
+    for (let k = 0; k < 4; k++) {
+      const a = k / 4 * 6.28 + R(), base = ctr(0.02), dir = nrm(add(add(mul(axis, -0.6), mul(perp, Math.cos(a))), [0, Math.sin(a) * 0.6, 0]));
+      const pts = [base, add(base, mul(dir, 0.15 + R() * 0.12)), add(base, mul(dir, 0.3 + R() * 0.15))];
+      ribbon(pts, pts.map(() => nrm(cross(dir, UP))), 0.09, [0.5, 0.46, 0.4], [0.44, 0.4, 0.34], 0.8);
+    }
+  }
+
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
@@ -16230,6 +16468,25 @@ function updateShorebirds(dt, t) {
   // the visitor in the beach frame
   const ps = (camera.position.x - C.x) * O.x + (camera.position.z - C.z) * O.z;
   const pl = camera.position.x * L.x + camera.position.z * L.z;
+  // footprints: one every stride, left and right, while walking the sand (not aboard, not mid-hop)
+  const BT = arsenal.boat;
+  if (arsenal.outside && !(BT && (BT.aboard || BT.tween))) {
+    const cx = camera.position.x, cz = camera.position.z;
+    const f = B.foot || (B.foot = { x: cx, z: cz, side: 1, i: 0 });
+    const dx = cx - f.x, dz = cz - f.z, d = Math.hypot(dx, dz);
+    if (d > 2.5) { f.x = cx; f.z = cz; }                       // a jump, not a walk
+    else if (d > 0.66) {
+      const ux = dx / d, uz = dz / d; f.side = -f.side;
+      const fx = cx - uz * 0.11 * f.side, fz = cz + ux * 0.11 * f.side;
+      const fs = (fx - C.x) * O.x + (fz - C.z) * O.z, fl = fx * L.x + fz * L.z;
+      if (fs < beachShore(fl) - 2.8) {
+        _beachFeet.value[f.i].set(fx, fz, Math.atan2(uz, ux), f.side * (t + 1));
+        f.i = (f.i + 1) % _beachFeet.value.length;
+        syncFeetBounds();
+      }
+      f.x = cx; f.z = cz;
+    }
+  }
   dt = Math.min(dt, 0.1);
   for (let i = 0; i < B.birds.length; i++) {
     const b = B.birds[i];
@@ -16563,7 +16820,8 @@ const BEACH_HOLE_VERT = [
 const BEACH_HOLE_FRAG = [
   'uniform float uTime; uniform float uRadius; uniform float uSeed; uniform float uBirth;',
   'uniform float uDepth; uniform float uKind; uniform float uComic; uniform float uGround; uniform vec4 uBld;',
-  'uniform vec4 uBoat; uniform float uBoatV;',
+  'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms;',
+  'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
   'uniform vec3 uStone; uniform vec3 uInk;',
   'varying vec3 vWorld; varying vec3 vC; varying vec3 vN; varying vec3 vT; varying vec3 vB;',
   'float hash( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }',
@@ -16724,6 +16982,65 @@ const BEACH_HOLE_FRAG = [
   '  }',
   '  return c;',
   '}',
+  '// Foam lace: the web of thin foam lines left on the water after a wave (the edges of a cellular pattern)',
+  'float lace( vec2 x ) {',
+  '  vec2 n = floor( x ), f = fract( x );',
+  '  float d1 = 8.0, d2 = 8.0;',
+  '  for ( int j = -1; j <= 1; j ++ ) for ( int i = -1; i <= 1; i ++ ) {',
+  '    vec2 g = vec2( float( i ), float( j ) );',
+  '    vec2 o = vec2( hash( n + g ), hash( n + g + 17.31 ) );',
+  '    vec2 r = g + o - f;',
+  '    float d = dot( r, r );',
+  '    if ( d < d1 ) { d2 = d1; d1 = d; } else if ( d < d2 ) { d2 = d; }',
+  '  }',
+  '  return sqrt( d2 ) - sqrt( d1 );',
+  '}',
+  '// A bare footprint (metres, toes along +x): ball and toes, the arch narrowing to the heel. Negative inside.',
+  'float footShape( vec2 v ) {',
+  '  float ball = length( vec2( ( v.x - 0.05 ) / 0.07, ( v.y - 0.004 ) / 0.046 ) ) - 1.0;',
+  '  float heel = length( vec2( ( v.x + 0.075 ) / 0.05, ( v.y + 0.006 ) / 0.034 ) ) - 1.0;',
+  '  float arch = length( vec2( ( v.x + 0.01 ) / 0.07, ( v.y + 0.018 ) / 0.022 ) ) - 1.0;',
+  '  float toes = length( vec2( ( v.x - 0.13 ) / 0.022, ( v.y - 0.012 ) / 0.04 ) ) - 1.0;',
+  '  return min( min( ball, heel ), min( arch, toes ) ) * 0.04;',
+  '}',
+  '// The cathedrals shadow on the ground at p: each hall a convex block with a gable roof, the suns ray through it; how long the ray stays inside softens its edges. And the skulls spire, a cone.',
+  'float bldShadow( vec3 p, vec3 sun ) {',
+  '  float sh = 0.0;',
+  '  for ( int i = 0; i < 6; i ++ ) {',
+  '    vec4 A = uRoomA[ i ], B = uRoomB[ i ];',
+  '    vec2 ax = B.xy, ac = vec2( -ax.y, ax.x ), q = p.xz - A.xy;',
+  '    float a0 = dot( q, ax ), u0 = dot( q, ac ), da = dot( sun.xz, ax ), du = dot( sun.xz, ac );',
+  '    float tn = 0.0, tf = 200.0;',
+  '    // along the ridge, and across it',
+  '    if ( abs( da ) > 1e-4 ) { float t1 = ( -A.z - a0 ) / da, t2 = ( A.z - a0 ) / da; tn = max( tn, min( t1, t2 ) ); tf = min( tf, max( t1, t2 ) ); } else if ( abs( a0 ) > A.z ) tf = -1.0;',
+  '    if ( abs( du ) > 1e-4 ) { float t1 = ( -A.w - u0 ) / du, t2 = ( A.w - u0 ) / du; tn = max( tn, min( t1, t2 ) ); tf = min( tf, max( t1, t2 ) ); } else if ( abs( u0 ) > A.w ) tf = -1.0;',
+  '    // under both slopes of the roof: y + (rise / half span) |u| <= eaves + rise',
+  '    float k = B.w / A.w, top = B.z + B.w - p.y;',
+  '    for ( int sgn = 0; sgn < 2; sgn ++ ) {',
+  '      float sg = sgn == 0 ? 1.0 : -1.0;',
+  '      float c1 = sun.y + sg * k * du, c0 = top - sg * k * u0;',
+  '      if ( abs( c1 ) > 1e-5 ) { float tt = c0 / c1; if ( c1 > 0.0 ) tf = min( tf, tt ); else tn = max( tn, tt ); } else if ( c0 < 0.0 ) tf = -1.0;',
+  '    }',
+  '    sh = max( sh, smoothstep( 0.0, 0.35, tf - tn ) );',
+  '  }',
+  '  vec2 dS = uSpire.xy - p.xz;',
+  '  float ts = dot( dS, sun.xz ) / max( dot( sun.xz, sun.xz ), 1e-4 ), hy = p.y + sun.y * ts;',
+  '  if ( ts > 0.0 && hy > uSpire.z && hy < uSpire.w ) {',
+  '    float rr = 2.6 * ( uSpire.w - hy ) / ( uSpire.w - uSpire.z );',
+  '    sh = max( sh, 1.0 - smoothstep( rr * 0.75, rr + 0.1, length( p.xz + sun.xz * ts - uSpire.xy ) ) );',
+  '  }',
+  '  return sh;',
+  '}',
+  '// How close the ground at p is to a halls foot (for the dimming where the walls meet the sand)',
+  'float bldNear( vec2 p ) {',
+  '  float d = 1e4;',
+  '  for ( int i = 0; i < 6; i ++ ) {',
+  '    vec4 A = uRoomA[ i ]; vec2 ax = uRoomB[ i ].xy, q = p - A.xy;',
+  '    vec2 e = abs( vec2( dot( q, ax ), dot( q, vec2( -ax.y, ax.x ) ) ) ) - vec2( A.z - 0.25, A.w );',
+  '    d = min( d, length( max( e, 0.0 ) ) + min( max( e.x, e.y ), 0.0 ) );',
+  '  }',
+  '  return d;',
+  '}',
   'vec3 beach( vec3 ro, vec3 rd, out float tHit ) {',
   '  vec3 up = vec3( 0.0, 1.0, 0.0 );',
   '  vec3 O = -vN;',
@@ -16782,7 +17099,37 @@ const BEACH_HOLE_FRAG = [
   // wet where this wave reached, drying back toward the high-water mark
   '      float wetK = max( smoothstep( hiw - 0.9, hiw + 0.5, s ) * 0.85, smoothstep( wl - 1.2, wl - 0.1, s ) );',
   '      vec3 sand = mix( dry * ( 1.0 - 0.07 * dk + 0.07 * dk * rip ), wet, wetK );',
+  '      vec3 shTint = mix( vec3( 0.5, 0.55, 0.68 ), vec3( 0.74 ), uComic );',
   '      sand *= 1.0 + dk * ( 0.12 * fbm( sp * 2.5 ) - 0.1 + 0.06 * ( hash( floor( sp * 90.0 ) ) - 0.5 ) * ( 1.0 - min( 1.0, fogK * 5.0 ) ) );',
+  '      // fine wind ripples on the dry sand, crests along the shore, lit on their sunward faces; only up close (beyond, they would shimmer)',
+  '      float nearS = 1.0 - smoothstep( 5.0, 16.0, tG );',
+  '      if ( nearS > 0.0 ) {',
+  '        float rph = s * 30.0 + 11.0 * vnoise( sp * 0.9 ) + l * 2.5 + 3.0 * sin( l * 0.7 + s * 0.3 );',
+  '        float rfield = smoothstep( 0.3, 0.75, vnoise( sp * 0.35 + 21.0 ) );',
+  '        sand *= 1.0 + 0.04 * sin( rph ) * rfield * nearS * ( 1.0 - wetK ) * dk * sign( dot( sun.xz, O.xz ) + 0.2 );',
+  '        // pebbles and broken shell: a few per square metre, thicker toward the water',
+  '        vec2 cg = floor( sp * 3.0 ), cf = fract( sp * 3.0 );',
+  '        float hp = hash( cg + 3.1 );',
+  '        if ( hp > 0.94 - 0.06 * smoothstep( shore - 9.0, shore - 3.0, s ) ) {',
+  '          vec2 pc3 = vec2( hash( cg + 7.7 ), hash( cg + 1.3 ) ) * 0.6 + 0.2;',
+  '          float pa = hash( cg + 2.2 ) * 6.28, el = 1.0 + 1.6 * step( 0.55, hash( cg + 5.5 ) );',
+  '          vec2 pv = cf - pc3; pv = vec2( pv.x * cos( pa ) + pv.y * sin( pa ), -pv.x * sin( pa ) + pv.y * cos( pa ) );',
+  '          vec2 pd = pv / ( ( 0.025 + 0.045 * hash( cg + 9.9 ) ) * vec2( el, 1.0 ) );',
+  '          float pr = dot( pd, pd ), hk = hash( cg + 5.5 );',
+  '          vec3 pcol = hk < 0.55 ? mix( vec3( 0.95, 0.9, 0.8 ), vec3( 0.86, 0.72, 0.6 ), hash( cg + 4.1 ) ) : ( hk < 0.8 ? vec3( 0.58, 0.55, 0.5 ) : vec3( 0.42, 0.36, 0.3 ) );',
+  '          float lit = 0.85 + 0.25 * dot( normalize( pd + 1e-4 ), normalize( sun.xz ) ) * sqrt( min( pr, 1.0 ) );',
+  '          sand = mix( sand, mix( sand, pcol * lit * ( 1.0 - 0.3 * wetK ), 0.8 ), ( 1.0 - smoothstep( 0.5, 1.0, pr ) ) * nearS * dk );',
+  '        }',
+  '      }',
+  '      // the wrack line: dried kelp and eelgrass left by the highest tides, above the swash',
+  '      float wkS = shore - 5.4 + 0.9 * sin( l * 0.13 ) + 0.5 * sin( l * 0.41 + 1.0 );',
+  '      float wkB = 1.0 - smoothstep( 0.15, 0.9, abs( s - wkS ) );',
+  '      if ( wkB > 0.0 ) {',
+  '        float str = smoothstep( 0.56, 0.66, fbm( vec2( s * 2.4, l * 0.55 ) + vec2( 0.0, 3.0 * fbm( sp * 0.8 ) ) ) ) * wkB;',
+  '        vec3 wcol = mix( vec3( 0.16, 0.12, 0.07 ), vec3( 0.36, 0.30, 0.16 ), fbm( sp * 6.0 ) );',
+  '        wcol = mix( wcol, vec3( 0.72, 0.68, 0.58 ), step( 0.93, hash( floor( sp * 9.0 ) ) ) * 0.8 );',
+  '        sand = mix( sand * ( 1.0 - 0.25 * wkB * smoothstep( 0.4, 0.6, fbm( vec2( s * 2.4, l * 0.55 ) ) ) ), wcol, str * dk );',
+  '      }',
   '      vec3 rr = reflect( rd, up );',
   '      float fr = pow( 1.0 - max( -rd.y, 0.0 ), 4.0 );',
   '      sand = mix( sand, mirrorCol( p, rr, sun ), wetK * 0.4 * fr * dk );',
@@ -16791,41 +17138,92 @@ const BEACH_HOLE_FRAG = [
   '      float reefK = 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) + 3.0 * sin( s * 0.31 ) );',
   '      if ( reefK > 0.0 && s > shore - 13.0 ) {',
   '        float rn = fbm( sp * 0.42 + 2.0 );',
-  '        float shelf = reefK * smoothstep( shore - 11.5, shore - 7.5, s + 5.0 * ( rn - 0.5 ) );',
+  '        float sedge = ( s - ( shore - 9.5 ) ) / 3.5 + ( rn - 0.5 ) * 1.6 + 0.25 * ( vnoise( sp * 2.2 ) - 0.5 );',
+  '        float shelf = smoothstep( -0.012, 0.012, sedge ) * smoothstep( 0.0, 0.2, reefK );',
+  // the sand dark and damp right along the rock's edge
+  '        sand *= 1.0 - 0.2 * ( 1.0 - smoothstep( 0.0, 0.14, abs( sedge ) ) ) * smoothstep( 0.0, 0.2, reefK ) * dk;',
   '        float dn = fbm( sp * 5.5 ), near = 1.0 - min( 1.0, fogK * 6.0 );',
   '        vec3 rock = vec3( 0.19, 0.17, 0.155 ) * ( 0.45 + 1.1 * dn ) * ( 0.8 + 0.4 * fbm( sp * 1.3 ) );',
   // barnacles, where you are near enough to see them
-  '        rock += vec3( 0.34, 0.32, 0.28 ) * step( 0.94, hash( floor( sp * 34.0 ) ) ) * near;',
-  '        float gr = smoothstep( 0.52, 0.57, fbm( sp * 0.55 + 7.0 ) + 0.22 * ( dn - 0.5 ) );',
+  '        vec2 bc = sp * 26.0, bcf = fract( bc ) - 0.5;',
+  '        rock += vec3( 0.26, 0.25, 0.22 ) * step( 0.955, hash( floor( bc ) ) ) * ( 1.0 - smoothstep( 0.12, 0.3, length( bcf ) ) ) * near;',
+  '        float gr = smoothstep( 0.47, 0.52, fbm( sp * 0.55 + 7.0 ) + 0.22 * ( dn - 0.5 ) );',
   // surfgrass lies in long combed strands, all one way, down toward the water
   '        float strand = fbm( vec2( s * 1.6 + 0.6 * sin( l * 0.8 ), l * 7.0 ) );',
   '        vec3 grass2 = mix( vec3( 0.10, 0.16, 0.07 ), vec3( 0.36, 0.45, 0.20 ), smoothstep( 0.3, 0.7, strand ) ) * ( 0.7 + 0.6 * dn );',
   '        rock = mix( rock, grass2, gr * 0.92 );',
-  '        float rw = smoothstep( 0.54, 0.58, fbm( sp * 0.7 + 31.0 ) + 0.2 * ( dn - 0.5 ) ) * ( 1.0 - gr );',
-  '        rock = mix( rock, mix( vec3( 0.30, 0.22, 0.06 ), vec3( 0.62, 0.50, 0.16 ), fbm( sp * 9.0 ) ), rw );',
-  '        rock = mix( rock, vec3( 0.52, 0.16, 0.22 ) * ( 0.6 + 0.8 * dn ), smoothstep( 0.60, 0.64, fbm( sp * 0.9 + 19.0 ) + 0.2 * ( dn - 0.5 ) ) * 0.85 * ( 1.0 - gr ) );',
+  '        float rw = smoothstep( 0.57, 0.61, fbm( sp * 0.7 + 31.0 ) + 0.2 * ( dn - 0.5 ) ) * ( 1.0 - gr );',
+  '        rock = mix( rock, mix( vec3( 0.18, 0.14, 0.05 ), vec3( 0.36, 0.28, 0.1 ), fbm( sp * 9.0 ) ), rw );',
+  '        rock = mix( rock, vec3( 0.40, 0.19, 0.22 ) * ( 0.6 + 0.8 * dn ), smoothstep( 0.63, 0.67, fbm( sp * 0.9 + 19.0 ) + 0.2 * ( dn - 0.5 ) ) * 0.7 * ( 1.0 - gr ) );',
   '        float pool = 1.0 - smoothstep( 0.335, 0.35, rn + 0.03 * ( dn - 0.5 ) );',
   '        rock *= 1.0 - 0.55 * ( 1.0 - smoothstep( 0.35, 0.40, rn ) ) * ( 1.0 - pool );',
   '        vec3 pc2 = mix( vec3( 0.10, 0.13, 0.12 ), mirrorCol( p, rr + vec3( 0.012 * sin( l * 9.0 + uTime ), 0.0, 0.012 * sin( s * 8.0 - uTime * 0.8 ) ), sun ), 0.35 + 0.6 * fr );',
   '        rock = mix( rock, pc2, pool * dk );',
   '        sand = mix( sand, rock, shelf );',
+  '        // the big rocks shadows across it, and the dark damp ring at their feet',
+  '        vec2 sOff = sun.xz / max( sun.y, 0.2 );',
+  '        float rsh = 0.0, rao = 0.0;',
+  '        if ( shelf > 0.0 || reefK > 0.3 ) for ( int i = 0; i < 16; i ++ ) {',
+  '          vec4 R = uRocks[ i ];',
+  '          vec2 dq = p.xz - R.xy;',
+  '          float dd = length( dq ) / R.z;',
+  '          if ( dd > 4.0 ) continue;',
+  '          rao = max( rao, ( 1.0 - smoothstep( 0.95, 1.2, dd ) ) * min( 1.0, R.w * 1.5 ) );',
+  // the shadow: a capsule from the rock foot away from the sun, as long as the rock is tall, its edge crisp at the foot and softer at the tip
+  '          vec2 sv = -sOff * R.w * 0.8;',
+  '          float tt = clamp( dot( dq, sv ) / max( dot( sv, sv ), 1e-4 ), 0.0, 1.0 );',
+  '          rsh = max( rsh, 1.0 - smoothstep( 0.86, 1.0 + 0.25 * tt, length( dq - sv * tt ) / ( R.z * ( 0.9 - 0.35 * tt ) ) ) );',
+  '        }',
+  '        sand *= ( 1.0 - 0.3 * rao * dk ) * mix( vec3( 1.0 ), mix( vec3( 0.52, 0.57, 0.70 ), vec3( 0.74 ), uComic ), rsh * 0.8 );',
   '      }',
-  '      float foam = smoothstep( 0.9, 0.0, wl - s ) * ( 0.55 + 0.45 * fbm( sp * 3.0 + uTime * 0.3 ) );',
+  '      float foam = 0.0;',
+  '      vec2 wpv = sp * vec2( 1.1, 1.5 ) + 0.9 * vec2( vnoise( sp * 0.6 ), vnoise( sp * 0.6 + 7.0 ) ) + vec2( ph < 0.3 ? -uTime * 0.5 : uTime * 0.25, 0.0 );',
+  '      if ( wl - s < 0.9 ) foam = smoothstep( 0.9, 0.0, wl - s ) * ( 0.45 + 0.55 * ( 1.0 - smoothstep( 0.06, 0.2 + 0.15 * vnoise( sp * 2.0 ), lace( wpv ) ) ) );',
   // the lacy line the wave leaves at its high mark as it slides back
   '      float mark = ( 1.0 - smoothstep( 0.0, 0.22, abs( s - hiw - 0.1 ) ) ) * ( ph > 0.3 ? 1.0 - smoothstep( 0.35, 0.85, ph ) : 0.0 );',
-  '      foam = max( foam, mark * smoothstep( 0.42, 0.62, fbm( sp * 7.0 ) ) * 0.9 );',
+  '      if ( mark > 0.0 ) foam = max( foam, mark * ( 1.0 - smoothstep( 0.04, 0.14, lace( wpv * 1.8 + 5.0 ) ) ) * smoothstep( 0.35, 0.6, vnoise( sp * 1.5 ) ) * 0.9 );',
   '      sand = mix( sand, vec3( 0.96, 0.97, 0.96 ), foam * 0.85 );',
   // dune grass in a band along the building's walls (its footprint, inflated)
   '      vec2 bq = max( max( uBld.xy - p.xz, p.xz - uBld.zw ), 0.0 );',
   '      float grass = smoothstep( 0.58, 0.70, fbm( sp * 0.9 + 3.0 ) ) * ( 1.0 - smoothstep( 2.5, 6.5, length( bq ) ) );',
   '      sand = mix( sand, vec3( 0.40, 0.44, 0.24 ) * ( 0.7 + 0.3 * fbm( sp * 9.0 ) ), grass );',
+  '      // the visitors footprints, up the beach from where the waves reach: a hollow, its sunward wall in shade, the far one catching the light; fading as they age',
+  '      if ( uFeetB.w > 0.5 && tG < 26.0 && s < shore - 2.6 && length( p.xz - uFeetB.xy ) < uFeetB.z ) {',
+  '        vec2 so = normalize( sun.xz ) * 0.03;',
+  '        float fin = 0.0, fsh = 0.0, flt = 0.0;',
+  '        for ( int i = 0; i < 24; i ++ ) {',
+  '          vec4 Fp = uFeet[ i ];',
+  '          vec2 d = p.xz - Fp.xy;',
+  '          if ( dot( d, d ) > 0.06 ) continue;',
+  '          vec2 fd = vec2( cos( Fp.z ), sin( Fp.z ) ), fs = vec2( -fd.y, fd.x ) * sign( Fp.w );',
+  '          float k = 1.0 - smoothstep( 150.0, 420.0, uTime - ( abs( Fp.w ) - 1.0 ) );',
+  '          float a = footShape( vec2( dot( d, fd ), dot( d, fs ) ) );',
+  '          float b = footShape( vec2( dot( d + so, fd ), dot( d + so, fs ) ) );',
+  '          float c = footShape( vec2( dot( d - so, fd ), dot( d - so, fs ) ) );',
+  '          float ia = 1.0 - smoothstep( -0.006, 0.006, a );',
+  '          fin = max( fin, ia * k );',
+  '          fsh = max( fsh, ia * smoothstep( -0.008, 0.006, b ) * k );',
+  '          flt = max( flt, ia * smoothstep( -0.008, 0.006, c ) * k );',
+  '        }',
+  '        fin *= 1.0 - smoothstep( shore - 4.0, shore - 2.6, s );',
+  '        sand *= ( 1.0 - 0.13 * fin - 0.2 * fsh * fin ) * ( 1.0 + 0.14 * flt * fin );',
+  '      }',
+  '      // the cathedrals shadow, and the ground dimmed where its walls meet the sand',
+  '      {',
+  '        vec2 sd2 = sun.xz + vec2( 1e-5 ), ta = ( uBld.xy - p.xz ) / sd2, tb = ( uBld.zw - p.xz ) / sd2;',
+  '        vec2 t0 = min( ta, tb ), t1 = max( ta, tb );',
+  '        float tn2 = max( max( t0.x, t0.y ), 0.0 ), tf2 = min( min( t1.x, t1.y ), 31.0 / sun.y );',
+  '        if ( tn2 < tf2 ) sand *= mix( vec3( 1.0 ), shTint, bldShadow( p, sun ) * 0.85 );',
+  '        vec2 bq2 = max( max( uBld.xy - p.xz, p.xz - uBld.zw ), 0.0 );',
+  '        if ( dot( bq2, bq2 ) < 9.0 ) sand *= 1.0 - 0.32 * exp( -max( bldNear( p.xz ), 0.0 ) * 1.4 ) * dk;',
+  '      }',
   // the palms' shadows, cool and soft, fading with distance like the rest
   '      float psh = palmShadow( p.xz, P0, 3.4, -1.3, L, sun );',
   '      psh = max( psh, palmShadow( p.xz, P1, 4.7, 1.0, L, sun ) );',
   '      psh = max( psh, palmShadow( p.xz, P2, 5.5, -0.8, L, sun ) );',
   '      psh = max( psh, palmShadow( p.xz, P3, 4.3, 0.6, L, sun ) );',
   '      psh = max( psh, palmShadow( p.xz, P4, 5.1, -0.5, L, sun ) );',
-  '      sand *= mix( vec3( 1.0 ), vec3( 0.5, 0.55, 0.68 ), psh * 0.85 );',
+  '      sand *= mix( vec3( 1.0 ), shTint, psh * 0.85 );',
   // the trunk's round foot: the billboard trunk stands on the line through its
   // centre, so the near half of the footprint is painted here, on the sand —
   // together they meet the ground in an oval, not a flat cut
@@ -16854,16 +17252,16 @@ const BEACH_HOLE_FRAG = [
   '      float d = s - wl;',
   '      // The surface. A swell rolls in from the open sea; over it, chop; and over that the glassy, wandering ripples of calm water (their fronts bent by a slow warp, so reflections stretch and break as they do on a pond). The finer the ripple, the sooner it fades with distance: far water is smooth, not noisy.',
   '      vec2 g = vec2( 0.0 );',
-  '      float ph;',
+  '      float ph2;',
   '      float lod = 1.0 / ( 1.0 + tG * 0.03 ), lod2 = lod * lod;',
   '      vec2 wq = sp + 1.4 * vec2( sin( l * 0.21 + uTime * 0.23 ), cos( s * 0.19 - uTime * 0.19 ) );',
   '      float swPh = s * 0.16 + l * 0.028 + uTime * 0.72 + 0.6 * sin( l * 0.021 );',
   '      g += 0.26 * vec2( 0.16, 0.028 ) * cos( swPh ) * smoothstep( 4.0, 40.0, d );',
-  '      ph = s * 0.55 + l * 0.05 + uTime * 1.25; g += 0.042 * vec2( 0.55, 0.05 ) * cos( ph );',
-  '      ph = wq.x * 1.15 - wq.y * 0.42 + uTime * 1.5; g += 0.020 * vec2( 1.15, -0.42 ) * cos( ph ) * lod;',
-  '      ph = wq.x * 0.62 + wq.y * 1.9 - uTime * 1.1; g += 0.012 * vec2( 0.62, 1.9 ) * cos( ph ) * lod;',
-  '      ph = wq.x * 2.9 + wq.y * 1.3 + uTime * 2.6; g += 0.0055 * vec2( 2.9, 1.3 ) * cos( ph ) * lod2;',
-  '      ph = wq.x * 4.7 - wq.y * 3.4 + uTime * 3.7; g += 0.0026 * vec2( 4.7, -3.4 ) * cos( ph ) * lod2;',
+  '      ph2 = s * 0.55 + l * 0.05 + uTime * 1.25; g += 0.042 * vec2( 0.55, 0.05 ) * cos( ph2 );',
+  '      ph2 = wq.x * 1.15 - wq.y * 0.42 + uTime * 1.5; g += 0.020 * vec2( 1.15, -0.42 ) * cos( ph2 ) * lod;',
+  '      ph2 = wq.x * 0.62 + wq.y * 1.9 - uTime * 1.1; g += 0.012 * vec2( 0.62, 1.9 ) * cos( ph2 ) * lod;',
+  '      ph2 = wq.x * 2.9 + wq.y * 1.3 + uTime * 2.6; g += 0.0055 * vec2( 2.9, 1.3 ) * cos( ph2 ) * lod2;',
+  '      ph2 = wq.x * 4.7 - wq.y * 3.4 + uTime * 3.7; g += 0.0026 * vec2( 4.7, -3.4 ) * cos( ph2 ) * lod2;',
   '      g += ( vec2( vnoise( wq * 0.85 + uTime * 0.21 ), vnoise( wq * 0.85 - uTime * 0.17 + 5.0 ) ) - 0.5 ) * 0.085 * lod;',
   '      g *= dk;',
   '      vec3 wn = normalize( up - O * g.x - L * g.y );',
@@ -16895,6 +17293,30 @@ const BEACH_HOLE_FRAG = [
   '      c = mix( c, vec3( 0.93, 0.95, 0.95 ), brk );',
   '      float edgeFoam = ( 1.0 - smoothstep( 0.0, ph < 0.3 ? 0.9 : 1.3, d ) ) * ( 0.6 + 0.4 * fbm( sp * 3.0 - uTime * 0.4 ) );',
   '      c = mix( c, vec3( 0.96 ), edgeFoam * 0.8 );',
+  '      // what a wave leaves on the shallows: a drifting web of foam, thinning out from the shore',
+  '      if ( d < 11.0 ) {',
+  '        float lm = smoothstep( 0.4, 0.62, vnoise( sp * 0.3 + vec2( uTime * 0.05, 0.0 ) ) ) * ( 1.0 - smoothstep( 0.5, 11.0, d ) );',
+  '        if ( lm > 0.0 ) {',
+  '          vec2 fl = vec2( ph < 0.3 ? -uTime * 0.6 : uTime * 0.3, 0.0 );',
+  '          vec2 wv = sp * vec2( 0.7, 0.95 ) + 1.2 * vec2( vnoise( sp * 0.4 + fl * 0.3 ), vnoise( sp * 0.4 + 9.0 ) ) + fl;',
+  '          float br2 = vnoise( sp * 1.7 + 3.0 );',
+  '          float lw = ( 1.0 - smoothstep( 0.05, 0.12 + 0.2 * br2, lace( wv ) ) ) * smoothstep( 0.3, 0.55, br2 );',
+  '          c = mix( c, vec3( 0.92, 0.95, 0.95 ), min( lw, 1.0 ) * lm * 0.6 * dk );',
+  '        }',
+  '      }',
+  '      // foam lapping about the rocks that stand in the water',
+  '      if ( reefW > 0.0 && d < 20.0 ) {',
+  '        float rf = 0.0;',
+  '        for ( int i = 0; i < 16; i ++ ) {',
+  '          vec4 R = uRocks[ i ];',
+  '          float dd = length( p.xz - R.xy ) / R.z;',
+  '          rf = max( rf, ( 1.0 - smoothstep( 1.0, 1.7, dd ) ) * ( 0.55 + 0.45 * sin( uTime * 1.3 + R.x * 0.7 + dd * 4.0 ) ) );',
+  '        }',
+  '        if ( rf > 0.01 ) {',
+  '          vec2 rv = sp * 1.8 + 0.9 * vec2( vnoise( sp * 0.7 - uTime * 0.05 ), vnoise( sp * 0.7 + 5.0 ) ) - uTime * 0.2;',
+  '          c = mix( c, vec3( 0.94, 0.96, 0.96 ), rf * ( 1.0 - smoothstep( 0.05, 0.16 + 0.15 * vnoise( sp * 3.0 ), lace( rv ) ) ) * 0.85 * dk );',
+  '        }',
+  '      }',
   '      // whitecaps, sparse, where the swell crests out past the break',
   '      float cap = smoothstep( 0.90, 1.0, sin( swPh ) ) * smoothstep( 0.56, 0.74, fbm( vec2( l * 0.09 + 3.0, s * 0.03 - uTime * 0.02 ) ) ) * smoothstep( 22.0, 70.0, d ) * exp( -tG * 0.004 );',
   '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), cap * ( 0.5 + 0.5 * fbm( sp * 1.3 + uTime * 0.3 ) ) * dk );',
@@ -16927,11 +17349,13 @@ const BEACH_HOLE_FRAG = [
   // nearest hit wins: each palm only paints in front of the ground and of the
   // palms already drawn, and tHit ends as the distance of what is shown
   '  tHit = tG;',
-  '  palm( ro, rd, P0, 3.4, -1.3, tHit, col, sun, hor );',
-  '  palm( ro, rd, P1, 4.7, 1.0, tHit, col, sun, hor );',
-  '  palm( ro, rd, P2, 5.5, -0.8, tHit, col, sun, hor );',
-  '  palm( ro, rd, P3, 4.3, 0.6, tHit, col, sun, hor );',
-  '  palm( ro, rd, P4, 5.1, -0.5, tHit, col, sun, hor );',
+  '  if ( uPalms > 0.5 ) {',
+  '    palm( ro, rd, P0, 3.4, -1.3, tHit, col, sun, hor );',
+  '    palm( ro, rd, P1, 4.7, 1.0, tHit, col, sun, hor );',
+  '    palm( ro, rd, P2, 5.5, -0.8, tHit, col, sun, hor );',
+  '    palm( ro, rd, P3, 4.3, 0.6, tHit, col, sun, hor );',
+  '    palm( ro, rd, P4, 5.1, -0.5, tHit, col, sun, hor );',
+  '  }',
   '  return col;',
   '}',
   'void main() {',
@@ -17286,7 +17710,7 @@ function blowBeachHole(h, kind) {
   if (hasBack) maxRFit = Math.min(maxRFit, backCap);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
       uBirth: { value: _beachTime.value }, uDepth: { value: kind === 'wall' ? WALL_THICKNESS + 0.02 : 0.5 },
       uKind: { value: kind === 'wall' ? 0 : 1 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() },
