@@ -444,7 +444,7 @@ body { overscroll-behavior: none; }
   -webkit-backdrop-filter: blur(6px);
   opacity: 0;
   transition: opacity 0.7s ease;
-  white-space: nowrap;
+  width: max-content; max-width: min(760px, calc(100vw - 32px)); line-height: 1.7;
 }
 .bottom-hint.show { opacity: 1; }
 
@@ -606,6 +606,84 @@ body { overscroll-behavior: none; }
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .boat-btn:hover, .boat-btn:active { background: rgba(201, 169, 110, 0.18); color: var(--gold); }
+@media (max-width: 600px) {
+  .boat-ui { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; border-radius: 18px; }
+  .boat-btn { padding: 10px 11px; letter-spacing: 0.1em; }
+}
+/* ─── At sea: the fishing buttons (right, above the chart), the line's tension, the minimap, and their panels ─── */
+.sea-ui {
+  position: fixed; z-index: 41;
+  right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  display: none; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px;
+  background: rgba(10, 9, 8, 0.5); border: 1px solid rgba(201, 169, 110, 0.28); border-radius: 18px;
+}
+.sea-ui.show { display: flex; }
+.sea-ui .boat-btn { padding: 10px 14px; }
+.sea-ui .fish-big { background: rgba(201, 169, 110, 0.22); color: var(--gold); padding: 16px 14px; font-size: 12px; }
+.sea-ui .fish-big.hot { background: rgba(214, 92, 60, 0.45); color: #fff; animation: fish-hot 0.5s ease-in-out infinite alternate; }
+@keyframes fish-hot { from { box-shadow: 0 0 0 0 rgba(255, 140, 90, 0); } to { box-shadow: 0 0 16px 4px rgba(255, 140, 90, 0.5); } }
+.fish-meter {
+  position: fixed; z-index: 41; left: 50%; transform: translateX(-50%);
+  bottom: calc(132px + env(safe-area-inset-bottom, 0px)); width: min(320px, calc(100vw - 180px)); height: 16px;
+  display: none; border-radius: 999px; background: rgba(10, 9, 8, 0.6); border: 1px solid rgba(201, 169, 110, 0.35); overflow: hidden;
+}
+.fish-meter.show { display: block; }
+.fish-meter-zone { position: absolute; left: 25%; width: 50%; top: 0; bottom: 0; background: rgba(120, 190, 140, 0.22); }
+.fish-meter-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #7fb38a, #e7c46a 70%, #d9573c); opacity: 0.85; }
+.fish-meter-line { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #efe7d7; }
+.fish-meter span { position: absolute; inset: 0; text-align: center; font: 9px/16px var(--sans); letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink); text-shadow: 0 1px 2px #000; }
+.minimap {
+  position: fixed; z-index: 41;
+  right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  width: 120px; height: 120px; border-radius: 50%; display: none; cursor: pointer;
+  border: 1px solid rgba(201, 169, 110, 0.5); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.minimap.show { display: block; }
+@media (max-width: 600px) { .minimap { width: 96px; height: 96px; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); } .sea-ui { bottom: calc(240px + env(safe-area-inset-bottom, 0px)); } }
+.sea-panel {
+  position: fixed; inset: 0; z-index: 118; display: none; align-items: center; justify-content: center;
+  background: rgba(8, 6, 4, 0.5); font-family: var(--sans); color: var(--ink);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+.sea-panel.show { display: flex; }
+.sea-card {
+  width: min(460px, calc(100vw - 24px)); max-height: calc(100% - 24px); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 16px;
+  background: rgba(20, 16, 12, 0.97); border: 1px solid rgba(201, 169, 110, 0.35); border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.sea-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--serif); font-size: 21px; color: var(--gold); }
+.sea-head small { font-family: var(--sans); font-size: 11px; letter-spacing: 0.08em; color: var(--ink-dim); }
+.sea-status { font-size: 12px; color: var(--ink-dim); min-height: 1.2em; }
+.chart-card { width: auto; max-width: calc(100vw - 24px); }
+.chart-card canvas { width: min(calc(100vw - 56px), calc(100vh - 150px), 728px); aspect-ratio: 1; align-self: center; border-radius: 6px; background: #e8dcc0; touch-action: none; }
+.chart-foot { font-size: 11px; letter-spacing: 0.06em; color: var(--ink-dim); line-height: 1.5; }
+.radio-dial {
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 8px;
+  background: linear-gradient(180deg, #3b2a17, #24190d); border: 1px solid rgba(201, 169, 110, 0.4);
+  font-family: var(--serif); font-size: 22px; color: #f3d9a0; text-shadow: 0 0 8px rgba(255, 190, 90, 0.45);
+}
+.radio-dial.off { color: #8d7b5d; text-shadow: none; }
+.radio-where { font-family: var(--sans); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #c8ae7c; text-shadow: none; }
+.radio-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.radio-list button {
+  appearance: none; -webkit-appearance: none; text-align: left; cursor: pointer;
+  padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(201, 169, 110, 0.25); background: rgba(255, 255, 255, 0.04);
+  color: var(--ink); font: 13px/1.3 var(--sans); touch-action: manipulation;
+}
+.radio-list button small { display: block; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-dim); }
+.radio-list button.on { border-color: var(--gold); background: rgba(201, 169, 110, 0.18); color: var(--gold); }
+.radio-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.radio-link { display: inline-flex; align-items: center; text-decoration: none; }
+.fish-card canvas { width: 100%; aspect-ratio: 640 / 300; border-radius: 8px; background: #123a4a; }
+.fish-card-txt { font-size: 13px; line-height: 1.5; color: var(--ink); }
+.fish-card-txt b { font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--gold); display: block; }
+.fish-card-txt i { color: var(--ink-dim); }
+.fish-log { display: none; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-dim); max-height: 40vh; overflow: auto; }
+.fish-log.show { display: flex; }
+.fish-log div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid rgba(201, 169, 110, 0.12); padding: 4px 0; }
+.fish-log div span:first-child { color: var(--ink); }
 .sketch {
   position: fixed; inset: 0; z-index: 120;
   display: none; flex-direction: column;
@@ -647,6 +725,25 @@ body { overscroll-behavior: none; }
   padding: 10px 16px; font-size: 12px; opacity: 0; transition: opacity 0.4s; pointer-events: none;
 }
 .sk-toast.show { opacity: 1; }
+.sk-send { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 6, 4, 0.55); z-index: 2; }
+.sk-send.show { display: flex; }
+.sk-send-card {
+  width: min(420px, calc(100vw - 32px)); max-height: calc(100% - 24px); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 18px;
+  background: rgba(20, 16, 12, 0.97); border: 1px solid rgba(201, 169, 110, 0.35); border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.sk-send-head { font-family: var(--serif, Georgia, serif); font-size: 20px; color: var(--gold); }
+.sk-send-thumb { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #f6f1e4; border-radius: 3px; }
+.sk-send-card input, .sk-send-card textarea {
+  font: 16px var(--sans); color: var(--ink); background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(201, 169, 110, 0.3); border-radius: 6px; padding: 9px 11px;
+  -webkit-user-select: text; user-select: text; resize: vertical;
+}
+.sk-send-card .sk-honey { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.sk-send-row { display: flex; justify-content: flex-end; gap: 8px; }
+.sk-primary { background: rgba(201, 169, 110, 0.25); border-color: var(--gold); color: var(--gold); }
+.sk-send-status { font-size: 12px; color: var(--ink-dim); min-height: 1.2em; }
 
 /* ─── Skip intro button ─── */
 .skip-intro {
@@ -1451,8 +1548,57 @@ body { overscroll-behavior: none; }
 
 <div class="boat-ui" id="boat-ui" role="group" aria-label="The catamaran">
   <button class="boat-btn" id="boat-in">Go inside</button>
+  <button class="boat-btn" id="boat-wheel">&#9096; Steer</button>
+  <button class="boat-btn" id="boat-unwheel">Leave the wheel</button>
   <button class="boat-btn" id="boat-sketch">&#9998; Sketchbook</button>
+  <button class="boat-btn" id="boat-radio">&#9834; Radio</button>
   <button class="boat-btn" id="boat-out">Back on deck</button>
+</div>
+
+<div class="sea-ui" id="sea-ui" role="group" aria-label="Fishing">
+  <button class="boat-btn" id="fish-go">&#127907; Fish</button>
+  <button class="boat-btn" id="fish-cast">Cast</button>
+  <button class="boat-btn fish-big" id="fish-act">Strike</button>
+  <button class="boat-btn" id="fish-log-btn">Catch log</button>
+  <button class="boat-btn" id="fish-stow">Put the rod away</button>
+</div>
+<div class="fish-meter" id="fish-meter" aria-hidden="true"><div class="fish-meter-zone"></div><div class="fish-meter-bar" id="fish-meter-bar"></div><div class="fish-meter-line" id="fish-meter-line"></div><span id="fish-meter-txt">tension</span></div>
+
+<canvas class="minimap" id="minimap" width="240" height="240" aria-label="The chart — tap to open it" role="button"></canvas>
+
+<div class="sea-panel chart-panel" id="chart-panel" aria-hidden="true" role="dialog" aria-label="The chart">
+  <div class="sea-card chart-card">
+    <div class="sea-head"><span id="chart-title">The chart</span><button class="sk-btn" id="chart-close" aria-label="Close the chart">&#10005;</button></div>
+    <canvas id="chart-canvas" width="900" height="900"></canvas>
+    <div class="chart-foot" id="chart-foot"></div>
+  </div>
+</div>
+
+<div class="sea-panel radio-panel" id="radio-panel" aria-hidden="true" role="dialog" aria-label="The radio">
+  <div class="sea-card radio-card">
+    <div class="sea-head"><span>The ship&rsquo;s radio <small>&middot; via radio.garden</small></span><button class="sk-btn" id="radio-close" aria-label="Close the radio">&#10005;</button></div>
+    <div class="radio-dial" id="radio-dial"><span id="radio-now">Off</span><span class="radio-where" id="radio-where">Choose a station</span></div>
+    <div class="radio-list" id="radio-list"></div>
+    <div class="radio-row">
+      <button class="sk-btn sk-txt" id="radio-power">Off</button>
+      <a class="sk-btn sk-txt radio-link" id="radio-page" href="https://radio.garden" target="_blank" rel="noopener">This station on radio.garden &#8599;</a>
+      <a class="sk-btn sk-txt radio-link" href="https://radio.garden" target="_blank" rel="noopener">Explore radio.garden &#8599;</a>
+    </div>
+    <div class="sea-status" id="radio-status" role="status"></div>
+  </div>
+</div>
+
+<div class="sea-panel fish-panel" id="fish-panel" aria-hidden="true" role="dialog" aria-label="Your catch">
+  <div class="sea-card fish-card">
+    <div class="sea-head"><span id="fish-card-title">Fish on!</span><button class="sk-btn" id="fish-card-close" aria-label="Close">&#10005;</button></div>
+    <canvas id="fish-card-canvas" width="640" height="300"></canvas>
+    <div class="fish-card-txt" id="fish-card-txt"></div>
+    <div class="radio-row" id="fish-card-acts">
+      <button class="sk-btn sk-txt" id="fish-release">Let it go</button>
+      <button class="sk-btn sk-txt sk-primary" id="fish-keep">Keep it</button>
+    </div>
+    <div class="fish-log" id="fish-log"></div>
+  </div>
 </div>
 
 <div class="sketch" id="sketch" aria-hidden="true" role="dialog" aria-label="Sketchbook">
@@ -1468,6 +1614,7 @@ body { overscroll-behavior: none; }
       <button class="sk-btn" id="sk-redo" aria-label="Redo">&#8631;</button>
       <button class="sk-btn sk-txt" id="sk-clear">Clear</button>
       <button class="sk-btn sk-txt" id="sk-save">Save</button>
+      <button class="sk-btn sk-txt" id="sk-send">Send &#9993;</button>
     </div>
   </div>
   <div class="sk-stage" id="sk-stage"><div class="sk-paper" id="sk-paper"></div></div>
@@ -1479,6 +1626,21 @@ body { overscroll-behavior: none; }
     <label class="sk-size"><span>Size</span><input type="range" id="sk-size" min="1" max="10" value="4"></label>
   </div>
   <div class="sk-toast" id="sk-toast" role="status"></div>
+  <div class="sk-send" id="sk-send-panel" aria-hidden="true">
+    <form class="sk-send-card" id="sk-send-form" novalidate>
+      <div class="sk-send-head">Send this page to Chris</div>
+      <img class="sk-send-thumb" id="sk-send-thumb" alt="The page being sent">
+      <input type="text" id="sk-send-name" placeholder="Your name (optional)" autocomplete="name" maxlength="80">
+      <input type="email" id="sk-send-email" placeholder="Your email, for a reply (optional)" autocomplete="email" maxlength="120">
+      <textarea id="sk-send-note" rows="3" placeholder="A note (optional)" maxlength="2000"></textarea>
+      <input type="text" id="sk-send-honey" tabindex="-1" autocomplete="off" class="sk-honey" aria-hidden="true">
+      <div class="sk-send-row">
+        <button type="button" class="sk-btn sk-txt" id="sk-send-cancel">Cancel</button>
+        <button type="submit" class="sk-btn sk-txt sk-primary" id="sk-send-go">Send</button>
+      </div>
+      <div class="sk-send-status" id="sk-send-status" role="status"></div>
+    </form>
+  </div>
 </div>
 
 <div class="joy" id="joy">
@@ -9829,6 +9991,7 @@ function tryRolledPush(clientX, clientY) {
 function onKeyDown(e) {
   if (intro.active) return;
   if (SK.open) { skKey(e); return; }
+  if (seaKey(e, true)) return;
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
   if (k === 's' || e.key === 'ArrowDown') keys.s = true;
@@ -9844,6 +10007,7 @@ function onKeyDown(e) {
   if (keys.w || keys.a || keys.s || keys.d || keys.tl || keys.tr) noteUserInput();
 }
 function onKeyUp(e) {
+  seaKey(e, false);
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = false;
   if (k === 's' || e.key === 'ArrowDown') keys.s = false;
@@ -12348,6 +12512,7 @@ function showHint(text, durationMs) {
 }
 
 function fireWeapon(w) {
+  if (FS.mode !== 'off') return;          // both hands on the rod
   if (w === 'soup') fireSoup();
   else if (w === 'gun') fireGun();
   else if (w === 'lighter') fireLighter();
@@ -13338,6 +13503,10 @@ const _beachSpire = { value: _far4() };
 const _beachRocks = { value: Array.from({ length: 16 }, _far4) };
 const _beachFeet = { value: Array.from({ length: 24 }, _far4) };
 const _beachFeetB = { value: new THREE.Vector4(1e5, 1e5, 0, 0) };   // a circle round them all (x, z, r, any?)
+// Rings spreading on the water (a cast landing, a fish taking the float, a fish leaping): x, z, birth time, size;
+// and the fish seen under the surface near you: x, z, heading, length (0: none)
+const _beachRings = { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e5, 1e5, -100, 0)) };
+const _beachFish = { value: Array.from({ length: 6 }, _far4) };
 function syncFeetBounds() {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, n = 0;
   for (const v of _beachFeet.value) if (v.x < 1e4) { n++; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.y); z1 = Math.max(z1, v.y); }
@@ -14146,6 +14315,7 @@ function syncMirrorArsenal(on) {
     disarmRocketLauncher();
     stopBeachAmbience();
     retireArsenalFx();
+    radioStop(); fishPutAway(true); chartClose(); seaUIHide();
   }
 }
 // updateArsenal() doesn't run outside the mirror world, so drop in-flight FX
@@ -14991,7 +15161,7 @@ function ensureBeachWorld() {
   if (arsenal.beachWorld) return arsenal.beachWorld;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
       uDepth: { value: 0 }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: 0 },
       uOrigin: { value: new THREE.Vector3() },
@@ -15065,7 +15235,7 @@ function warmBeachPrograms() {
   if (arsenal.beachWarm) return;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
       uDepth: { value: WALL_THICKNESS }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: BEACH_GROUND_Y },
     },
@@ -15179,9 +15349,14 @@ function clampOutside(h, x, z, move) {
   // (the shoreline runs along the beach's world frame)
   const B = buildingBox();
   if (!h._frame) h._frame = beachFrame(h);
-  const lw = worldRoot ? worldRoot.localToWorld(_arsV3.set(x, 0, z)).dot(h._frame.L) : 0;
-  const sMax = Math.max(BEACH_WALK_S, beachShore(lw) - 0.2), q0 = breachSL(h, x, z);
-  if (q0.s > sMax) { x += h.normal.x * (q0.s - sMax); z += h.normal.z * (q0.s - sMax); }   // back up the beach
+  // the island's coast, all the way round: back up the beach from the water's edge (by the breach, straight back up
+  // it — there the distance from the coast is just s − shore)
+  for (let it = 0; it < 2 && worldRoot; it++) {
+    const D = isleAtLocal(h, x, z).D;
+    if (D <= -0.2) break;
+    const e = 0.5, gx = (isleAtLocal(h, x + e, z).D - D) / e, gz = (isleAtLocal(h, x, z + e).D - D) / e, gl = Math.hypot(gx, gz) || 1;
+    x -= gx / gl * (D + 0.2); z -= gz / gl * (D + 0.2);
+  }
   // the building's footprint (walls plus a shoulder), except in a breach's
   // mouth; repeated, so a push out of one room never leaves us in its neighbour
   const m = WALL_THICKNESS / 2 + PLAYER_BUFFER;
@@ -15340,6 +15515,17 @@ const EXT_FRAG = `
       c *= 1.0 - uWeather * ( 0.32 * foot + 0.16 * streak * ( 1.0 - abs( n.y ) ) );
       c = mix( c, c * vec3( 0.86, 0.9, 0.78 ), foot * uWeather * 0.5 );
       c = mix( c, vec3( 0.78, 0.76, 0.72 ) * lit * 0.8, salt * uWeather * 0.18 );
+      // moss: cushions on the ledges and sills and the tops of the buttresses, a green skirt creeping up from the
+      // damp foot (thicker on the side the sun leaves in shade), and threads of it down the rain streaks
+      vec2 mq = n.y > 0.5 ? vWp.xz * 1.7 : vec2( hz * 1.7, vWp.y * 1.7 );
+      float mp = vn2( mq ) * 0.6 + vn2( mq * 3.7 + 11.0 ) * 0.3 + vn2( mq * 11.0 + 3.0 ) * 0.1;
+      float shade = 1.0 - ndl;
+      float onTop = smoothstep( 0.45, 0.85, n.y ) * smoothstep( 0.42, 0.62, mp );
+      float skirt = ( 1.0 - smoothstep( 0.2, 1.1 + 1.6 * vn2( vec2( hz * 0.9, 1.0 ) ) + 0.9 * shade, vWp.y ) ) * smoothstep( 0.38, 0.6, mp + 0.15 * shade );
+      float threads = streak * smoothstep( 0.6, 0.78, mp ) * ( 1.0 - abs( n.y ) ) * 0.7;
+      float moss = clamp( max( max( onTop, skirt ), threads ), 0.0, 1.0 ) * min( uWeather * 1.15, 1.0 );
+      vec3 mossC = mix( vec3( 0.13, 0.2, 0.06 ), vec3( 0.33, 0.43, 0.13 ), vn2( mq * 23.0 ) ) * ( 0.85 + 0.3 * mp );
+      c = mix( c, mossC * lit * ( 0.82 + 0.25 * n.y ), moss * 0.9 );
     }
     // the same sea haze the beach shader lays over the sand and the water
     c = mix( c, vec3( 0.66, 0.77, 0.87 ), ( 1.0 - exp( -vDist * 0.0035 ) ) * ( 1.0 - 0.85 * uComic ) );
@@ -16074,10 +16260,61 @@ function scheduleCathedral() {
 
 /* ── The swash, in JS (same formula as the beach shader) ── */
 function beachShore(l) { return 26.0 + 2.6 * Math.sin(l * 0.07) + 0.9 * Math.sin(l * 0.23 + 1.7); }
+/* ── The island ──
+   The beach in front of the breach is the lagoon side of an island some
+   600 m long: its coast runs on past the palms, rounds the points at either
+   end and comes back along the far, windward shore 150 m behind the
+   cathedral. A barrier reef stands off the lagoon side (closer in, a fringing
+   reef, along the far one), the swell breaking white along its outer edge;
+   one pass cuts through it to the open sea, a red post and a green one at its
+   mouth. All of it in the breach's beach frame: s out from the breach, m along
+   the shore from it (l − cl). The beach shader carries the same numbers. */
+const ISLE = { back: -150, mc: 20, half: 300, k: 90, wF: 88, wB: 30, ch: -78, chW: 19 };
+function isleSmax(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * 0.25; }
+// How far out from the island's coast (negative: ashore). On the beach by the breach it is exactly s − shore.
+function isleD(s, l, cl) {
+  return isleSmax(isleSmax(s - beachShore(l), ISLE.back - s, ISLE.k), Math.abs(l - cl - ISLE.mc) - ISLE.half, ISLE.k);
+}
+// The lagoon's width there (the reef's inner edge, out from the coast), and the reef flat's
+function isleW(s, m) {
+  const k = Math.min(1, Math.max(0, (s + 130) / 120)), sm = k * k * (3 - 2 * k);
+  return ISLE.wB + (ISLE.wF - ISLE.wB) * sm + 7 * Math.sin(m * 0.027 + 0.6) + 3.5 * Math.sin(m * 0.083 + 2.1);
+}
+function isleRW(m) { return 18 + 4 * Math.sin(m * 0.05 + 1.0); }
+// Within the pass (how far from its middle, across it)
+function isleChan(s, m) { return s > 0 ? Math.abs(m - ISLE.ch + 4 * Math.sin(s * 0.06)) : 1e9; }
+// What's there: 0 ashore, 1 the lagoon, 2 the reef, 3 the pass, 4 the open sea — and the numbers behind it
+function isleZone(s, l, cl) {
+  const m = l - cl, D = isleD(s, l, cl);
+  if (D < 0) return { z: 0, D, R: -1e9, m };
+  const R = D - isleW(s, m), rw = isleRW(m);
+  if (R < 0) return { z: 1, D, R, m };
+  if (R < rw) return { z: isleChan(s, m) < ISLE.chW ? 3 : 2, D, R, m };
+  return { z: 4, D, R, m };
+}
+// The same for a point in the rooms' local coordinates, on the active breach's beach
+function isleAtLocal(h, x, z) {
+  const F = h._frame || (h._frame = beachFrame(h)), w = worldRoot.localToWorld(_isleV.set(x, 0, z));
+  return isleZone((w.x - F.C.x) * F.O.x + (w.z - F.C.z) * F.O.z, w.x * F.L.x + w.z * F.L.z, F.C.dot(F.L));
+}
+const _isleV = new THREE.Vector3();
+// The pass's marks, in the beach frame (s out, m along): at each end of it, a red post on one side and a green on the other
+function passPosts(cl) {
+  const mid = (s) => ISLE.ch - 4 * Math.sin(s * 0.06), out = [];
+  const edge = (inner) => {
+    for (let s = 40; s < 300; s += 0.5) { const m = mid(s), q = isleZone(s, cl + m, cl); if (q.R >= (inner ? 0 : isleRW(m))) return s; }
+    return inner ? 110 : 128;
+  };
+  for (const inner of [false, true]) {
+    const s = edge(inner) + (inner ? -2.5 : 2.5);
+    for (const red of [true, false]) out.push({ s, m: mid(s) + (red ? 1 : -1) * (ISLE.chW - 3.5), red, inner, top: inner ? 3.4 : 4.4 });
+  }
+  return out;
+}
 function waveEdge(l, t) {
   const wph = t / WAVE_T + 0.15 * Math.sin(l * 0.045) + l * 0.006;
   const ph = wph - Math.floor(wph);
-  const amp = 2.6 + 1.2 * (0.5 + 0.5 * Math.sin(l * 0.11 + Math.floor(wph) * 2.399));
+  const amp = 1.5 + 0.8 * (0.5 + 0.5 * Math.sin(l * 0.11 + Math.floor(wph) * 2.399));   // (the lagoon's gentle lap)
   const rx = 1 - ph / 0.3;
   const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
   const run = ph < 0.3 ? 1 - rx * rx : 1 - sm(0.3, 1.0, ph);
@@ -16605,7 +16842,12 @@ const CABIN = { u0: POD.x0 + POD.t, u1: 1.3, v: POD.z - POD.t, R: 0.24, eye: 1.5
 const CABIN_TT = POD.floor + 0.47;                                // the coffee table's top
 const CABIN_TABLE = { u: -0.15, v: 0, hu: 0.58, hv: 0.38 };
 const CABIN_OBS = [[0.72, 1.5, -1.9, 1.9], [-0.62, 0.74, 1.24, 1.9], [-0.62, 0.74, -1.9, -1.24], [-0.75, 0.45, -0.4, 0.4],
-  [-3.1, -1.32, 1.22, 1.9], [-3.1, -1.58, -1.9, -1.2], [-2.4, -2.0, -1.15, -0.75]];
+  [-3.1, -1.32, 1.22, 1.9], [-3.1, -1.58, -1.9, -1.2], [-2.4, -2.0, -1.15, -0.75], [-1.9, -1.6, -1.14, -0.76]];
+// The inside steering position: a wheel on a pedestal forward of the chart table's stool, the chart plotter on top
+// of it; you sit on the stool to steer (eye: above the sole), looking out through the front windows
+const HELM_IN = { u: -2.2, v: -0.95, eye: 1.3, wu: -1.83, wy: 0.86, wr: 0.19, pu: -1.7, py: 1.1 };
+// The radio: a wooden set on the top shelf of the little bookshelf by the chart table
+const RADIO = { u: -1.565, v: -1.74, y: 1.45 };
 const CABIN_BOOK = { u: -0.33, v: 0, pw: 0.28, ph: 0.21 };         // the open sketchbook: a page's width (across) and height (fore and aft)
 const CABIN_READ = { u: -1.1, v: 0 };                              // where you stand to draw in it
 const CABIN_LAMP = [-0.15, 3.58, 0];                               // the lamp's hook
@@ -16895,6 +17137,43 @@ function* tikiCabinJob(out) {
     // the stool
     M.lathe([-2.2, F, -0.95], [[0.17, 0.48], [0.18, 0.5], [0.17, 0.53], [0, 0.535]], 12, jit(TEAK, 0.05));
     for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.4; M.cyl([-2.2 + Math.cos(a) * 0.08, F + 0.48, -0.95 + Math.sin(a) * 0.08], [-2.2 + Math.cos(a) * 0.17, F, -0.95 + Math.sin(a) * 0.17], 0.016, 0.014, 5, TRIM); }
+    // forward of the stool: the steering pedestal, its wheel facing aft, the throttle, the plotter on top (its screen is its own mesh)
+    {
+      const { wu, wy, wr, pu, py, v: hv } = HELM_IN;
+      M.box(-1.74, F + 0.02, hv, 0.26, 0.04, 0.3, DARK);
+      M.box(-1.74, F + (wy + 0.06) / 2, hv, 0.13, wy + 0.06, 0.16, jit(TEAK, 0.04));
+      M.box(-1.74, F + wy + 0.1, hv, 0.18, 0.1, 0.22, jit(TEAK, 0.04));
+      M.cyl([-1.66, F + wy, hv], [wu - 0.02, F + wy, hv], 0.014, 0.014, 8, BRASS);
+      M.cyl([wu + 0.02, F + wy, hv], [wu - 0.05, F + wy, hv], 0.035, 0.03, 10, BRASS, true);
+      M.torus([wu, F + wy, hv], wr, 0.013, 'x', 24, 6, jit(TEAK, 0.05));
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4, cy = Math.cos(a), sz = Math.sin(a);
+        M.cyl([wu, F + wy + cy * 0.03, hv + sz * 0.03], [wu, F + wy + cy * (wr + 0.075), hv + sz * (wr + 0.075)], 0.009, 0.006, 5, jit(TEAK, 0.05));
+        M.ell([wu, F + wy + cy * (wr + 0.085), hv + sz * (wr + 0.085)], 0.012, 0.016, 0.012, jit(TEAK, 0.05), 6, 4);
+      }
+      // the throttle lever, a small compass
+      M.box(-1.7, F + wy + 0.16, hv + 0.12, 0.06, 0.02, 0.05, DARK);
+      M.cyl([-1.7, F + wy + 0.17, hv + 0.12], [-1.76, F + wy + 0.26, hv + 0.12], 0.007, 0.007, 5, STEEL);
+      M.ell([-1.76, F + wy + 0.26, hv + 0.12], 0.016, 0.016, 0.016, [0.1, 0.1, 0.1], 6, 4);
+      M.lathe([-1.7, F + wy + 0.15, hv - 0.13], [[0, 0], [0.04, 0], [0.04, 0.025], [0.03, 0.04], [0, 0.042]], 10, [0.12, 0.12, 0.12]);
+      // the plotter's case, tilted back to face you
+      const tl = 0.42, cu = Math.cos(tl), su = Math.sin(tl);
+      M.obox([pu + 0.025 * cu, F + py - 0.025 * su, hv], [0.02 * cu, -0.02 * su, 0], [0.09 * su, 0.09 * cu, 0], [0, 0, 0.14], [0.08, 0.08, 0.09]);
+      M.bar([-1.74, F + wy + 0.15, hv], [pu + 0.03, F + py - 0.06, hv], 0.03, 0.03, [0.08, 0.08, 0.09]);
+    }
+    // on the bookshelf's top shelf: the radio, a wooden set with a dial, two knobs and a telescopic aerial
+    {
+      const { u: ru, v: rv, y: ryy } = RADIO, ry = F + ryy, W = [0.42, 0.24, 0.12];
+      M.box(ru, ry + 0.085, rv, 0.3, 0.17, 0.12, jit(W, 0.04));
+      M.box(ru, ry + 0.172, rv, 0.31, 0.012, 0.13, [0.32, 0.18, 0.08]);
+      M.box(ru - 0.05, ry + 0.09, rv + 0.061, 0.16, 0.1, 0.004, [0.82, 0.74, 0.55]);               // the speaker cloth
+      for (let k = 0; k < 6; k++) M.box(ru - 0.05, ry + 0.05 + k * 0.016, rv + 0.064, 0.15, 0.003, 0.002, [0.5, 0.36, 0.2]);
+      M.box(ru + 0.085, ry + 0.115, rv + 0.061, 0.09, 0.05, 0.004, [0.92, 0.86, 0.66]);              // the dial
+      M.box(ru + 0.085, ry + 0.115, rv + 0.064, 0.002, 0.04, 0.002, [0.7, 0.1, 0.05]);
+      for (const du of [0.06, 0.11]) M.cyl([ru + du, ry + 0.055, rv + 0.06], [ru + du, ry + 0.055, rv + 0.078], 0.016, 0.015, 10, [0.18, 0.12, 0.06], true);
+      M.cyl([ru + 0.12, ry + 0.17, rv - 0.03], [ru + 0.19, ry + 0.4, rv + 0.05], 0.004, 0.0025, 4, STEEL);
+      M.ell([ru + 0.19, ry + 0.4, rv + 0.05], 0.006, 0.006, 0.006, STEEL, 6, 4);
+    }
     // over the chart table: the VHF and its handset; a little bookshelf between the windows
     M.box(X0 + 0.07, T + 0.2, -1.55, 0.12, 0.07, 0.2, [0.1, 0.1, 0.11]);
     M.box(X0 + 0.131, T + 0.205, -1.57, 0.003, 0.028, 0.08, [0.45, 0.9, 0.55]);
@@ -16908,7 +17187,7 @@ function* tikiCabinJob(out) {
       const y = by0 + s * 0.29;
       M.box((bx0 + bx1) / 2, y, bz, bx1 - bx0, 0.02, 0.2, TRIM);
       M.box((bx0 + bx1) / 2, y + 0.06, bz + 0.095, bx1 - bx0, 0.012, 0.012, BRASS);
-      let x = bx0 + 0.02;
+      let x = s === 2 ? bx0 + 0.36 : bx0 + 0.02;          // (the radio has the top shelf's left end)
       while (x < bx1 - 0.05) {
         const w = 0.025 + R() * 0.03, h = 0.17 + R() * 0.07, col = [[0.55, 0.12, 0.1], [0.15, 0.25, 0.45], [0.2, 0.38, 0.25], [0.85, 0.75, 0.5], [0.3, 0.2, 0.12], [0.8, 0.45, 0.15]][Math.floor(R() * 6)];
         M.box(x + w / 2, y + 0.01 + h / 2, bz - 0.01, w - 0.003, h, 0.15 + R() * 0.03, col);
@@ -17101,6 +17380,18 @@ function cabinFinish() {
     pm.position.set(CABIN.u0 + 0.0475, POD.floor + 1.38, -1.12);
     inner.add(pm);
   }
+  // the plotter's screen on the steering pedestal, facing aft and up like its case (the chart drawn on it while you're below)
+  {
+    CB.plot = document.createElement('canvas'); CB.plot.width = 256; CB.plot.height = 160;
+    const g2 = CB.plot.getContext('2d'); g2.fillStyle = '#0d1a2b'; g2.fillRect(0, 0, 256, 160);
+    CB.plotTex = new THREE.CanvasTexture(CB.plot);
+    const tl = 0.42, cu = Math.cos(tl), su = Math.sin(tl);
+    const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.156), extMaterial(CB.plotTex, 0xffffff, { inside: true }));
+    sm.matrixAutoUpdate = false;
+    sm.matrix.makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(su, cu, 0), new THREE.Vector3(-cu, su, 0))
+      .setPosition(HELM_IN.pu + 0.002 * cu, POD.floor + HELM_IN.py - 0.002 * su, HELM_IN.v);
+    inner.add(sm);
+  }
   inner.traverse(m => { m.raycast = () => {}; });
   CB.group.add(inner);
   CB.inner = inner;
@@ -17119,7 +17410,18 @@ function boatLocalToModel(B, x, z) {
   const sx = worldRoot.scale.x < 0 ? -1 : 1, q = boatUV(B, x, z);
   return { u: q.u, v: q.v * sx };
 }
-function boatBob(t) { return 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9); }
+// Her heave: the lagoon's low swell, and outside the reef the long ocean swell lifting her a metre and more
+function boatBob(t) { const k = arsenal.boat ? arsenal.boat.sea || 0 : 0; return 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) + k * (0.42 * Math.sin(t * 0.55 + 0.7) + 0.12 * Math.sin(t * 0.31 + 2.1)); }
+// The helm: ▲▼ (W S, the stick) for way on, ◀▶ (A D, ← →) for the rudder; she carries her way when you let go, and
+// answers the rudder better moving. Out on the open sea, with the trades in her sails, she goes faster.
+function boatHelm(B, dt) {
+  const thr = B.throttle || 0, rud = B.rudder || 0, top = WALK_SPEED * SAIL_SPEED * (1 + 0.35 * (B.sea || 0));
+  if (thr > 0) B.spd = Math.min(B.spd + 2.4 * dt, top * thr);
+  else if (thr < 0) B.spd = Math.max(B.spd - 2.4 * dt, -1.6);
+  else { B.spd *= Math.exp(-dt * 0.35); if (Math.abs(B.spd) < 0.03) B.spd = 0; }
+  const dth = -rud * (0.35 + 0.45 * Math.min(1, Math.abs(B.spd) / 3)) * dt;
+  if (B.spd || dth) sailHelmStep(B, dth, B.spd * dt);
+}
 /* ── Inside her ──
    From the helm, tap the deck pod (or "Go inside"): you step across the aft
    deck and in at the door, and she lies quiet while you're below. Walk about
@@ -17148,7 +17450,7 @@ function leaveCabin() {
   const B = arsenal.boat;
   if (!B || !B.inside || B.tween) return;
   if (SK.open) skHide();
-  B.inside = false;
+  B.inside = false; B.helmIn = false; B.throttle = B.rudder = 0;
   tapWalkTarget = null;
   const ey = POD.floor + CABIN.eye, d = boatModelToLocal(B, POD.x0 - 0.6, 0), th = boatTheta(B) - Math.PI / 2;
   startBoatHop(B, d.x, d.z, 0.5, ey, th + Math.PI, { hop: 0.06, then: () => {
@@ -17187,7 +17489,16 @@ function boatTap(cx, cy) {
   _cabInv.copy(CB.group.matrixWorld).invert();
   _cabRay.copy(raycaster.ray).applyMatrix4(_cabInv);
   if (B.inside) {
-    const T = CABIN_TABLE;
+    const T = CABIN_TABLE, F = POD.floor;
+    // the radio on the bookshelf
+    _cabBox.min.set(RADIO.u - 0.18, F + RADIO.y - 0.02, RADIO.v - 0.24);
+    _cabBox.max.set(RADIO.u + 0.18, F + RADIO.y + 0.3, RADIO.v + 0.24);
+    if (_cabRay.intersectBox(_cabBox, _cabHit)) { radioOpen(); return true; }
+    // the wheel, or the plotter on its pedestal: sit down to steer (or, steering, a look at the chart)
+    _cabBox.min.set(HELM_IN.wu - 0.25, F + 0.5, HELM_IN.v - 0.3);
+    _cabBox.max.set(HELM_IN.pu + 0.14, F + 1.25, HELM_IN.v + 0.3);
+    if (_cabRay.intersectBox(_cabBox, _cabHit)) { if (B.helmIn) chartOpen(); else takeInsideHelm(); return true; }
+    if (B.helmIn) return true;                  // steering: the view is yours to look about, nothing else to tap
     _cabBox.min.set(T.u - T.hu - 0.05, CABIN_TT - 0.08, T.v - T.hv - 0.05);
     _cabBox.max.set(T.u + T.hu + 0.05, CABIN_TT + 0.14, T.v + T.hv + 0.05);
     if (_cabRay.intersectBox(_cabBox, _cabHit)) { openSketchbook(); return true; }
@@ -17201,19 +17512,45 @@ function boatTap(cx, cy) {
   if (_cabRay.intersectBox(_cabBox, _cabHit)) { enterCabin(); return true; }
   return false;
 }
-// The pill at the bottom: "Go inside" at the helm; "Sketchbook" and "Back on deck" below
+// The wheel inside: sit on the chart table's stool, facing forward through the windows, and steer as from the helm
+function takeInsideHelm() {
+  const B = arsenal.boat;
+  if (!B || !B.inside || B.tween || B.helmIn) return;
+  if (SK.open) skHide();
+  tapWalkTarget = null;
+  const p = boatModelToLocal(B, HELM_IN.u, HELM_IN.v), c = camLocal(), th = boatTheta(B) - Math.PI / 2;
+  startBoatHop(B, p.x, p.z, 0.4 + Math.hypot(p.x - c.x, p.z - c.z) / 4, POD.floor + HELM_IN.eye, th, { hop: 0.03, pitch: -0.3, then: () => {
+    B.helmIn = true; B.spd = 0; B.throttle = B.rudder = 0;
+    boatUI();
+    if (!arsenal.helmInHinted) {
+      arsenal.helmInHinted = true;
+      flashCustomHint(hasTouch ? 'at the wheel — ▲ for way on · ◀ ▶ to steer · the plotter shows where she is'
+                               : 'at the wheel — W / ▲ for way on · A D / ◀ ▶ to steer · the plotter shows where she is', 5200);
+    }
+  } });
+}
+function leaveInsideHelm() {
+  const B = arsenal.boat;
+  if (!B || !B.helmIn || B.tween) return;
+  B.helmIn = false; B.throttle = B.rudder = 0; B.spd = 0;
+  const p = boatModelToLocal(B, -2.2, -0.42), th = boatTheta(B) - Math.PI / 2;
+  startBoatHop(B, p.x, p.z, 0.45, POD.floor + CABIN.eye, th, { hop: 0.05 });
+  boatUI();
+}
+// The pill at the bottom: "Go inside" at the helm; the wheel, the sketchbook, the radio and "Back on deck" below
 let _boatUIKey = '';
 function boatUI() {
   const B = arsenal.boat;
-  const key = !B || !arsenal.outside || !B.aboard || B.tween ? '' : B.inside ? 'in' : 'helm';
+  const key = !B || !arsenal.outside || !B.aboard || B.tween ? '' : B.inside ? (B.helmIn ? 'wheel' : 'in') : 'helm';
   if (key === _boatUIKey) return;
   _boatUIKey = key;
   const el = document.getElementById('boat-ui');
   if (!el) return;
   el.classList.toggle('show', !!key);
-  document.getElementById('boat-in').style.display = key === 'helm' ? '' : 'none';
-  document.getElementById('boat-sketch').style.display = key === 'in' ? '' : 'none';
-  document.getElementById('boat-out').style.display = key === 'in' ? '' : 'none';
+  const vis = { 'boat-in': key === 'helm', 'boat-wheel': key === 'in', 'boat-sketch': key === 'in', 'boat-unwheel': key === 'wheel',
+    'boat-radio': !!key, 'boat-out': key === 'in' };
+  for (const id in vis) { const b = document.getElementById(id); if (b) b.style.display = vis[id] ? '' : 'none'; }
+  fishUI();
 }
 function setupBoatUI() {
   const on = (id, fn) => {
@@ -17224,9 +17561,928 @@ function setupBoatUI() {
   on('boat-in', enterCabin);
   on('boat-out', leaveCabin);
   on('boat-sketch', openSketchbook);
+  on('boat-wheel', takeInsideHelm);
+  on('boat-unwheel', leaveInsideHelm);
+  on('boat-radio', radioOpen);
+  setupSeaUI();
   // a drawing in progress is kept if the page is put away
   window.addEventListener('pagehide', () => { if (SK.open) skSave(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && SK.open) skSave(); });
+}
+
+/* ── At sea: the chart, the radio, the rod ──
+   The chart is drawn from the same island the beach shader paints (isleZone):
+   the coast, the lagoon shaded by depth with its contours, the reef drying
+   green with the breakers along its outer edge, the pass between its posts,
+   the open sea; the cathedral from its own rooms; north up, a scale, a
+   compass. On it, live: where she is and where she's been, and where you are.
+   A small round one in the corner (tap it for the whole chart), and on the
+   plotter by the inside wheel. Its picture is worked out a few rows a frame,
+   once per breach. The radio streams stations through radio.garden. And a
+   rod: cast, wait for the float to go under, strike, then play the fish in,
+   reeling between its runs and easing off while it runs; what bites depends
+   on where the float is: the lagoon, the reef and the pass, or the open sea. */
+function isleAtWorld(h, wx, wz) {
+  const F = h._frame || (h._frame = beachFrame(h));
+  return isleZone((wx - F.C.x) * F.O.x + (wz - F.C.z) * F.O.z, wx * F.L.x + wz * F.L.z, F.C.dot(F.L));
+}
+// a beach-frame point (s out, m along) to world x, z
+function isleToWorld(F, s, m) { return { x: F.C.x + F.O.x * s + F.L.x * m, z: F.C.z + F.O.z * s + F.L.z * m }; }
+function bearingDeg(dx, dz) { return ((Math.atan2(dx, -dz) * 180 / Math.PI) + 360) % 360; }
+const ZONE_NAME = ['on the island', 'in the lagoon', 'on the reef', 'in the pass', 'on the open sea'];
+
+const CHART = { N: 448, half: 520, hole: null, sx: 0, job: null, base: null, x0: 0, z0: 0, posts: null, track: [], trackT: 0,
+  miniT: 0, plotT: 0, fullT: 0, open: false, mini: null, full: null };
+function* chartBaseJob(h) {
+  const N = CHART.N, F = h._frame || (h._frame = beachFrame(h)), cl = F.C.dot(F.L);
+  const c = isleToWorld(F, -30, ISLE.mc);
+  const x0 = c.x - CHART.half, z0 = c.z - CHART.half, st = 2 * CHART.half / N;
+  const band = new Int8Array(N * N), brk = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) {
+    const wz = z0 + (j + 0.5) * st;
+    for (let i = 0; i < N; i++) {
+      const wx = x0 + (i + 0.5) * st, s = (wx - F.C.x) * F.O.x + (wz - F.C.z) * F.O.z, l = wx * F.L.x + wz * F.L.z;
+      const q = isleZone(s, l, cl), k = j * N + i;
+      let b;
+      if (q.z === 0) b = q.D > -9 ? -2 : -3;
+      else if (q.z === 2) { b = -1; if (q.R > isleRW(q.m) - 3.5) brk[k] = 1; }
+      else {
+        let d;
+        if (q.z === 1) {
+          const f = Math.min(1, q.D / Math.max(1, q.D - q.R));
+          d = 0.6 + 11 * Math.pow(Math.sin(Math.PI * f), 0.8);
+          if (vn3(s * 0.05, 0.5, q.m * 0.05) > 0.67 && f > 0.2 && f < 0.85) d = Math.min(d, 1.5);   // coral heads
+        } else if (q.z === 3) { const dc = Math.min(1, isleChan(s, q.m) / ISLE.chW); d = 4 + 14 * (1 - dc * dc) + Math.max(0, q.R) * 0.25; }
+        else d = 6 + (q.R - isleRW(q.m)) * 1.2;
+        b = d < 2 ? 0 : d < 5 ? 1 : d < 10 ? 2 : d < 20 ? 3 : 4;
+      }
+      band[k] = b;
+    }
+    if ((j & 15) === 15) yield;
+  }
+  const cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const cx = cv.getContext('2d'), img = cx.createImageData(N, N), px = img.data;
+  const PAL = { '-3': [232, 219, 168], '-2': [244, 233, 198], '-1': [178, 202, 152], 0: [140, 192, 220], 1: [166, 208, 229], 2: [193, 224, 236], 3: [218, 237, 243], 4: [245, 243, 234] };
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const k = j * N + i, b = band[k], br = i + 1 < N ? band[k + 1] : b, bd = j + 1 < N ? band[k + N] : b;
+      let c = PAL[b];
+      if (br !== b || bd !== b) {
+        const o = br !== b ? br : bd, land = b <= -2, oland = o <= -2;
+        if (land !== oland) c = [92, 80, 60];                                   // the coast
+        else if (b === -1 || o === -1) c = [118, 146, 112];                      // the reef's edge
+        else if (!land) c = [c[0] * 0.8, c[1] * 0.84, c[2] * 0.88];              // a depth contour
+      }
+      if (brk[k] && ((i * 7 + j * 3) % 5) < 2) c = [250, 252, 252];              // breakers
+      px[k * 4] = c[0]; px[k * 4 + 1] = c[1]; px[k * 4 + 2] = c[2]; px[k * 4 + 3] = 255;
+    }
+    if ((j & 63) === 63) yield;
+  }
+  cx.putImageData(img, 0, 0);
+  CHART.base = cv; CHART.x0 = x0; CHART.z0 = z0;
+  CHART.posts = passPosts(cl).map(p => Object.assign(isleToWorld(F, p.s, p.m), p));
+  CHART.F = F;
+}
+// draw the chart into ctx (W×H) centred on world (cx, cz) at mpp metres a pixel
+function chartDraw(ctx, W, H, cx, cz, mpp, o) {
+  const B = arsenal.boat, k = CHART.N / (2 * CHART.half);
+  ctx.fillStyle = '#f5f3ea'; ctx.fillRect(0, 0, W, H);
+  // the base, its source rect clipped to the image (Safari draws nothing for one that runs off it)
+  let sx = (cx - W / 2 * mpp - CHART.x0) * k, sy = (cz - H / 2 * mpp - CHART.z0) * k, sw = W * mpp * k, sh = H * mpp * k;
+  let dx = 0, dy = 0, dw = W, dh = H;
+  const N = CHART.N, f = W / sw;
+  if (sx < 0) { dx -= sx * f; dw += sx * f; sw += sx; sx = 0; }
+  if (sy < 0) { dy -= sy * f; dh += sy * f; sh += sy; sy = 0; }
+  if (sx + sw > N) { dw -= (sx + sw - N) * f; sw = N - sx; }
+  if (sy + sh > N) { dh -= (sy + sh - N) * f; sh = N - sy; }
+  if (sw > 1 && sh > 1) { ctx.imageSmoothingEnabled = true; ctx.drawImage(CHART.base, sx, sy, sw, sh, dx, dy, dw, dh); }
+  const P = (x, z) => [(x - cx) / mpp + W / 2, (z - cz) / mpp + H / 2], u = o.u || 1;
+  // the cathedral: its rooms, and the spire
+  ctx.fillStyle = 'rgba(70, 60, 50, 0.85)';
+  for (let i = 0; i < 6; i++) {
+    const A = _beachRoomA.value[i], D = _beachRoomB.value[i];
+    if (A.x > 1e4) continue;
+    const ax = D.x, az = D.y, px = -az, pz = ax;
+    ctx.beginPath();
+    for (const [a, b] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) { const q = P(A.x + ax * A.z * a + px * A.w * b, A.y + az * A.z * a + pz * A.w * b); ctx.lineTo(q[0], q[1]); }
+    ctx.fill();
+  }
+  // her track
+  if (CHART.track.length > 1) {
+    ctx.strokeStyle = 'rgba(40, 60, 110, 0.55)'; ctx.lineWidth = 1.2 * u; ctx.setLineDash([4 * u, 3 * u]); ctx.beginPath();
+    for (const p of CHART.track) { const q = P(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  // the pass's posts
+  for (const p of CHART.posts || []) {
+    const q = P(p.x, p.z);
+    ctx.fillStyle = p.red ? '#c0281e' : '#1d7a3a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1 * u;
+    ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(2.2, 3.2 * u), 0, 6.283); ctx.fill(); ctx.stroke();
+  }
+  if (o.labels && CHART.F) {
+    const F = CHART.F, lab = (t, s, m, sz, ang, col) => {
+      const w = isleToWorld(F, s, m), q = P(w.x, w.z);
+      ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(ang || 0);
+      ctx.font = 'italic ' + (sz * u) + 'px Georgia, serif'; ctx.fillStyle = col || 'rgba(40, 50, 70, 0.8)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(t, 0, 0); ctx.restore();
+    };
+    const along = Math.atan2(F.L.z, F.L.x), up = Math.abs(along) > Math.PI / 2 ? along + Math.PI : along;
+    lab('Lagoon', 70, 140, 17, up);
+    lab('Barrier reef', isleW(120, 210) + beachShore(0) + 9, 210, 13, up, 'rgba(60, 80, 50, 0.85)');
+    lab('The Pass', (CHART.posts ? CHART.posts[0].s : 130) + 4, ISLE.ch - 32, 13, 0);
+    lab('Open sea', 230, 60, 20, up);
+    lab('Cathedral', -38, -6, 12, up, 'rgba(70, 55, 40, 0.85)');
+    lab('Windward reef', -188, 40, 12, up, 'rgba(60, 80, 50, 0.85)');
+  }
+  // her, and you
+  if (B && B.placed && B.hole === activeBreach()) {
+    const sxm = worldRoot.scale.x < 0 ? -1 : 1, w = worldRoot.localToWorld(_seaV.set(B.lx, 0, B.lz)), q = P(w.x, w.z);
+    const hx = B.hx * sxm, hz = B.hz, s = Math.max(5, 7 / mpp) * (o.boatK || 1);
+    ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(Math.atan2(hz, hx));
+    ctx.fillStyle = '#16264a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 * u;
+    ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * 0.8, s * 0.6); ctx.lineTo(-s * 0.45, 0); ctx.lineTo(-s * 0.8, -s * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  if (!(B && B.aboard)) {
+    const q = P(camera.position.x, camera.position.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), a = Math.atan2(fz, fx), r = 14 * u;
+    ctx.fillStyle = 'rgba(230, 150, 40, 0.28)';
+    ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.arc(q[0], q[1], r, a - 0.5, a + 0.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e8902a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * u;
+    ctx.beginPath(); ctx.arc(q[0], q[1], 4 * u, 0, 6.283); ctx.fill(); ctx.stroke();
+  }
+  if (o.full) {
+    // a compass rose and a scale
+    const R = 34 * u, X = W - R - 18 * u, Y = R + 18 * u;
+    ctx.strokeStyle = 'rgba(60, 50, 40, 0.7)'; ctx.lineWidth = 1 * u; ctx.beginPath(); ctx.arc(X, Y, R, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = 'rgba(60, 50, 40, 0.85)';
+    ctx.beginPath(); ctx.moveTo(X, Y - R * 0.95); ctx.lineTo(X + R * 0.18, Y); ctx.lineTo(X, Y + R * 0.95); ctx.lineTo(X - R * 0.18, Y); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X, Y - R * 0.95); ctx.lineTo(X + R * 0.18, Y); ctx.lineTo(X - R * 0.18, Y); ctx.closePath(); ctx.fill();
+    ctx.font = 'bold ' + (12 * u) + 'px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('N', X, Y - R - 2 * u);
+    const m100 = 100 / mpp, bx = 18 * u, by = H - 18 * u;
+    ctx.fillStyle = 'rgba(60, 50, 40, 0.85)'; ctx.fillRect(bx, by - 3 * u, m100, 3 * u);
+    ctx.fillStyle = '#fff'; ctx.fillRect(bx + m100 / 2, by - 3 * u, m100 / 2, 3 * u);
+    ctx.strokeStyle = 'rgba(60, 50, 40, 0.85)'; ctx.strokeRect(bx, by - 3 * u, m100, 3 * u);
+    ctx.fillStyle = 'rgba(60, 50, 40, 0.85)'; ctx.font = (11 * u) + 'px Georgia, serif'; ctx.textAlign = 'left'; ctx.fillText('100 m', bx, by - 6 * u);
+  }
+}
+const _seaV = new THREE.Vector3(), _seaV2 = new THREE.Vector3();
+// where she is (world), or null
+function boatWorld() {
+  const B = arsenal.boat;
+  if (!B || !B.placed || B.hole !== activeBreach()) return null;
+  return worldRoot.localToWorld(_seaV2.set(B.lx, 0, B.lz));
+}
+// a line of where things are: her speed and heading, the pass's bearing and distance, the water you're on
+function chartReadout() {
+  const B = arsenal.boat, h = activeBreach(), bw = boatWorld();
+  const me = B && B.aboard && bw ? bw : camera.position, out = [];
+  if (B && B.aboard && bw) {
+    const sx = worldRoot.scale.x < 0 ? -1 : 1;
+    out.push((Math.max(0, B.speed || 0) * 1.944).toFixed(1) + ' kn', 'heading ' + Math.round(bearingDeg(B.hx * sx, B.hz)).toString().padStart(3, '0') + '°');
+  }
+  const P = CHART.posts;
+  if (P && P.length >= 2) {
+    const mx = (P[0].x + P[1].x) / 2, mz = (P[0].z + P[1].z) / 2, d = Math.hypot(mx - me.x, mz - me.z);
+    out.push('the pass ' + (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km') + ' at ' + Math.round(bearingDeg(mx - me.x, mz - me.z)).toString().padStart(3, '0') + '°');
+  }
+  if (h) out.push((B && B.aboard ? 'she is ' : 'you are ') + ZONE_NAME[isleAtWorld(h, me.x, me.z).z]);
+  return out.join(' · ');
+}
+function chartTick(dt, out) {
+  const h = activeBreach();
+  if (out && h && h.cut && (CHART.hole !== h || CHART.sx !== worldRoot.scale.x)) {
+    CHART.hole = h; CHART.sx = worldRoot.scale.x; CHART.base = null; CHART.track = []; CHART.job = chartBaseJob(h);
+  }
+  if (CHART.job) {
+    const t0 = performance.now();
+    while (CHART.job && performance.now() - t0 < 2.5) { if (CHART.job.next().done) CHART.job = null; }
+  }
+  const mini = document.getElementById('minimap');
+  const show = !!(out && CHART.base && !SK.open && !seaPanelOpen());
+  if (mini && mini.classList.contains('show') !== show) mini.classList.toggle('show', show);
+  if (!CHART.base) return;
+  // her track: a point every couple of seconds she's moved
+  const bw = boatWorld();
+  CHART.trackT += dt;
+  if (bw && CHART.trackT > 1.5) {
+    CHART.trackT = 0;
+    const L = CHART.track[CHART.track.length - 1];
+    if (!L || Math.hypot(L[0] - bw.x, L[1] - bw.z) > 3) { CHART.track.push([bw.x, bw.z]); if (CHART.track.length > 500) CHART.track.shift(); }
+  }
+  const now = performance.now();
+  if (show && now - CHART.miniT > 150) {
+    CHART.miniT = now;
+    const ctx = mini.getContext('2d'), W = mini.width, B = arsenal.boat, c = B && B.aboard && bw ? bw : camera.position;
+    ctx.save(); ctx.beginPath(); ctx.arc(W / 2, W / 2, W / 2, 0, 6.283); ctx.clip();
+    chartDraw(ctx, W, W, c.x, c.z, 300 / W, { u: W / 120 });
+    ctx.restore();
+  }
+  if (CHART.open && now - CHART.fullT > 250) {
+    CHART.fullT = now;
+    const cv = document.getElementById('chart-canvas'), W = cv.width;
+    chartDraw(cv.getContext('2d'), W, W, CHART.x0 + CHART.half, CHART.z0 + CHART.half, 2 * CHART.half / W, { full: true, labels: true, u: W / 600, boatK: 1.6 });
+    document.getElementById('chart-foot').textContent = chartReadout();
+  }
+  // the plotter by the inside wheel: centred on her
+  const CB = arsenal.cabin, B = arsenal.boat;
+  if (CB && CB.plot && B && B.inside && bw && now - CHART.plotT > 250) {
+    CHART.plotT = now;
+    const pc = CB.plot, ctx = pc.getContext('2d'), W = pc.width, H = pc.height;
+    ctx.save(); ctx.translate(0, 18); chartDraw(ctx, W, H - 18, bw.x, bw.z, 1.4, { u: 0.8, boatK: 1.2 }); ctx.restore();
+    ctx.fillStyle = '#0d1a2b'; ctx.fillRect(0, 0, W, 18);
+    ctx.fillStyle = '#9fe0c8'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    const sx = worldRoot.scale.x < 0 ? -1 : 1;
+    ctx.fillText((Math.max(0, B.speed || 0) * 1.944).toFixed(1) + ' KN   ' + Math.round(bearingDeg(B.hx * sx, B.hz)).toString().padStart(3, '0') + '°', 6, 9);
+    ctx.textAlign = 'right'; ctx.fillText(['ASHORE', 'LAGOON', 'REEF', 'THE PASS', 'OPEN SEA'][B.zone || 0], W - 6, 9);
+    CB.plotTex.needsUpdate = true;
+  }
+}
+function chartOpen() {
+  if (!CHART.base) { flashCustomHint('the chart is still being drawn — a moment', 2000); return; }
+  CHART.open = true; CHART.fullT = 0;
+  const p = document.getElementById('chart-panel'); p.classList.add('show'); p.setAttribute('aria-hidden', 'false');
+  noteUserInput();
+}
+function chartClose() {
+  if (!CHART.open) return;
+  CHART.open = false;
+  const p = document.getElementById('chart-panel'); p.classList.remove('show'); p.setAttribute('aria-hidden', 'true');
+}
+
+/* The radio: radio.garden's stations, streamed through its listen address (it hands
+   the request on to the station's own stream). One <audio>; nothing loads until you
+   choose a station. Walk off out of earshot, or back indoors, and it goes quiet. */
+const RADIO_STATIONS = [
+  { id: 'lWw8pNel', slug: 'kiribati-radio-live', name: 'Kiribati Radio', where: 'Tarawa, Kiribati' },
+  { id: '41xZzhTO', slug: 'wvuv-103-1-fm', name: 'WVUV 103.1', where: 'Pago Pago, American Samoa' },
+  { id: 'YNeGA5ua', slug: 'fip', name: 'FIP', where: 'Paris, France' },
+  { id: 's1JdFz8R', slug: 'bbc-radio-6-music', name: 'BBC Radio 6 Music', where: 'London, UK' },
+  { id: 'FXyhz9Xk', slug: 'bbc-world-service', name: 'BBC World Service', where: 'London, UK' },
+  { id: 'Zk1UxX-Y', slug: 'kexp', name: 'KEXP 90.3', where: 'Seattle, USA' },
+  { id: 'vbFsCngB', slug: 'kutx-fm-98-9', name: 'KUTX 98.9', where: 'Austin, USA' },
+  { id: 'yuBCmvcB', slug: 'wwno3-jazz', name: 'WWNO3 Jazz', where: 'New Orleans, USA' },
+  { id: 'ZhyqK6kK', slug: 'kpoo-fm-89-5', name: 'KPOO 89.5', where: 'San Francisco, USA' },
+];
+const RAD = { audio: null, cur: -1, on: false, built: false, last: 0 };
+try { const r = parseInt(localStorage.getItem('tiki-radio-v1'), 10); if (r >= 0 && r < RADIO_STATIONS.length) RAD.last = r; } catch (e) {}
+function radioStatus(t) { const el = document.getElementById('radio-status'); if (el) el.textContent = t || ''; }
+function radioUI() {
+  const st = RADIO_STATIONS[RAD.cur >= 0 ? RAD.cur : RAD.last];
+  const dial = document.getElementById('radio-dial');
+  dial.classList.toggle('off', !RAD.on);
+  document.getElementById('radio-now').textContent = RAD.on ? st.name : 'Off';
+  document.getElementById('radio-where').textContent = RAD.on ? st.where : 'Choose a station';
+  document.getElementById('radio-power').textContent = RAD.on ? 'Turn off' : 'Turn on';
+  document.getElementById('radio-page').href = 'https://radio.garden/listen/' + st.slug + '/' + st.id;
+  const list = document.getElementById('radio-list');
+  for (let i = 0; i < list.children.length; i++) list.children[i].classList.toggle('on', RAD.on && i === RAD.cur);
+}
+function radioBuild() {
+  if (RAD.built) return;
+  RAD.built = true;
+  const list = document.getElementById('radio-list');
+  RADIO_STATIONS.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = s.name + '<small>' + s.where + '</small>';
+    b.addEventListener('click', (e) => { e.stopPropagation(); radioPlay(i); });
+    list.appendChild(b);
+  });
+}
+function radioOpen() {
+  radioBuild(); radioUI();
+  const p = document.getElementById('radio-panel'); p.classList.add('show'); p.setAttribute('aria-hidden', 'false');
+  noteUserInput();
+}
+function radioClose() {
+  const p = document.getElementById('radio-panel');
+  if (!p || !p.classList.contains('show')) return;
+  p.classList.remove('show'); p.setAttribute('aria-hidden', 'true');
+}
+function radioPlay(i) {
+  const st = RADIO_STATIONS[i];
+  if (!RAD.audio) {
+    const a = RAD.audio = new Audio();
+    a.preload = 'none';
+    a.addEventListener('playing', () => { if (RAD.on) radioStatus('on the air · ' + RADIO_STATIONS[RAD.cur].where); });
+    a.addEventListener('waiting', () => { if (RAD.on) radioStatus('tuning in…'); });
+    a.addEventListener('error', () => {
+      if (!RAD.on) return;
+      RAD.on = false; radioUI();
+      radioStatus('can’t reach ' + RADIO_STATIONS[RAD.cur].name + ' just now — try another, or listen on radio.garden');
+    });
+  }
+  RAD.cur = RAD.last = i; RAD.on = true;
+  try { localStorage.setItem('tiki-radio-v1', String(i)); } catch (e) {}
+  const a = RAD.audio;
+  a.src = 'https://radio.garden/api/ara/content/listen/' + st.id + '/channel.mp3';
+  a.volume = 1;
+  radioStatus('tuning in…');
+  const p = a.play();
+  if (p && p.catch) p.catch(() => { if (RAD.on && RAD.cur === i) { RAD.on = false; radioUI(); radioStatus('the radio wouldn’t start — tap the station again'); } });
+  radioUI();
+}
+function radioStop() {
+  if (!RAD.audio || !RAD.on) { RAD.on = false; return; }
+  RAD.on = false;
+  try { RAD.audio.pause(); RAD.audio.removeAttribute('src'); RAD.audio.load(); } catch (e) {}
+  if (RAD.built) { radioUI(); radioStatus(''); }
+}
+function radioTick() {
+  if (!RAD.on || !RAD.audio) return;
+  const B = arsenal.boat, bw = boatWorld();
+  if (!arsenal.outside || !bw) { radioStop(); return; }
+  if (B.inside) { RAD.audio.volume = 1; return; }
+  const d = Math.hypot(camera.position.x - bw.x, camera.position.z - bw.z);
+  if (d > 90) { radioStop(); flashCustomHint('out of earshot of the radio — it’s off', 2600); return; }
+  RAD.audio.volume = Math.max(0.05, Math.min(1, 1.2 - d / 40));       // (iOS keeps its own volume)
+}
+
+/* The rod. FS.mode: off · ready (rod out) · flying (the float in the air) · wait (it's out;
+   fish come to look) · bite (it's gone under: strike!) · fight · card */
+const FISH = [
+  // the lagoon
+  { name: 'Bonefish', sci: 'Albula glossodonta', z: [1], w: [0.8, 5], K: 1.1, P: 0.85, r: 3, back: '#86959a', belly: '#eef2f3', fin: '#a4adb0', tail: 'fork', dep: 0.22, pat: 'lines', note: 'the grey ghost of the flats' },
+  { name: 'Picasso triggerfish', sci: 'Rhinecanthus aculeatus', z: [1], w: [0.15, 0.5], K: 3, P: 0.35, r: 2.5, back: '#bfa782', belly: '#f1e8d2', fin: '#d8c8a8', tail: 'trunc', dep: 0.5, pat: 'picasso', note: 'humuhumu, for short' },
+  { name: 'Bullethead parrotfish', sci: 'Chlorurus spilurus', z: [1, 2], w: [0.3, 1.8], K: 1.5, P: 0.5, r: 2, back: '#2c9c8c', belly: '#86d2bd', fin: '#d77fae', tail: 'trunc', dep: 0.36, pat: 'scales', note: 'it grinds coral into the lagoon’s sand' },
+  { name: 'Yellowstripe goatfish', sci: 'Mulloidichthys flavolineatus', z: [1], w: [0.15, 0.7], K: 1.0, P: 0.35, r: 2, back: '#cfd4cf', belly: '#f4f2ea', fin: '#e8e2c8', tail: 'fork', dep: 0.22, pat: 'ystripe', note: 'it feels for food in the sand with its barbels' },
+  // the reef and the pass
+  { name: 'Bluefin trevally', sci: 'Caranx melampygus', z: [2, 3], w: [1.5, 8], K: 1.7, P: 1.0, r: 3, jump: 0.1, back: '#476f86', belly: '#ccd7dc', fin: '#2f7dd0', tail: 'fork', dep: 0.36, pat: 'speckle', note: 'it hunts the edge of the reef' },
+  { name: 'Peacock grouper', sci: 'Cephalopholis argus', z: [2, 3, 1], w: [0.4, 2.5], K: 1.4, P: 0.7, r: 2, back: '#3a2f3a', belly: '#4f3d44', fin: '#40323c', tail: 'round', dep: 0.32, pat: 'bluespots', note: 'roi, in the islands' },
+  { name: 'Two-spot red snapper', sci: 'Lutjanus bohar', z: [2, 3], w: [1.5, 9], K: 1.6, P: 0.9, r: 2, back: '#a8443a', belly: '#e3957f', fin: '#8f332c', tail: 'fork', dep: 0.36, pat: 'twospot', note: 'a deep-reef fish come up to feed' },
+  { name: 'Giant trevally', sci: 'Caranx ignobilis', z: [3, 2], w: [8, 45], K: 1.9, P: 1.6, r: 0.5, jump: 0.05, back: '#5b646b', belly: '#d2d6d6', fin: '#3a4046', tail: 'fork', dep: 0.4, pat: 'plain', note: 'the bully of the pass' },
+  // the open sea
+  { name: 'Mahi-mahi', sci: 'Coryphaena hippurus', z: [4], w: [3, 20], K: 0.8, P: 1.1, r: 3, jump: 0.6, back: '#1d9070', belly: '#f2d24a', fin: '#2a8fb0', tail: 'fork', dep: 0.26, pat: 'mahi', blunt: true, note: 'gold and green and blue, and it jumps' },
+  { name: 'Yellowfin tuna', sci: 'Thunnus albacares', z: [4], w: [8, 70], K: 1.6, P: 1.5, r: 2, back: '#1c2e58', belly: '#e1e6ea', fin: '#f2c21b', tail: 'lunate', dep: 0.3, pat: 'tuna', note: 'ahi' },
+  { name: 'Wahoo', sci: 'Acanthocybium solandri', z: [4], w: [7, 40], K: 0.6, P: 1.4, r: 1.5, back: '#1f4e78', belly: '#d2dade', fin: '#1d3f63', tail: 'lunate', dep: 0.14, pat: 'bars', note: 'ono — the fastest fish out here' },
+  { name: 'Skipjack tuna', sci: 'Katsuwonus pelamis', z: [4, 3], w: [1.5, 8], K: 1.7, P: 0.9, r: 3, back: '#2a3f6c', belly: '#e4e7eb', fin: '#2a3550', tail: 'lunate', dep: 0.3, pat: 'skip', note: 'aku; they run in schools' },
+  { name: 'Blue marlin', sci: 'Makaira nigricans', z: [4], w: [80, 320], K: 0.5, P: 2.2, r: 0.15, jump: 0.8, back: '#1a3160', belly: '#dce3eb', fin: '#1b2c52', tail: 'lunate', dep: 0.22, pat: 'marlin', bill: true, release: true, note: 'a fish like this goes back to the sea' },
+];
+const FISH_WHERE = ['ashore', 'in the lagoon', 'on the reef', 'in the pass', 'on the open sea'];
+const FS = { mode: 'off', reel: false, built: false, rod: null, bob: null, line: null, jumpM: null, bx: 0, bz: 0, by: 0,
+  fly: null, sp: null, approach: null, nib: 0, nibT: 0, biteAt: 0, biteEnd: 0, f: null, jump: null, ringI: 0, catch: null,
+  ambient: [], hinted: false, swing: 0, castZone: 1 };
+function fishLog() { try { return JSON.parse(localStorage.getItem('tiki-catch-log-v1') || '[]'); } catch (e) { return []; } }
+function fishRing(x, z, w) { _beachRings.value[FS.ringI++ & 3].set(x, z, _beachTime.value, w); }
+// the rod, the float, the line and a leaping fish: built the first time the rod comes out
+function fishBuild() {
+  if (FS.built) return;
+  FS.built = true;
+  const mat = arsenal.birds.mat, mk = (M) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(M.P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(M.N, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(M.U, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(M.C, 3));
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.raycast = () => {}; return m;
+  };
+  // the rod: cork grip, a reel, a tapering blank with its guides (built from the butt, along +y then out)
+  const R = tikiMB(), tip = [0.3, 0.86, -1.72];
+  R.cyl([0, -0.06, 0.03], [0.03, 0.16, -0.25], 0.016, 0.014, 8, [0.62, 0.48, 0.32]);
+  R.cyl([0.03, 0.16, -0.25], tip, 0.009, 0.0025, 6, [0.14, 0.15, 0.17]);
+  R.cyl([0.016, 0.03, -0.12], [0.016, -0.03, -0.11], 0.004, 0.004, 4, [0.6, 0.6, 0.62]);
+  R.cyl([-0.012, -0.045, -0.105], [0.044, -0.045, -0.105], 0.032, 0.032, 12, [0.72, 0.72, 0.74], true);
+  for (let k = 1; k <= 4; k++) {
+    const t = k / 5, p = [0.03 + (tip[0] - 0.03) * t, 0.16 + (tip[1] - 0.16) * t, -0.25 + (tip[2] + 0.25) * t];
+    R.cyl(p, [p[0], p[1] - 0.025 * (1 - t * 0.5), p[2]], 0.002, 0.002, 4, [0.7, 0.7, 0.72]);
+  }
+  FS.rod = mk(R); FS.rodTip = new THREE.Vector3(tip[0], tip[1], tip[2]);
+  FS.rodG = new THREE.Group(); FS.rodG.add(FS.rod); FS.rodG.position.set(0.24, -0.42, -0.34); FS.rodG.visible = false;
+  if (camera.parent !== scene) addToRawScene(camera);
+  camera.add(FS.rodG);
+  // the float: red over white, a little antenna
+  const F = tikiMB();
+  F.lathe([0, -0.09, 0], [[0, 0], [0.05, 0.03], [0.07, 0.08], [0.07, 0.09]], 10, [0.95, 0.95, 0.92]);
+  F.lathe([0, 0, 0], [[0.07, 0], [0.065, 0.04], [0.04, 0.07], [0, 0.08]], 10, [0.9, 0.12, 0.08]);
+  F.cyl([0, 0.07, 0], [0, 0.2, 0], 0.006, 0.004, 4, [0.95, 0.85, 0.2]);
+  FS.bob = mk(F); FS.bob.scale.setScalar(1.3); FS.bob.visible = false;
+  // the line: a ribbon turned to face you, rewritten each frame
+  const NL = 20, lp = new Float32Array(NL * 12 * 3), ln = new Float32Array(NL * 12 * 3), lc = new Float32Array(NL * 12 * 3), lu = new Float32Array(NL * 12 * 2);
+  for (let i = 0; i < NL * 12; i++) { ln[i * 3 + 1] = 1; lc[i * 3] = 0.86; lc[i * 3 + 1] = 0.87; lc[i * 3 + 2] = 0.84; }
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('normal', new THREE.BufferAttribute(ln, 3));
+  lg.setAttribute('uv', new THREE.BufferAttribute(lu, 2)); lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+  FS.line = new THREE.Mesh(lg, mat); FS.line.frustumCulled = false; FS.line.raycast = () => {}; FS.line.visible = false; FS.lineN = NL;
+  // a fish to leap: a body of ellipse sections, a tail and fins; recoloured for each species
+  const ST = 14, RS = 10, P = [], Nn = [], C = [], U = [], ys = [];
+  const prof = (t) => Math.max(0.09, Math.pow(Math.sin(Math.PI * Math.pow(t, 0.85)), 0.7));
+  const ring = (i) => { const t = i / (ST - 1), x = -0.5 + t, r = prof(t) * 0.5; return { x, r }; };
+  const vtx = (x, y, z, nx, ny, nz, yn) => { P.push(x, y, z); Nn.push(nx, ny, nz); C.push(1, 1, 1); U.push(0.5, 0.5); ys.push(yn); };
+  for (let i = 0; i < ST - 1; i++) {
+    const a = ring(i), b = ring(i + 1);
+    for (let j = 0; j < RS; j++) {
+      const t0 = j / RS * 6.283, t1 = (j + 1) / RS * 6.283;
+      const q = [[a, t0], [b, t0], [b, t1], [a, t0], [b, t1], [a, t1]];
+      for (const [r, t] of q) { const cy = Math.cos(t), sz = Math.sin(t); vtx(r.x, cy * r.r, sz * r.r * 0.42, 0, cy, sz, cy); }
+    }
+  }
+  const fin = (pts, yn) => { for (const p of pts) vtx(p[0], p[1], 0, 0, 0, 1, yn); for (const p of [pts[0], pts[2], pts[1]]) vtx(p[0], p[1], 0, 0, 0, -1, yn); };
+  fin([[-0.48, 0.03], [-0.72, 0.32], [-0.6, 0]], 2); fin([[-0.48, -0.03], [-0.6, 0], [-0.72, -0.32]], 2);
+  fin([[0.12, 0.2], [-0.15, 0.36], [-0.2, 0.16]], 2); fin([[-0.05, -0.17], [-0.2, -0.26], [-0.25, -0.12]], 2);
+  const jg = new THREE.BufferGeometry();
+  jg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); jg.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
+  jg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); jg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  FS.jumpM = new THREE.Mesh(jg, mat); FS.jumpM.frustumCulled = false; FS.jumpM.raycast = () => {}; FS.jumpM.visible = false; FS.jumpYs = ys;
+  FS.jumpM.rotation.order = 'YZX';
+  const G = arsenal.birds.group; G.add(FS.bob); G.add(FS.line); G.add(FS.jumpM);
+}
+const hex3 = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+function fishColour(sp) {
+  const c = FS.jumpM.geometry.attributes.color, ys = FS.jumpYs;
+  const bk = hex3(sp.back), be = hex3(sp.belly), fi = hex3(sp.fin);
+  for (let i = 0; i < ys.length; i++) {
+    const y = ys[i], col = y > 1.5 ? fi : (() => { const k = Math.min(1, Math.max(0, (y + 0.15) / 0.5)); return [be[0] + (bk[0] - be[0]) * k, be[1] + (bk[1] - be[1]) * k, be[2] + (bk[2] - be[2]) * k]; })();
+    c.array[i * 3] = col[0]; c.array[i * 3 + 1] = col[1]; c.array[i * 3 + 2] = col[2];
+  }
+  c.needsUpdate = true;
+}
+// Can the rod come out here? On deck, or on the beach within a few steps of the water
+function fishCan() {
+  const B = arsenal.boat, h = activeBreach();
+  if (!arsenal.outside || !h || !arsenal.birds || SK.open) return false;
+  if (B && B.tween) return false;
+  if (B && B.aboard) return !B.inside;
+  return isleAtWorld(h, camera.position.x, camera.position.z).D > -8;
+}
+function fishGo() {
+  if (!fishCan()) return;
+  fishBuild();
+  FS.mode = 'ready'; FS.rodG.visible = true; FS.swing = 0;
+  if (!FS.hinted) {
+    FS.hinted = true;
+    flashCustomHint(hasTouch ? 'the rod — Cast to throw the float · when it goes under, Strike! · then hold to reel, keeping the line in the green'
+                             : 'the rod — F to cast · when the float goes under, F to strike · then hold F to reel, keeping the line in the green', 6000);
+  }
+  fishUI();
+}
+function fishPutAway(quiet) {
+  if (FS.mode === 'off') return;
+  FS.mode = 'off'; FS.reel = false; FS.f = null; FS.approach = null;
+  if (FS.built) { FS.rodG.visible = false; FS.bob.visible = false; FS.line.visible = false; FS.jumpM.visible = false; }
+  for (const v of _beachFish.value) v.set(1e5, 1e5, 0, 0);
+  FS.ambient = [];
+  const p = document.getElementById('fish-panel');
+  if (p) { p.classList.remove('show'); p.setAttribute('aria-hidden', 'true'); }
+  if (!quiet) noteUserInput();
+  fishUI();
+}
+function fishTipWorld(out) { return out.copy(FS.rodTip).applyMatrix4(FS.rod.matrixWorld); }
+function fishCast() {
+  if (FS.mode !== 'ready') return;
+  const h = activeBreach(), B = arsenal.boat;
+  if (!h) return;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), aboard = B && B.aboard, far = aboard ? 18 + Math.random() * 7 : 13 + Math.random() * 6;
+  let tx = 0, tz = 0, ok = false;
+  for (const k of [1, 0.8, 0.62, 0.45]) {
+    tx = camera.position.x + fx * far * k; tz = camera.position.z + fz * far * k;
+    const q = isleAtWorld(h, tx, tz);
+    if (q.D > 1.5 && q.z !== 0) { ok = true; break; }
+  }
+  if (!ok) { flashCustomHint('face the water to cast', 2000); return; }
+  camera.updateMatrixWorld();
+  const tip = fishTipWorld(_seaV);
+  FS.fly = { t: 0, delay: 0.24, dur: 0.75 + far * 0.012, fx: tip.x, fy: tip.y, fz: tip.z, tx, tz };
+  FS.mode = 'flying'; FS.swing = 1;
+  FS.bob.visible = true; FS.line.visible = true;
+  noteUserInput(); fishUI();
+}
+function fishReelIn() {
+  if (FS.mode !== 'wait' && FS.mode !== 'bite' && FS.mode !== 'flying') return;
+  FS.mode = 'ready'; FS.approach = null; FS.bob.visible = false; FS.line.visible = false;
+  for (const v of _beachFish.value) v.set(1e5, 1e5, 0, 0);
+  FS.ambient = [];
+  fishUI();
+}
+// the float's settled: decide what's down there, and when it comes
+function fishLanded() {
+  const h = activeBreach(), q = isleAtWorld(h, FS.bx, FS.bz), B = arsenal.boat;
+  FS.castZone = q.z;
+  const pool = FISH.filter(f => f.z.includes(q.z)), tot = pool.reduce((a, f) => a + f.r, 0);
+  let r = Math.random() * tot; FS.sp = pool[0];
+  for (const f of pool) { r -= f.r; if (r <= 0) { FS.sp = f; break; } }
+  const trolling = B && B.aboard && Math.abs(B.spd || 0) > 1.2;
+  FS.biteAt = performance.now() + (trolling ? 2500 + Math.random() * 5000 : 4500 + Math.random() * 9000);
+  FS.approach = null; FS.nib = 0;
+  FS.mode = 'wait';
+  // a few others nosing about (the shader shows them under the surface near you)
+  FS.ambient = [];
+  const n = q.z === 4 ? 1 : 2;
+  for (let i = 0; i < n; i++) { const sp = pool[Math.floor(Math.random() * pool.length)]; FS.ambient.push({ a: Math.random() * 6.28, r: 4 + Math.random() * 5, w: 0.25 + Math.random() * 0.3, L: Math.min(1.4, fishLen(sp, sp.w[0] * 1.5) / 100) }); }
+  fishRing(FS.bx, FS.bz, 1.0);
+  fishUI();
+}
+function fishLen(sp, kg) { return Math.pow(100 * kg * 1000 / sp.K, 1 / 3); }      // cm, from the weight (w = K·L³/100)
+// the action: strike when it's under; hold to reel when it's on
+function fishAct(down) {
+  if (FS.mode === 'fight') { FS.reel = down; if (down) noteUserInput(); return; }
+  if (!down) return;
+  if (FS.mode === 'ready') { fishCast(); return; }
+  if (FS.mode === 'bite') { fishHook(); return; }
+  if (FS.mode === 'wait') {
+    if (FS.approach && FS.approach.at) {
+      // struck at a nibble: it's gone
+      flashCustomHint('too soon — it spooked', 1800);
+      FS.approach.flee = true; FS.biteAt = performance.now() + 5000 + Math.random() * 6000;
+    } else flashCustomHint('nothing yet — wait for the float to go under', 1800);
+  }
+}
+function fishHook() {
+  const sp = FS.sp, u = Math.random(), kg = sp.w[0] + (sp.w[1] - sp.w[0]) * Math.pow(u, 1.8);
+  const P = sp.P * (0.75 + 0.5 * (kg - sp.w[0]) / (sp.w[1] - sp.w[0]));
+  camera.updateMatrixWorld();
+  const tip = fishTipWorld(_seaV), d = Math.hypot(FS.bx - tip.x, FS.bz - tip.z);
+  FS.f = { sp, kg, P, S: 1, d, d0: d, T: 0.3, run: true, runT: 1 + Math.random() * 1.5, rest: 0, ang: Math.atan2(FS.bz - tip.z, FS.bx - tip.x), dir: 0, hiT: 0, loT: 0, jumpCool: 0, ringT: 0, x: FS.bx, z: FS.bz };
+  FS.f.dir = FS.f.ang + (Math.random() - 0.5) * 1.6;
+  FS.mode = 'fight'; FS.reel = false; FS.approach = null;
+  fishRing(FS.bx, FS.bz, 1.2);
+  if (sp.jump && Math.random() < sp.jump) fishJump();
+  flashCustomHint(P > 1.3 ? 'fish on — something big! ease off when it runs' : 'fish on! hold to reel — keep the line in the green', 2600);
+  fishUI();
+}
+function fishJump() {
+  const f = FS.f;
+  if (!f || !FS.jumpM) return;
+  const L = fishLen(f.sp, f.kg) / 100;
+  fishColour(f.sp);
+  FS.jumpM.scale.set(L, L * f.sp.dep / 0.28, L * 0.9);
+  const v = 2.6 + Math.min(3, L * 1.2);
+  const ja = f.ang + (Math.random() < 0.5 ? 1 : -1) * (1.2 + Math.random() * 0.5);     // across the line, so you see it side on
+  FS.jump = { t: 0, dur: 2 * v / 9.8, x: f.x, z: f.z, v, hx: Math.cos(ja), hz: Math.sin(ja), run: 1.2 + L * 0.8 };
+  FS.jumpM.visible = true;
+  fishRing(f.x, f.z, Math.min(1.6, 0.7 + L * 0.4));
+  f.jumpCool = 3.5;
+}
+function fishEnd(msg) {
+  flashCustomHint(msg, 2600);
+  FS.mode = 'ready'; FS.f = null; FS.reel = false;
+  FS.bob.visible = false; FS.line.visible = false;
+  for (const v of _beachFish.value) v.set(1e5, 1e5, 0, 0);
+  FS.ambient = [];
+  fishUI();
+}
+function fishCaught() {
+  const f = FS.f, sp = f.sp, cm = fishLen(sp, f.kg);
+  FS.catch = { sp: sp.name, kg: Math.round(f.kg * 10) / 10, cm: Math.round(cm), where: FISH_WHERE[FS.castZone] || 'in the lagoon', t: Date.now() };
+  FS.mode = 'card'; FS.f = null; FS.reel = false;
+  FS.bob.visible = false; FS.line.visible = false;
+  for (const v of _beachFish.value) v.set(1e5, 1e5, 0, 0);
+  FS.ambient = [];
+  fishCardShow(sp);
+  fishUI();
+}
+function fishCardShow(sp) {
+  const p = document.getElementById('fish-panel'), c = FS.catch;
+  document.getElementById('fish-card-title').textContent = sp ? 'Fish on — and landed!' : 'Catch log';
+  document.getElementById('fish-card-canvas').style.display = sp ? '' : 'none';
+  document.getElementById('fish-card-acts').style.display = sp ? '' : 'none';
+  const txt = document.getElementById('fish-card-txt');
+  if (sp) {
+    fishDraw(document.getElementById('fish-card-canvas'), sp);
+    const lb = (c.kg * 2.2046).toFixed(c.kg < 5 ? 1 : 0), when = new Date(c.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    txt.innerHTML = '<b>' + sp.name + '</b><i>' + sp.sci + '</i> — ' + sp.note + '<br>' + c.kg + ' kg (' + lb + ' lb) · ' + c.cm + ' cm · caught ' + c.where + ', ' + when;
+    document.getElementById('fish-keep').style.display = sp.release ? 'none' : '';
+  } else txt.textContent = '';
+  const log = fishLog(), el = document.getElementById('fish-log');
+  el.classList.toggle('show', !sp);
+  if (!sp) {
+    if (!log.length) el.innerHTML = '<div><span>Nothing yet — cast off the beach, or the deck.</span></div>';
+    else {
+      const big = log.reduce((a, b) => (b.kg > a.kg ? b : a), log[0]);
+      el.innerHTML = '<div><span>' + log.length + ' fish · biggest: ' + big.sp + ', ' + big.kg + ' kg</span></div>' +
+        log.slice().reverse().slice(0, 60).map(e => '<div><span>' + e.sp + ' <small>' + (e.kept ? '' : '(let go)') + '</small></span><span>' + e.kg + ' kg · ' + e.where + '</span></div>').join('');
+    }
+  }
+  p.classList.add('show'); p.setAttribute('aria-hidden', 'false');
+}
+function fishCardClose(keep) {
+  const p = document.getElementById('fish-panel');
+  if (FS.catch) {
+    const log = fishLog(); log.push(Object.assign({ kept: !!keep }, FS.catch));
+    try { localStorage.setItem('tiki-catch-log-v1', JSON.stringify(log.slice(-300))); } catch (e) {}
+    if (!keep) flashCustomHint('back it goes, with a flick of its tail', 2000);
+    FS.catch = null;
+  }
+  p.classList.remove('show'); p.setAttribute('aria-hidden', 'true');
+  if (FS.mode === 'card') FS.mode = fishCan() ? 'ready' : 'off';
+  if (FS.mode === 'off' && FS.built) FS.rodG.visible = false;
+  fishUI();
+}
+// a portrait of the catch, side on, nose to the right
+function fishDraw(cv, sp) {
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a6d80'); g.addColorStop(1, '#0c2733');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalAlpha = 0.06; ctx.fillStyle = '#fff';
+  for (let i = 0; i < 5; i++) { const x = W * (0.1 + i * 0.22); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 46, 0); ctx.lineTo(x - 30, H); ctx.lineTo(x - 76, H); ctx.fill(); }
+  ctx.restore();
+  const L = W * (sp.bill ? 0.6 : 0.74), cx = W * (sp.bill ? 0.44 : 0.5), cy = H * 0.53;
+  const xN = cx + L / 2, xT = cx - L / 2 + L * 0.17, D = Math.min(H * 0.62, L * sp.dep), ped = D * 0.16, tl = L * 0.17;
+  const body = new Path2D();
+  body.moveTo(xN, cy + D * 0.05);
+  body.bezierCurveTo(xN - L * 0.04, cy - D * (sp.blunt ? 0.75 : 0.36), xN - L * 0.3, cy - D * 0.56, xT + L * 0.12, cy - ped * 1.3);
+  body.lineTo(xT, cy - ped); body.lineTo(xT, cy + ped); body.lineTo(xT + L * 0.12, cy + ped * 1.3);
+  body.bezierCurveTo(xN - L * 0.36, cy + D * 0.5, xN - L * 0.06, cy + D * 0.36, xN, cy + D * 0.05);
+  // fins behind the body
+  ctx.fillStyle = sp.fin;
+  const tail = new Path2D();
+  tail.moveTo(xT + 2, cy - ped);
+  if (sp.tail === 'fork') { tail.lineTo(xT - tl, cy - D * 0.6); tail.lineTo(xT - tl * 0.55, cy); tail.lineTo(xT - tl, cy + D * 0.6); }
+  else if (sp.tail === 'lunate') { tail.quadraticCurveTo(xT - tl * 0.4, cy - D * 0.5, xT - tl * 0.95, cy - D * 0.95); tail.quadraticCurveTo(xT - tl * 0.5, cy - D * 0.25, xT - tl * 0.38, cy); tail.quadraticCurveTo(xT - tl * 0.5, cy + D * 0.25, xT - tl * 0.95, cy + D * 0.95); tail.quadraticCurveTo(xT - tl * 0.4, cy + D * 0.5, xT + 2, cy + ped); }
+  else if (sp.tail === 'round') { tail.bezierCurveTo(xT - tl * 0.4, cy - D * 0.36, xT - tl * 0.8, cy - D * 0.22, xT - tl * 0.8, cy); tail.bezierCurveTo(xT - tl * 0.8, cy + D * 0.22, xT - tl * 0.4, cy + D * 0.36, xT + 2, cy + ped); }
+  else { tail.lineTo(xT - tl * 0.8, cy - D * 0.36); tail.lineTo(xT - tl * 0.74, cy + D * 0.36); }
+  tail.lineTo(xT + 2, cy + ped); tail.closePath(); ctx.fill(tail);
+  const top = (t) => cy - D * 0.5 * Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.8;      // the back, roughly, t from the tail (0) to the nose (1)
+  const X = (t) => xT + (xN - xT) * t;
+  ctx.beginPath();
+  if (sp.pat === 'mahi') { ctx.moveTo(X(0.95), top(0.95) + 4); for (let t = 0.95; t >= 0.08; t -= 0.05) ctx.lineTo(X(t), top(t) - D * 0.22 * (0.6 + 0.4 * Math.sin(t * 9))); ctx.lineTo(X(0.06), top(0.06) + 2); }
+  else if (sp.pat === 'marlin') { ctx.moveTo(X(0.82), top(0.82) + 3); ctx.lineTo(X(0.78), top(0.78) - D * 0.95); ctx.quadraticCurveTo(X(0.6), top(0.6) - D * 0.55, X(0.3), top(0.3) - 2); ctx.lineTo(X(0.2), top(0.2) + 2); }
+  else if (sp.pat === 'tuna' || sp.pat === 'skip') { ctx.moveTo(X(0.66), top(0.66) + 3); ctx.lineTo(X(0.6), top(0.6) - D * 0.35); ctx.lineTo(X(0.48), top(0.48) + 2); ctx.moveTo(X(0.42), top(0.42) + 2); ctx.lineTo(X(0.36), top(0.36) - D * (sp.pat === 'tuna' ? 0.55 : 0.2)); ctx.lineTo(X(0.3), top(0.3) + 2); }
+  else if (sp.pat === 'bars') { ctx.moveTo(X(0.78), top(0.78) + 3); ctx.lineTo(X(0.74), top(0.74) - D * 0.3); ctx.lineTo(X(0.45), top(0.45) - D * 0.1); ctx.lineTo(X(0.4), top(0.4) + 2); }
+  else { ctx.moveTo(X(0.7), top(0.7) + 4); ctx.lineTo(X(0.62), top(0.62) - D * 0.2); for (let t = 0.58; t >= 0.26; t -= 0.06) ctx.lineTo(X(t), top(t) - D * (0.1 + 0.04 * (t - 0.26) / 0.32)); ctx.lineTo(X(0.2), top(0.2) + 4); }
+  ctx.closePath(); ctx.fill();
+  // the anal fin, and finlets for the tunas
+  ctx.beginPath(); ctx.moveTo(X(0.42), cy + D * 0.36); ctx.lineTo(X(0.36), cy + D * 0.36 + D * (sp.pat === 'tuna' ? 0.45 : 0.18)); ctx.lineTo(X(0.24), cy + D * 0.22); ctx.closePath(); ctx.fill();
+  if (sp.pat === 'tuna' || sp.pat === 'skip' || sp.pat === 'bars') {
+    ctx.fillStyle = sp.pat === 'tuna' ? '#f2c21b' : sp.fin;
+    for (let k = 0; k < 6; k++) { const t = 0.26 - k * 0.04; for (const sg of [-1, 1]) { const y = sg < 0 ? top(t) + 2 : cy + (cy - top(t)) - 2; ctx.beginPath(); ctx.moveTo(X(t), y); ctx.lineTo(X(t - 0.02), y + sg * D * 0.06); ctx.lineTo(X(t - 0.035), y); ctx.fill(); } }
+  }
+  // the body: back to belly, then its markings
+  ctx.save(); ctx.clip(body);
+  const bg = ctx.createLinearGradient(0, cy - D * 0.5, 0, cy + D * 0.5);
+  bg.addColorStop(0, sp.back); bg.addColorStop(0.5, sp.pat === 'mahi' ? '#5fb36a' : sp.back); bg.addColorStop(0.62, sp.belly); bg.addColorStop(1, sp.belly);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const dots = (n, col, r0, r1, y0, y1) => { ctx.fillStyle = col; for (let i = 0; i < n; i++) { const x = xT + rnd() * (xN - xT), y = cy - D * 0.5 + (y0 + rnd() * (y1 - y0)) * D; ctx.beginPath(); ctx.arc(x, y, r0 + rnd() * (r1 - r0), 0, 6.283); ctx.fill(); } };
+  if (sp.pat === 'bluespots') { dots(120, '#0b0b16', 2.6, 3.8, 0, 1); seed = 11; dots(120, '#5fb2ff', 1.5, 2.6, 0, 1); }
+  else if (sp.pat === 'mahi') dots(40, '#1d6fd0', 1.5, 3, 0.1, 0.7);
+  else if (sp.pat === 'speckle') dots(90, '#14212c', 0.8, 1.8, 0.02, 0.5);
+  else if (sp.pat === 'bars') { ctx.fillStyle = 'rgba(25, 45, 110, 0.75)'; for (let k = 0; k < 22; k++) { const x = xT + (k + 0.5) / 22 * (xN - xT) * 0.9; ctx.fillRect(x, cy - D * 0.6, 5, D * 0.95); } }
+  else if (sp.pat === 'skip') { ctx.strokeStyle = 'rgba(30, 40, 70, 0.7)'; ctx.lineWidth = 3; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(X(0.12), cy + D * (0.08 + k * 0.08)); ctx.quadraticCurveTo(X(0.5), cy + D * (0.12 + k * 0.09), X(0.85), cy + D * (0.02 + k * 0.06)); ctx.stroke(); } }
+  else if (sp.pat === 'tuna') { ctx.fillStyle = 'rgba(242, 194, 27, 0.55)'; ctx.fillRect(X(0.1), cy - D * 0.06, X(0.86) - X(0.1), D * 0.1); }
+  else if (sp.pat === 'ystripe') { ctx.fillStyle = '#f2d23a'; ctx.fillRect(X(0.05), cy - D * 0.08, X(0.9) - X(0.05), D * 0.14); }
+  else if (sp.pat === 'twospot') { ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; for (const t of [0.42, 0.62]) { ctx.beginPath(); ctx.ellipse(X(t), cy - D * 0.3, D * 0.06, D * 0.04, 0, 0, 6.283); ctx.fill(); } }
+  else if (sp.pat === 'marlin') { ctx.strokeStyle = 'rgba(130, 190, 255, 0.6)'; ctx.lineWidth = 4; for (let k = 0; k < 14; k++) { const x = X(0.12 + k * 0.05); ctx.beginPath(); ctx.moveTo(x, cy - D * 0.6); ctx.lineTo(x - 6, cy + D * 0.15); ctx.stroke(); } }
+  else if (sp.pat === 'scales') { ctx.strokeStyle = 'rgba(10, 70, 60, 0.35)'; ctx.lineWidth = 1.5; for (let y = cy - D * 0.5; y < cy + D * 0.5; y += 9) for (let x = xT; x < xN; x += 12) { ctx.beginPath(); ctx.arc(x + ((y / 9) % 2) * 6, y, 6, -1.2, 1.2); ctx.stroke(); } }
+  else if (sp.pat === 'lines') { ctx.strokeStyle = 'rgba(60, 70, 80, 0.35)'; ctx.lineWidth = 1.5; for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.moveTo(X(0.05), cy - D * (0.42 - k * 0.07)); ctx.lineTo(X(0.9), cy - D * (0.36 - k * 0.06)); ctx.stroke(); } }
+  else if (sp.pat === 'picasso') {
+    ctx.fillStyle = '#1b1b1b'; ctx.beginPath(); ctx.moveTo(X(0.18), cy - D * 0.1); ctx.lineTo(X(0.5), cy + D * 0.5); ctx.lineTo(X(0.36), cy + D * 0.5); ctx.lineTo(X(0.06), cy); ctx.fill();
+    ctx.strokeStyle = '#3d7fd6'; ctx.lineWidth = 3; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(X(0.82), cy - D * (0.12 - k * 0.07)); ctx.lineTo(X(0.62), cy + D * (0.05 + k * 0.08)); ctx.stroke(); }
+    ctx.fillStyle = '#e8b02a'; ctx.fillRect(X(0.6), cy + D * 0.22, X(0.95) - X(0.6), 4);
+  }
+  // a little light along the back, shadow under
+  const sh = ctx.createLinearGradient(0, cy - D * 0.5, 0, cy + D * 0.5);
+  sh.addColorStop(0, 'rgba(255,255,255,0.18)'); sh.addColorStop(0.35, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.25)');
+  ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  // the gill cover, the pectoral fin, the eye, and the marlin's bill
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(X(0.84) - D * 0.1, cy, D * 0.34, -0.9, 0.9); ctx.stroke();
+  ctx.fillStyle = sp.fin; ctx.globalAlpha = 0.85;
+  ctx.beginPath(); ctx.ellipse(X(0.72), cy + D * 0.08, D * 0.2, D * 0.06, 0.35, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+  if (sp.bill) { ctx.fillStyle = sp.back; ctx.beginPath(); ctx.moveTo(xN - 4, cy - D * 0.06); ctx.lineTo(xN + L * 0.28, cy + D * 0.02); ctx.lineTo(xN - 4, cy + D * 0.1); ctx.fill(); }
+  const er = Math.max(4, D * 0.075), ex = xN - (xN - xT) * 0.1, ey = cy - D * 0.1;
+  ctx.fillStyle = '#f1e7c8'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(ex + er * 0.12, ey, er * 0.62, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + er * 0.3, ey - er * 0.3, er * 0.18, 0, 6.283); ctx.fill();
+}
+// each frame with the rod out
+function fishTick(dt, t) {
+  if (FS.mode === 'off' || !FS.built) return;
+  // walked off inland, went below, or the beach closed: reel in and put it away
+  if (FS.mode !== 'card' && !fishCan()) { fishPutAway(true); return; }
+  const h = activeBreach();
+  camera.updateMatrixWorld();
+  // the rod: a swing on the cast, bowed toward the fish when it's on
+  FS.swing = Math.max(0, FS.swing - dt * 2.2);
+  const f = FS.f;
+  const s1 = FS.swing, sw = s1 > 0.6 ? (1 - s1) / 0.4 * 0.9 : s1 > 0.25 ? 0.9 - (0.6 - s1) / 0.35 * 1.15 : -s1;   // back, then over
+  const bend = f ? f.T * 0.32 : 0, shake = f && f.run ? Math.sin(t * 37) * 0.01 * f.T : 0;
+  FS.rodG.rotation.set(sw - bend + shake, 0, f ? -0.08 * f.T : 0);
+  FS.rodG.updateMatrixWorld(true);
+  const tip = fishTipWorld(_seaV);
+  const now = performance.now();
+  if (FS.mode === 'flying') {
+    const F = FS.fly;
+    if (F.delay > 0) { F.delay -= dt; F.fx = tip.x; F.fy = tip.y; F.fz = tip.z; }       // it goes on the forward swing
+    else F.t = Math.min(1, F.t + dt / F.dur);
+    const e = F.t;
+    FS.bx = F.fx + (F.tx - F.fx) * e; FS.bz = F.fz + (F.tz - F.fz) * e;
+    FS.by = F.fy * (1 - e) + Math.sin(e * Math.PI) * 3.2;
+    if (F.t >= 1) { FS.by = 0; fishLanded(); }
+  } else if (FS.mode === 'wait' || FS.mode === 'bite') {
+    const B = arsenal.boat;
+    // trolling: under way, the float trails astern
+    if (B && B.aboard && Math.abs(B.spd || 0) > 1.2) {
+      const bw = boatWorld(), sx = worldRoot.scale.x < 0 ? -1 : 1, hx = B.hx * sx, hz = B.hz;
+      const ax = bw.x - hx * 24, az = bw.z - hz * 24, k = Math.min(1, dt * 0.8);
+      FS.bx += (ax - FS.bx) * k; FS.bz += (az - FS.bz) * k;
+      if (Math.random() < dt * 1.5) fishRing(FS.bx, FS.bz, 0.35);
+    }
+    if (Math.hypot(FS.bx - tip.x, FS.bz - tip.z) > 60) { fishReelIn(); flashCustomHint('the line came tight — reeled in', 2000); return; }
+    FS.by = 0.02 * Math.sin(t * 2.1) + 0.01 * Math.sin(t * 5.3);
+    // a fish comes to look, nibbles, then takes it
+    if (!FS.approach && now > FS.biteAt - 4000) {
+      const a = Math.random() * 6.28, L = Math.min(1.6, fishLen(FS.sp, FS.sp.w[0] * 1.6) / 100);
+      FS.approach = { x: FS.bx + Math.cos(a) * 7, z: FS.bz + Math.sin(a) * 7, at: 0, nibs: 1 + Math.floor(Math.random() * 3), next: 0, L, flee: false };
+    }
+    const A = FS.approach;
+    if (A) {
+      const dx = FS.bx - A.x, dz = FS.bz - A.z, d = Math.hypot(dx, dz);
+      if (A.flee) {
+        A.x -= dx / (d || 1) * dt * 6; A.z -= dz / (d || 1) * dt * 6;
+        _beachFish.value[0].set(A.x, A.z, Math.atan2(-dz, -dx), A.L);
+        if (d > 12) { FS.approach = null; _beachFish.value[0].set(1e5, 1e5, 0, 0); }
+      } else if (FS.mode === 'bite') {
+        _beachFish.value[0].set(A.x, A.z, Math.atan2(dz, dx), A.L);
+        FS.by = -0.32;
+        if (now > FS.biteEnd) {
+          FS.mode = 'wait'; FS.approach = null; _beachFish.value[0].set(1e5, 1e5, 0, 0);
+          FS.biteAt = now + 6000 + Math.random() * 8000;
+          flashCustomHint('it took the bait and ran — cast again when you like', 2400);
+          fishUI();
+        }
+      } else {
+        if (d > 0.5) { const sp = Math.min(d, dt * (1.2 + d * 0.25)); A.x += dx / d * sp; A.z += dz / d * sp; }
+        else if (!A.at) { A.at = now; A.next = now + 500 + Math.random() * 500; }
+        _beachFish.value[0].set(A.x, A.z, Math.atan2(dz, dx), A.L);
+        if (A.at && now > A.next) {
+          if (A.nibs > 0) { A.nibs--; A.next = now + 600 + Math.random() * 700; FS.nibT = now; fishRing(FS.bx, FS.bz, 0.3); }
+          else {
+            FS.mode = 'bite'; FS.biteEnd = now + 950 + (FS.sp.P < 0.6 ? 250 : 0);
+            fishRing(FS.bx, FS.bz, 0.9);
+            fishUI();
+          }
+        }
+        if (now - FS.nibT < 160) FS.by = -0.07;
+      }
+    }
+    // the others, nosing about
+    FS.ambient.forEach((m, i) => {
+      m.a += dt * m.w / Math.max(1, m.r * 0.3);
+      const x = FS.bx + Math.cos(m.a) * m.r, z = FS.bz + Math.sin(m.a) * m.r;
+      _beachFish.value[1 + i].set(x, z, m.a + Math.PI / 2, m.L);
+    });
+  } else if (FS.mode === 'fight') {
+    const sp = f.sp, reel = FS.reel;
+    f.jumpCool -= dt;
+    if (f.run) {
+      f.runT -= dt;
+      if (f.runT <= 0) { f.run = false; f.rest = 0.8 + Math.random() * 2.2 * (0.4 + f.S); }
+    } else {
+      f.rest -= dt;
+      if (f.rest <= 0) {
+        f.run = true; f.runT = 0.7 + Math.random() * 2.4 * (0.3 + f.S);
+        f.dir = Math.atan2(f.z - tip.z, f.x - tip.x) + (Math.random() - 0.5) * 2.0;
+        if (sp.jump && f.jumpCool <= 0 && Math.random() < sp.jump) fishJump();
+      }
+    }
+    const pw = f.P * (0.3 + 0.7 * f.S), pull = f.run ? pw : pw * 0.25;
+    const target = Math.min(1.3, (reel ? 0.34 : 0.1) + pull * (reel ? 0.42 : 0.2));
+    f.T += (target - f.T) * Math.min(1, dt * 3.5);
+    const take = f.run ? (1.4 + 1.6 * pw) * (reel ? 0.35 : 1) : 0, win = reel ? (f.run ? 0.7 : 2.6) : 0;
+    f.d = Math.max(0, f.d + (take - win) * dt);
+    const inZone = f.T > 0.25 && f.T < 0.75;
+    f.S = Math.max(0, f.S - dt * (inZone ? 0.07 : f.T >= 0.75 ? 0.09 : 0.012) / Math.sqrt(f.P));
+    f.hiT = f.T > 0.98 ? f.hiT + dt : Math.max(0, f.hiT - dt * 2);
+    f.loT = f.T < 0.12 && !reel ? f.loT + dt : 0;
+    // where it is: out along the line, swinging round toward where it's running
+    const toward = f.run ? f.dir : Math.atan2(f.z - tip.z, f.x - tip.x);
+    const da = Math.atan2(Math.sin(toward - f.ang), Math.cos(toward - f.ang));
+    f.ang += Math.max(-dt * 0.5, Math.min(dt * 0.5, da));
+    // it won't run aground: it turns along the edge (close in, it can come up the swash)
+    const lim = f.d < 6 ? -2 : 1.2;
+    let ok = false;
+    for (const off of [0, 0.35, -0.35, 0.8, -0.8]) {
+      const a = f.ang + off, nx = tip.x + Math.cos(a) * f.d, nz = tip.z + Math.sin(a) * f.d;
+      if (isleAtWorld(h, nx, nz).D >= lim) { f.ang = a; f.x = nx; f.z = nz; ok = true; if (off) f.dir = a + off; break; }
+    }
+    if (!ok) f.d = Math.hypot(f.x - tip.x, f.z - tip.z);
+    FS.bx = f.x; FS.bz = f.z; FS.by = -0.12 + 0.05 * Math.sin(t * 9);
+    const L = fishLen(sp, f.kg) / 100;
+    _beachFish.value[0].set(f.x, f.z, f.run ? f.dir : Math.atan2(tip.z - f.z, tip.x - f.x), Math.min(2.2, L * 0.9));
+    f.ringT -= dt;
+    if (f.ringT <= 0) { f.ringT = f.run ? 0.35 : 1.1; fishRing(f.x, f.z, Math.min(1.3, 0.4 + L * 0.5) * (f.run ? 1 : 0.6)); }
+    // the meter
+    document.getElementById('fish-meter-bar').style.width = Math.min(100, f.T * 100).toFixed(1) + '%';
+    document.getElementById('fish-meter-line').style.width = Math.min(100, f.d / Math.max(10, f.d0 * 1.6) * 100).toFixed(1) + '%';
+    document.getElementById('fish-meter-txt').textContent = f.T > 0.85 ? 'ease off!' : f.T < 0.2 ? 'reel!' : f.run ? 'it’s running' : 'tension';
+    const landD = arsenal.boat && arsenal.boat.aboard ? 3.5 : 2.6;
+    if (f.hiT > 0.6) { fishEnd('snap — the line parted'); return; }
+    if (f.d > 140) { fishEnd('it took all the line — snapped'); return; }
+    if (f.loT > 3 && f.S > 0.12) { fishEnd('the line went slack and the hook fell out'); return; }
+    if (f.d < landD) { fishCaught(); return; }
+  }
+  // the leap
+  if (FS.jump) {
+    const J = FS.jump; J.t += dt;
+    const k = J.t / J.dur, y = J.v * J.t - 4.9 * J.t * J.t;
+    FS.jumpM.position.set(J.x + J.hx * J.run * k, Math.max(-0.5, y), J.z + J.hz * J.run * k);
+    FS.jumpM.rotation.set(Math.sin(J.t * 14) * 0.12, Math.atan2(-J.hz, J.hx), Math.atan2(J.v - 9.8 * J.t, J.run / J.dur) * 0.9);
+    if (k >= 1) { FS.jump = null; FS.jumpM.visible = false; fishRing(J.x + J.hx * J.run, J.z + J.hz * J.run, 1.4); }
+  }
+  // the float and the line
+  const out = FS.mode === 'flying' || FS.mode === 'wait' || FS.mode === 'bite' || FS.mode === 'fight';
+  FS.bob.visible = FS.line.visible = out;
+  if (out) {
+    FS.bob.position.set(FS.bx, FS.by, FS.bz);
+    fishLineDraw(tip, FS.mode === 'fight' ? Math.max(0, 0.6 - f.T) * 1.5 : FS.mode === 'flying' ? 0.2 : 0.9);
+  }
+}
+const _lnA = new THREE.Vector3(), _lnB = new THREE.Vector3(), _lnS = new THREE.Vector3(), _lnE = new THREE.Vector3();
+function fishLineDraw(tip, sag) {
+  const N = FS.lineN, pos = FS.line.geometry.attributes.position, a = pos.array, cam = camera.position;
+  const ex = FS.bx, ey = FS.by + 0.12, ez = FS.bz, len = Math.hypot(ex - tip.x, ez - tip.z);
+  const pt = (i, o) => { const t = i / N; return o.set(tip.x + (ex - tip.x) * t, tip.y + (ey - tip.y) * t - sag * len * 0.05 * 4 * t * (1 - t), tip.z + (ez - tip.z) * t); };
+  let w = 0;
+  for (let i = 0; i < N; i++) {
+    pt(i, _lnA); pt(i + 1, _lnB);
+    _lnS.subVectors(_lnB, _lnA); _lnE.subVectors(cam, _lnA);
+    const d = _lnE.length(), hw = Math.max(0.0012, d * 0.0011);
+    _lnE.cross(_lnS).normalize().multiplyScalar(hw);
+    const q = [[_lnA, -1], [_lnB, -1], [_lnB, 1], [_lnA, -1], [_lnB, 1], [_lnA, 1]];
+    for (const [p, sg] of q) { a[w++] = p.x + _lnE.x * sg; a[w++] = p.y + _lnE.y * sg; a[w++] = p.z + _lnE.z * sg; }
+    for (const [p, sg] of [q[0], q[2], q[1], q[3], q[5], q[4]]) { a[w++] = p.x + _lnE.x * sg; a[w++] = p.y + _lnE.y * sg; a[w++] = p.z + _lnE.z * sg; }
+  }
+  pos.needsUpdate = true;
+}
+// Which of the fishing buttons show, and the meter
+let _fishUIKey = '';
+function fishUI() {
+  const can = FS.mode !== 'off' || fishCan();
+  const key = can + ':' + FS.mode;
+  if (key === _fishUIKey) return;
+  _fishUIKey = key;
+  const ui = document.getElementById('sea-ui');
+  if (!ui) return;
+  const m = FS.mode;
+  ui.classList.toggle('show', can && m !== 'card');
+  const vis = { 'fish-go': m === 'off', 'fish-cast': m === 'ready' || m === 'wait' || m === 'bite' || m === 'flying', 'fish-act': m === 'wait' || m === 'bite' || m === 'fight',
+    'fish-log-btn': m === 'off' || m === 'ready', 'fish-stow': m !== 'off' };
+  for (const id in vis) { const b = document.getElementById(id); if (b) b.style.display = vis[id] ? '' : 'none'; }
+  document.getElementById('fish-cast').textContent = m === 'ready' ? 'Cast' : 'Reel in';
+  const act = document.getElementById('fish-act');
+  act.textContent = m === 'fight' ? 'Hold to reel' : 'Strike!';
+  act.classList.toggle('hot', m === 'bite');
+  document.getElementById('fish-stow').textContent = m === 'fight' ? 'Cut the line' : 'Put the rod away';
+  document.getElementById('fish-meter').classList.toggle('show', m === 'fight');
+}
+function seaPanelOpen() {
+  return CHART.open || ['radio-panel', 'fish-panel'].some(id => { const e = document.getElementById(id); return e && e.classList.contains('show'); });
+}
+function seaUIHide() {
+  const ui = document.getElementById('sea-ui'); if (ui) ui.classList.remove('show');
+  const mm = document.getElementById('minimap'); if (mm) mm.classList.remove('show');
+  radioClose(); _fishUIKey = '';
+}
+function updateSea(dt, t) {
+  const out = !!(arsenal.outside && worldRoot && mirrorWorld);
+  chartTick(dt, out);
+  radioTick();
+  fishTick(dt, t);
+  fishUI();
+}
+// F: the rod (out, cast, strike — hold to reel); M: the chart; Esc closes what's open
+function seaKey(e, down) {
+  const k = (e.key || '').toLowerCase();
+  if (down && k === 'escape' && seaPanelOpen()) { chartClose(); radioClose(); if (document.getElementById('fish-panel').classList.contains('show')) fishCardClose(false); return true; }
+  if (!arsenal.outside || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (k === 'f') {
+    if (e.repeat) return true;
+    if (!down) { if (FS.mode === 'fight') FS.reel = false; return true; }
+    if (FS.mode === 'off') fishGo();
+    else if (FS.mode === 'ready') fishCast();
+    else fishAct(true);
+    return true;
+  }
+  if (k === 'm' && down) { if (CHART.open) chartClose(); else chartOpen(); return true; }
+  return false;
+}
+function setupSeaUI() {
+  const on = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); noteUserInput(); fn(); }); };
+  on('fish-go', fishGo);
+  on('fish-cast', () => { if (FS.mode === 'ready') fishCast(); else fishReelIn(); });
+  on('fish-stow', () => { if (FS.mode === 'fight') fishEnd('you cut the line — it’s away'); fishPutAway(); });
+  on('fish-log-btn', () => { FS.catch = null; fishCardShow(null); });
+  on('fish-keep', () => fishCardClose(true));
+  on('fish-release', () => fishCardClose(false));
+  on('fish-card-close', () => fishCardClose(false));
+  on('chart-close', chartClose);
+  on('radio-close', radioClose);
+  on('radio-power', () => { if (RAD.on) radioStop(); else radioPlay(RAD.cur >= 0 ? RAD.cur : RAD.last); });
+  on('minimap', chartOpen);
+  // the strike / reel button acts on press, and reels for as long as it's held
+  const act = document.getElementById('fish-act');
+  if (act) {
+    act.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { act.setPointerCapture(e.pointerId); } catch (er) {} fishAct(true); });
+    const up = (e) => { e.stopPropagation(); fishAct(false); };
+    act.addEventListener('pointerup', up); act.addEventListener('pointercancel', up); act.addEventListener('lostpointercapture', up);
+    act.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  // a tap on a panel's backdrop closes it
+  for (const id of ['chart-panel', 'radio-panel', 'fish-panel']) {
+    const p = document.getElementById(id);
+    if (p) p.addEventListener('click', (e) => { if (e.target === p) { if (id === 'chart-panel') chartClose(); else if (id === 'radio-panel') radioClose(); else fishCardClose(false); } });
+  }
 }
 
 /* ── The sketchbook ──
@@ -17443,6 +18699,10 @@ function skBuild() {
   on('sk-redo', skRedo);
   on('sk-clear', () => { SK.strokes.push({ tool: 'clear' }); SK.redo.length = 0; skDraw(SK.cx, { tool: 'clear' }); SK.dirty = true; skUI(); });
   on('sk-save', skExport);
+  on('sk-send', skSendShow);
+  on('sk-send-cancel', skSendHide);
+  document.getElementById('sk-send-form').addEventListener('submit', skSend);
+  document.getElementById('sk-send-panel').addEventListener('click', (e) => { if (e.target.id === 'sk-send-panel') skSendHide(); });
   window.addEventListener('resize', () => { if (SK.open) skLayout(); });
 }
 function skLayout() {
@@ -17504,6 +18764,92 @@ function skExport() {
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
 }
+/* Send: the page on its paper, as a JPEG attached to an email to Chris, through
+   the same FormSubmit form as the contact page (its address is read from that
+   form, so it lives in one place). The AJAX endpoint first, which says whether
+   it went; failing that, a plain multipart POST into a hidden frame. */
+function skFlatten(w) {
+  const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * SK_H / SK_W);
+  const g = c.getContext('2d');
+  g.fillStyle = SK_PAPER; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(SK.main, 0, 0, c.width, c.height);
+  return c;
+}
+function skSendStatus(msg) { const s = document.getElementById('sk-send-status'); if (s) s.textContent = msg; }
+function skSendShow() {
+  if (!SK.ready) return;
+  const p = document.getElementById('sk-send-panel');
+  document.getElementById('sk-send-thumb').src = skFlatten(640).toDataURL('image/jpeg', 0.82);
+  skSendStatus('');
+  document.getElementById('sk-send-go').disabled = false;
+  p.classList.add('show'); p.setAttribute('aria-hidden', 'false');
+}
+function skSendHide() {
+  const p = document.getElementById('sk-send-panel');
+  if (!p) return;
+  p.classList.remove('show'); p.setAttribute('aria-hidden', 'true');
+  if (document.activeElement && p.contains(document.activeElement)) document.activeElement.blur();
+}
+function skSendOpen() { const p = document.getElementById('sk-send-panel'); return !!(p && p.classList.contains('show')); }
+function skSendNative(action, fields, file) {
+  try {
+    const dt = new DataTransfer(); dt.items.add(file);
+    let fr = document.getElementById('sk-send-frame');
+    if (!fr) { fr = document.createElement('iframe'); fr.name = fr.id = 'sk-send-frame'; fr.style.display = 'none'; fr.setAttribute('aria-hidden', 'true'); document.body.appendChild(fr); }
+    const f = document.createElement('form');
+    f.method = 'POST'; f.action = action; f.enctype = 'multipart/form-data'; f.target = 'sk-send-frame'; f.style.display = 'none';
+    for (const k of Object.keys(fields)) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = fields[k]; f.appendChild(i); }
+    const fi = document.createElement('input'); fi.type = 'file'; fi.name = 'attachment'; fi.files = dt.files; f.appendChild(fi);
+    if (!fi.files || !fi.files.length) return Promise.resolve(false);
+    document.body.appendChild(f);
+    return new Promise((res) => {
+      let done = false;
+      const fin = (ok) => { if (done) return; done = true; f.remove(); res(ok); };
+      fr.onload = () => fin(true);
+      setTimeout(() => fin(true), 20000);
+      f.submit();
+    });
+  } catch (e) { return Promise.resolve(false); }
+}
+async function skSend(e) {
+  if (e) e.preventDefault();
+  if (SK.sending) return;
+  const form = document.getElementById('contact-form'), action = form ? form.action : '';
+  if (!/formsubmit\.co\//.test(action)) { skSendStatus('Sending isn’t set up on this copy of the site — use Save instead.'); return; }
+  const val = (id) => (document.getElementById(id).value || '').trim();
+  const name = val('sk-send-name'), email = val('sk-send-email'), note = val('sk-send-note');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { skSendStatus('That email doesn’t look right — or leave it empty.'); return; }
+  const go = document.getElementById('sk-send-go');
+  SK.sending = true; go.disabled = true; skSendStatus('Sending…');
+  const done = (ok, msg) => {
+    SK.sending = false; skSendStatus(msg);
+    if (ok) { document.getElementById('sk-send-note').value = ''; setTimeout(skSendHide, 1800); skToast('Sent to Chris — thank you'); }
+    else go.disabled = false;
+  };
+  // a bot that fills the hidden field is thanked and nothing goes
+  if (val('sk-send-honey')) { done(true, 'Sent — thank you!'); return; }
+  const page = SK.cur + 1;
+  const blob = await new Promise((r) => skFlatten(SK_W).toBlob(r, 'image/jpeg', 0.9));
+  if (!blob) { done(false, 'The page couldn’t be packed up — try Save instead.'); return; }
+  const file = new File([blob], 'sketchbook-page-' + page + '.jpg', { type: 'image/jpeg' });
+  const fields = {
+    name: name || 'A visitor aboard',
+    message: (note || '(no note)') + '\n\n— drawn in the sketchbook aboard the catamaran, page ' + page + ' (attached)',
+    _subject: 'A sketch from the boat — cbarnickel.art',
+    _template: 'table', _captcha: 'false',
+  };
+  if (email) fields.email = email;
+  try {
+    const fd = new FormData();
+    for (const k of Object.keys(fields)) fd.append(k, fields[k]);
+    fd.append('attachment', file);
+    const res = await fetch(action.replace('formsubmit.co/', 'formsubmit.co/ajax/'), { method: 'POST', body: fd, headers: { Accept: 'application/json' } });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && (data.success === true || data.success === 'true')) { done(true, 'Sent — thank you!'); return; }
+  } catch (err) { /* fall through to the plain form post */ }
+  const ok = await skSendNative(action, fields, file);
+  done(ok, ok ? 'Sent — thank you!' : 'It didn’t go — check the connection, or use Save to keep a copy.');
+}
 // From the cabin: step up to the table, look down at the book, and open it
 function openSketchbook() {
   const B = arsenal.boat;
@@ -17528,6 +18874,7 @@ function skHide() {
   if (!SK.open) return;
   SK.open = false;
   _viewCovered = false;
+  skSendHide();
   if (SK.stroke) { const s = SK.stroke; SK.stroke = null; if (skLayered(s)) SK.lx.clearRect(0, 0, SK_W, SK_H); }
   const el = document.getElementById('sketch');
   el.classList.remove('show'); el.setAttribute('aria-hidden', 'true');
@@ -17535,7 +18882,9 @@ function skHide() {
   skDrawSpread();
 }
 function skKey(e) {
-  const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+  const k = (e.key || '').toLowerCase(), mod = e.metaKey || e.ctrlKey;
+  // typing in the send form: its own keys (Escape puts it away)
+  if (skSendOpen()) { if (k === 'escape') skSendHide(); return; }
   if (k === 'escape') skHide();
   else if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) skRedo(); else skUndo(); }
   else if (mod && k === 'y') { e.preventDefault(); skRedo(); }
@@ -17960,6 +19309,21 @@ function buildReef(B, h) {
     }
   }
 
+  // ── the pass: a red post and a green one either side of its mouth, and a pair at its lagoon end
+  for (const p of passPosts(cl)) {
+    const T = tikiMB(), x = p.s, z = -p.m, top = p.top, col = p.red ? [0.74, 0.11, 0.08] : [0.1, 0.46, 0.22];
+    T.box(x, -0.55, z, 0.9, 0.7, 0.9, [0.36, 0.35, 0.33]);                       // the footing, on the coral
+    T.bar([x, -0.3, z], [x, top, z], 0.24, 0.24, [0.3, 0.28, 0.25]);             // the pile
+    for (const y of [0.5, 0.95]) T.box(x, y, z, 0.27, 0.16, 0.27, [0.85, 0.84, 0.78]);   // white bands at the tide line
+    if (p.red) T.box(x, top + 0.55, z, 0.07, 1.2, 1.2, col);                     // a red square board…
+    else T.tri([x, top - 0.05, z - 0.7], [x, top - 0.05, z + 0.7], [x, top + 1.15, z], col, true);   // …a green triangle
+    T.box(x, top + (p.red ? 1.3 : 1.35), z, 0.22, 0.26, 0.22, [0.95, 0.85, 0.5]); // the light
+    for (let i = 0; i < T.P.length; i++) P.push(T.P[i]);
+    for (let i = 0; i < T.N.length; i++) N.push(T.N[i]);
+    for (let i = 0; i < T.U.length; i++) U.push(T.U[i]);
+    for (let i = 0; i < T.C.length; i++) C.push(T.C[i]);
+  }
+
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
@@ -18210,47 +19574,79 @@ function landBoat(h, end) {
 // along her heading by ds; she stays within reach, and grounds — and you hop
 // off — when the end she's moving toward runs up onto the sand
 function sailHelmStep(B, dth, ds) {
-  const h = B.hole, F = h._frame || (h._frame = beachFrame(h));
-  const shoreAt = (px, pz) => beachShore(worldRoot.localToWorld(_sailW.set(px, 0, pz)).dot(F.L));
-  const hx0 = B.hx, hz0 = B.hz;
-  setBoatTheta(B, boatTheta(B) + dth);
+  const h = B.hole;
+  const hx0 = B.hx, hz0 = B.hz, th0 = boatTheta(B);
+  setBoatTheta(B, th0 + dth);
   let cx = B.lx + B.hx * ds, cz = B.lz + B.hz * ds;
   const f = BOAT_HL - 0.6;
   for (const sg of [1, -1]) {
     const ex = cx + B.hx * f * sg, ez = cz + B.hz * f * sg;
-    const se = breachSL(h, ex, ez).s, se0 = breachSL(h, B.lx + B.hx * f * sg, B.lz + B.hz * f * sg).s;
-    if (se < shoreAt(ex, ez) - 0.8 && se < se0 - 1e-5) {
+    const de = isleAtLocal(h, ex, ez).D, de0 = isleAtLocal(h, B.lx + B.hx * f * sg, B.lz + B.hz * f * sg).D;
+    if (de < -0.8 && de < de0 - 1e-5) {
       B.hx = hx0; B.hz = hz0;
+      // steering from the saloon she just takes the ground and stops; from the helm you run her up and hop off
+      if (B.helmIn) { boatStopped(B, 'sand'); return false; }
       landBoat(h, sg);
       return false;
     }
   }
-  const BB = buildingBox(), mx = (BB.x0 + BB.x1) / 2, mz = (BB.z0 + BB.z1) / 2;
-  const dx = cx - mx, dz = cz - mz, d = Math.hypot(dx, dz);
+  // the reef: she won't go over it — only through the pass
+  if (boatOnReef(B, cx, cz, B.hx, B.hz) && !boatOnReef(B, B.lx, B.lz, hx0, hz0)) {
+    B.hx = hx0; B.hz = hz0;
+    boatStopped(B, 'reef');
+    return false;
+  }
   B.lx = cx; B.lz = cz;
   yaw += dth;                                  // you turn with her
-  const o = helmOffset(B), w = worldRoot.localToWorld(_sailW.set(B.lx + o.x, 0, B.lz + o.z));
-  camera.position.x = w.x; camera.position.z = w.z;
+  boatCamToSpot(B);
   return true;
+}
+// Is any corner of her two hulls (bows and sterns) over the reef flat, out of the pass?
+function boatOnReef(B, cx, cz, hx, hz) {
+  const h = B.hole, sx = worldRoot.scale.x < 0 ? -1 : 1;
+  for (const u of [BOAT_HL - 0.4, -(BOAT_HL - 0.4)]) for (const v of [-TIKI_HZ, TIKI_HZ]) {
+    const x = cx + u * hx - v * sx * hz, z = cz + u * hz + v * sx * hx;
+    if (isleAtLocal(h, x, z).z === 2) return true;
+  }
+  return false;
+}
+// She's brought up short: the way off her, a jolt, and a word about why
+function boatStopped(B, why) {
+  B.spd = why === 'reef' ? -Math.min(0.6, Math.abs(B.spd) * 0.3) : 0;
+  B.jolt = 1;
+  const now = performance.now();
+  if (now - (B.stopHint || 0) < 6000) return;
+  B.stopHint = now;
+  flashCustomHint(why === 'reef' ? 'breakers on the reef — she can’t cross it; the pass is between the red and the green posts (see the chart)'
+                                 : 'she’s touched the sand — back her off, or go out on deck to run her up and land', 4200);
+}
+// Where the camera rides: at the helm aft, or at the wheel inside
+function boatCamToSpot(B) {
+  let px, pz;
+  if (B.helmIn) { const p = boatModelToLocal(B, HELM_IN.u, HELM_IN.v); px = p.x; pz = p.z; }
+  else { const o = helmOffset(B); px = B.lx + o.x; pz = B.lz + o.z; }
+  const w = worldRoot.localToWorld(_sailW.set(px, 0, pz));
+  camera.position.x = w.x; camera.position.z = w.z;
 }
 // Aboard: anywhere on the water within reach; a step onto the sand lands her
 function clampSail(h, x, z, move) {
   const B = arsenal.boat;
   if (B.inside) return clampCabin(h, x, z, move);
-  const F = h._frame || (h._frame = beachFrame(h));
-  const shoreAt = (px, pz) => beachShore(worldRoot.localToWorld(_sailW.set(px, 0, pz)).dot(F.L));
   if (!move) {
     // a tap on the sand: sail in and walk on to it
-    if (breachSL(h, x, z).s < shoreAt(x, z) - 0.3) { B.aboard = false; const r = clampOutside(h, x, z, false); B.aboard = true; return r; }
+    if (isleAtLocal(h, x, z).D < -0.3) { B.aboard = false; const r = clampOutside(h, x, z, false); B.aboard = true; return r; }
   } else {
     // heading in, her bows reach the sand: she's ashore
     const o = helmOffset(B), c = camLocal(), f = BOAT_HL - 0.6;
     const bx = x - o.x + B.hx * f, bz = z - o.z + B.hz * f;
-    const sb = breachSL(h, bx, bz).s, sb0 = breachSL(h, c.x - o.x + B.hx * f, c.z - o.z + B.hz * f).s;
-    if (sb < shoreAt(bx, bz) - 0.8 && sb < sb0 - 1e-4) return landBoat(h, 1);
+    const sb = isleAtLocal(h, bx, bz).D, sb0 = isleAtLocal(h, c.x - o.x + B.hx * f, c.z - o.z + B.hz * f).D;
+    if (sb < -0.8 && sb < sb0 - 1e-4) return landBoat(h, 1);
+    // …and she won't be pushed over the reef
+    if (boatOnReef(B, x - o.x, z - o.z, B.hx, B.hz) && !boatOnReef(B, c.x - o.x, c.z - o.z, B.hx, B.hz)) {
+      boatStopped(B, 'reef');
+      return { x: c.x, z: c.z, roomId: h.room || currentRoomId };
+    }
   }
-  const BB = buildingBox(), mx = (BB.x0 + BB.x1) / 2, mz = (BB.z0 + BB.z1) / 2;
-  const dx = x - mx, dz = z - mz, d = Math.hypot(dx, dz);
   return { x, z, roomId: h.room || currentRoomId };
 }
 const _boatE = new THREE.Euler(0, 0, 0, 'YZX');
@@ -18260,8 +19656,9 @@ function updateSail(dt, t) {
   tikiJobsTick();
   if ((B.aboard || B.tween) && !arsenal.outside) {
     // the beach closed under us (the damage was cleared): back to the start
-    B.aboard = false; B.inside = false; B.tween = null; B.placed = false; camera.position.y = B.baseY;   // (baseY: the walking height)
+    B.aboard = false; B.inside = false; B.helmIn = false; B.tween = null; B.placed = false; camera.position.y = B.baseY;   // (baseY: the walking height)
     if (SK.open) skHide();
+    radioStop(); fishPutAway(true); chartClose();
   }
   const h = activeBreach();
   if (!B.aboard && !B.tween && (!B.placed || B.hole !== h)) {
@@ -18278,9 +19675,18 @@ function updateSail(dt, t) {
     if (T.turn) { yaw = T.y0 + T.dy * e; pitch = T.p0 + (T.p1 - T.p0) * e; }
     if (T.t >= 1) { B.tween = null; camera.position.y = T.ty; B.lastCam = null; if (T.then) T.then(); }
   } else if (B.inside) {
-    // below in the saloon: she lies quiet, and you ride her swell
-    B.spd = B.speed = 0; B.lastCam = null;
-    camera.position.y = POD.floor + CABIN.eye + boatBob(t);
+    B.lastCam = null;
+    if (B.helmIn) {
+      // at the wheel inside: she sails as from the helm, and you ride along at it
+      boatHelm(B, dt);
+      if (B.helmIn) boatCamToSpot(B);
+      B.speed = Math.max(0, B.spd);
+      camera.position.y = POD.floor + HELM_IN.eye + boatBob(t);
+    } else {
+      // below in the saloon: she lies quiet, and you ride her swell
+      B.spd = B.speed = 0;
+      camera.position.y = POD.floor + CABIN.eye + boatBob(t);
+    }
   } else if (B.aboard) {
     const c = camLocal();
     const moved = B.lastCam ? Math.hypot(c.x - B.lastCam.x, c.z - B.lastCam.z) : 0;
@@ -18293,20 +19699,11 @@ function updateSail(dt, t) {
       const a = a0 + Math.max(-dt * 1.0, Math.min(dt * 1.0, da));
       B.hx = Math.cos(a); B.hz = Math.sin(a);
       const o = helmOffset(B); B.lx = c.x - o.x; B.lz = c.z - o.z;
-    } else {
-      // the helm: ▲▼ (W S, the stick) for way on, ◀▶ (A D, ← →) for the rudder;
-      // she carries her way when you let go, and answers the rudder better moving
-      const thr = B.throttle || 0, rud = B.rudder || 0;
-      if (thr > 0) B.spd = Math.min(B.spd + 2.4 * dt, WALK_SPEED * SAIL_SPEED * thr);
-      else if (thr < 0) B.spd = Math.max(B.spd - 2.4 * dt, -1.6);
-      else { B.spd *= Math.exp(-dt * 0.35); if (Math.abs(B.spd) < 0.03) B.spd = 0; }
-      const dth = -rud * (0.35 + 0.45 * Math.min(1, Math.abs(B.spd) / 3)) * dt;
-      if (B.spd || dth) sailHelmStep(B, dth, B.spd * dt);
-    }
+    } else boatHelm(B, dt);
     if (B.aboard) {
       B.speed = Math.max(0, B.spd);
       B.lastCam = camLocal().clone();
-      camera.position.y = B.baseY + BOAT_DECK + 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) - 0.06 * Math.sin(t * 0.72 + 1.3);
+      camera.position.y = B.baseY + BOAT_DECK + boatBob(t) - 0.06 * (1 + 2 * (B.sea || 0)) * Math.sin(t * 0.72 + 1.3);
     }
   }
   boatUI();
@@ -18315,13 +19712,19 @@ function updateSail(dt, t) {
   const sx = worldRoot.scale.x < 0 ? -1 : 1;
   const cw = worldRoot.localToWorld(_sailW.set(B.lx, 0, B.lz));
   const dwx = B.hx * sx, dwz = B.hz;
-  const F = B.hole._frame || (B.hole._frame = beachFrame(B.hole));
-  const afloat = B.aboard || breachSL(B.hole, B.lx, B.lz).s > beachShore(cw.dot(F.L)) + 0.6;
-  // afloat she lifts to the swell, pitching into it more the faster she goes
-  const lively = 1 + Math.min(1, B.speed / 5) * 0.8;
-  _bP.set(cw.x, afloat ? 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) : -0.08, cw.z);
-  _boatE.set(afloat ? 0.016 * lively * Math.sin(t * 0.72 + 1.3) : 0.006,
-    Math.atan2(-dwz, dwx), afloat ? 0.014 * lively * Math.sin(t * 0.9) + 0.008 * Math.sin(t * 2.1) : 0.012);
+  // where she is: the lagoon lies quiet, the pass less so, the open sea heaves (B.sea eases between them)
+  const zq = isleAtLocal(B.hole, B.lx, B.lz);
+  B.zone = zq.z;
+  const seaT = zq.z === 4 ? Math.min(1, 0.55 + zq.R / 120) : zq.z === 3 ? 0.4 : zq.z === 2 ? 0.7 : 0;
+  B.sea = (B.sea || 0) + (seaT - (B.sea || 0)) * Math.min(1, dt * 0.4);
+  const afloat = B.aboard || zq.D > 0.6;
+  // afloat she lifts to the swell, pitching into it more the faster she goes (and a lot more outside the reef)
+  const lively = (1 + Math.min(1, B.speed / 5) * 0.8) * (1 + 2.4 * B.sea);
+  B.jolt = Math.max(0, (B.jolt || 0) - dt * 2.5);
+  const jolt = B.jolt * B.jolt * 0.05 * Math.sin(t * 31);
+  _bP.set(cw.x, afloat ? boatBob(t) : -0.08, cw.z);
+  _boatE.set(afloat ? 0.016 * lively * Math.sin(t * 0.72 + 1.3) + 0.03 * B.sea * Math.sin(t * 0.43 + 2.0) + jolt : 0.006,
+    Math.atan2(-dwz, dwx), afloat ? 0.014 * lively * Math.sin(t * 0.9) + 0.008 * Math.sin(t * 2.1) + 0.05 * B.sea * Math.cos(t * 0.55 + 0.7) - jolt : 0.012);
   _bQ.setFromEuler(_boatE);
   _bS.set(1, 1, 1);
   _bM.compose(_bP, _bQ, _bS);
@@ -18368,6 +19771,7 @@ const BEACH_HOLE_FRAG = [
   'uniform float uDepth; uniform float uKind; uniform float uComic; uniform float uGround; uniform vec4 uBld;',
   'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms;',
   'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
+  'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ];',
   'uniform vec3 uStone; uniform vec3 uInk;',
   'varying vec3 vWorld; varying vec3 vC; varying vec3 vN; varying vec3 vT; varying vec3 vB;',
   'float hash( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }',
@@ -18549,6 +19953,10 @@ const BEACH_HOLE_FRAG = [
   '  float toes = length( vec2( ( v.x - 0.13 ) / 0.022, ( v.y - 0.012 ) / 0.04 ) ) - 1.0;',
   '  return min( min( ball, heel ), min( arch, toes ) ) * 0.04;',
   '}',
+  '// The island (the same numbers as isleD / isleW in the script): how far out from its coast, negative ashore; m runs along the shore from the breach',
+  'float isleSmax( float a, float b, float k ) { float h = max( k - abs( a - b ), 0.0 ) / k; return max( a, b ) + h * h * k * 0.25; }',
+  'float isleD( float s, float m, float shore ) { return isleSmax( isleSmax( s - shore, -150.0 - s, 90.0 ), abs( m - 20.0 ) - 300.0, 90.0 ); }',
+  'float isleW( float s, float m ) { return 30.0 + 58.0 * smoothstep( -130.0, -10.0, s ) + 7.0 * sin( m * 0.027 + 0.6 ) + 3.5 * sin( m * 0.083 + 2.1 ); }',
   '// The cathedrals shadow on the ground at p: each hall a convex block with a gable roof, the suns ray through it; how long the ray stays inside softens its edges. And the skulls spire, a cone.',
   'float bldShadow( vec3 p, vec3 sun ) {',
   '  float sh = 0.0;',
@@ -18625,25 +20033,30 @@ const BEACH_HOLE_FRAG = [
   '    float s = dot( p - vC, O ), l = dot( p, L );',
   '    vec2 sp = vec2( s, l );',
   '    float shore = 26.0 + 2.6 * sin( l * 0.07 ) + 0.9 * sin( l * 0.23 + 1.7 );',
+  // sE: the distance from the island's coast, put as if it were s on the beach
+  // by the breach (where it is s): everything that follows the waterline uses it
+  '    float m = l - cl;',
+  '    float D = isleD( s, m, shore );',
+  '    float sE = shore + D;',
   // The swash (mirrored in JS by waveEdge): every 7.5 s a wave rushes up the
   // sand (a third of the cycle), then slides back; its reach varies wave to
   // wave and along the beach. wl is the water's edge, hiw this wave's high mark.
   '    float wph = uTime / 7.5 + 0.15 * sin( l * 0.045 ) + l * 0.006;',
   '    float ph = fract( wph );',
-  '    float amp = 2.6 + 1.2 * ( 0.5 + 0.5 * sin( l * 0.11 + floor( wph ) * 2.399 ) );',
+  '    float amp = 1.5 + 0.8 * ( 0.5 + 0.5 * sin( l * 0.11 + floor( wph ) * 2.399 ) );',
   '    float rx = 1.0 - ph / 0.3;',
   '    float run = ph < 0.3 ? 1.0 - rx * rx : 1.0 - smoothstep( 0.3, 1.0, ph );',
   '    float wl = shore - amp * run;',
   '    float hiw = shore - amp;',
   '    float fogK = 1.0 - exp( -tG * 0.0035 );',
   '    float dk = 1.0 - 0.9 * uComic;',
-  '    if ( s < wl ) {',
+  '    if ( sE < wl ) {',
   '      float rip = sin( s * 7.0 + fbm( sp * 0.8 ) * 6.0 ) * 0.5 + 0.5;',
   '      vec3 dry = vec3( 0.87, 0.77, 0.58 );',
   // (comic: a darker cream that posterizes cleanly, not into a pink stripe)
   '      vec3 wet = mix( vec3( 0.50, 0.42, 0.31 ), vec3( 0.66, 0.62, 0.45 ), uComic );',
   // wet where this wave reached, drying back toward the high-water mark
-  '      float wetK = max( smoothstep( hiw - 0.9, hiw + 0.5, s ) * 0.85, smoothstep( wl - 1.2, wl - 0.1, s ) );',
+  '      float wetK = max( smoothstep( hiw - 0.9, hiw + 0.5, sE ) * 0.85, smoothstep( wl - 1.2, wl - 0.1, sE ) );',
   '      vec3 sand = mix( dry * ( 1.0 - 0.07 * dk + 0.07 * dk * rip ), wet, wetK );',
   '      vec3 shTint = mix( vec3( 0.5, 0.55, 0.68 ), vec3( 0.74 ), uComic );',
   '      sand *= 1.0 + dk * ( 0.12 * fbm( sp * 2.5 ) - 0.1 + 0.06 * ( hash( floor( sp * 90.0 ) ) - 0.5 ) * ( 1.0 - min( 1.0, fogK * 5.0 ) ) );',
@@ -18656,7 +20069,7 @@ const BEACH_HOLE_FRAG = [
   '        // pebbles and broken shell: a few per square metre, thicker toward the water',
   '        vec2 cg = floor( sp * 3.0 ), cf = fract( sp * 3.0 );',
   '        float hp = hash( cg + 3.1 );',
-  '        if ( hp > 0.94 - 0.06 * smoothstep( shore - 9.0, shore - 3.0, s ) ) {',
+  '        if ( hp > 0.94 - 0.06 * smoothstep( shore - 9.0, shore - 3.0, sE ) ) {',
   '          vec2 pc3 = vec2( hash( cg + 7.7 ), hash( cg + 1.3 ) ) * 0.6 + 0.2;',
   '          float pa = hash( cg + 2.2 ) * 6.28, el = 1.0 + 1.6 * step( 0.55, hash( cg + 5.5 ) );',
   '          vec2 pv = cf - pc3; pv = vec2( pv.x * cos( pa ) + pv.y * sin( pa ), -pv.x * sin( pa ) + pv.y * cos( pa ) );',
@@ -18669,7 +20082,7 @@ const BEACH_HOLE_FRAG = [
   '      }',
   '      // the wrack line: dried kelp and eelgrass left by the highest tides, above the swash',
   '      float wkS = shore - 5.4 + 0.9 * sin( l * 0.13 ) + 0.5 * sin( l * 0.41 + 1.0 );',
-  '      float wkB = 1.0 - smoothstep( 0.15, 0.9, abs( s - wkS ) );',
+  '      float wkB = 1.0 - smoothstep( 0.15, 0.9, abs( sE - wkS ) );',
   '      if ( wkB > 0.0 ) {',
   '        float str = smoothstep( 0.56, 0.66, fbm( vec2( s * 2.4, l * 0.55 ) + vec2( 0.0, 3.0 * fbm( sp * 0.8 ) ) ) ) * wkB;',
   '        vec3 wcol = mix( vec3( 0.16, 0.12, 0.07 ), vec3( 0.36, 0.30, 0.16 ), fbm( sp * 6.0 ) );',
@@ -18724,9 +20137,9 @@ const BEACH_HOLE_FRAG = [
   '      }',
   '      float foam = 0.0;',
   '      vec2 wpv = sp * vec2( 1.1, 1.5 ) + 0.9 * vec2( vnoise( sp * 0.6 ), vnoise( sp * 0.6 + 7.0 ) ) + vec2( ph < 0.3 ? -uTime * 0.5 : uTime * 0.25, 0.0 );',
-  '      if ( wl - s < 0.9 ) foam = smoothstep( 0.9, 0.0, wl - s ) * ( 0.45 + 0.55 * ( 1.0 - smoothstep( 0.06, 0.2 + 0.15 * vnoise( sp * 2.0 ), lace( wpv ) ) ) );',
+  '      if ( wl - sE < 0.9 ) foam = ( 1.0 - smoothstep( 0.0, 0.9, wl - sE ) ) * ( 0.45 + 0.55 * ( 1.0 - smoothstep( 0.06, 0.2 + 0.15 * vnoise( sp * 2.0 ), lace( wpv ) ) ) );',
   // the lacy line the wave leaves at its high mark as it slides back
-  '      float mark = ( 1.0 - smoothstep( 0.0, 0.22, abs( s - hiw - 0.1 ) ) ) * ( ph > 0.3 ? 1.0 - smoothstep( 0.35, 0.85, ph ) : 0.0 );',
+  '      float mark = ( 1.0 - smoothstep( 0.0, 0.22, abs( sE - hiw - 0.1 ) ) ) * ( ph > 0.3 ? 1.0 - smoothstep( 0.35, 0.85, ph ) : 0.0 );',
   '      if ( mark > 0.0 ) foam = max( foam, mark * ( 1.0 - smoothstep( 0.04, 0.14, lace( wpv * 1.8 + 5.0 ) ) ) * smoothstep( 0.35, 0.6, vnoise( sp * 1.5 ) ) * 0.9 );',
   '      sand = mix( sand, vec3( 0.96, 0.97, 0.96 ), foam * 0.85 );',
   // dune grass in a band along the building's walls (its footprint, inflated)
@@ -18734,7 +20147,7 @@ const BEACH_HOLE_FRAG = [
   '      float grass = smoothstep( 0.58, 0.70, fbm( sp * 0.9 + 3.0 ) ) * ( 1.0 - smoothstep( 2.5, 6.5, length( bq ) ) );',
   '      sand = mix( sand, vec3( 0.40, 0.44, 0.24 ) * ( 0.7 + 0.3 * fbm( sp * 9.0 ) ), grass );',
   '      // the visitors footprints, up the beach from where the waves reach: a hollow, its sunward wall in shade, the far one catching the light; fading as they age',
-  '      if ( uFeetB.w > 0.5 && tG < 26.0 && s < shore - 2.6 && length( p.xz - uFeetB.xy ) < uFeetB.z ) {',
+  '      if ( uFeetB.w > 0.5 && tG < 26.0 && sE < shore - 2.6 && length( p.xz - uFeetB.xy ) < uFeetB.z ) {',
   '        vec2 so = normalize( sun.xz ) * 0.03;',
   '        float fin = 0.0, fsh = 0.0, flt = 0.0;',
   '        for ( int i = 0; i < 24; i ++ ) {',
@@ -18751,7 +20164,7 @@ const BEACH_HOLE_FRAG = [
   '          fsh = max( fsh, ia * smoothstep( -0.008, 0.006, b ) * k );',
   '          flt = max( flt, ia * smoothstep( -0.008, 0.006, c ) * k );',
   '        }',
-  '        fin *= 1.0 - smoothstep( shore - 4.0, shore - 2.6, s );',
+  '        fin *= 1.0 - smoothstep( shore - 4.0, shore - 2.6, sE );',
   '        sand *= ( 1.0 - 0.13 * fin - 0.2 * fsh * fin ) * ( 1.0 + 0.14 * flt * fin );',
   '      }',
   '      // the cathedrals shadow, and the ground dimmed where its walls meet the sand',
@@ -18795,47 +20208,81 @@ const BEACH_HOLE_FRAG = [
   '        sand *= 1.0 - 0.42 * max( hs, ts ); }',
   '      col = sand;',
   '    } else {',
-  '      float d = s - wl;',
-  '      // The surface. A swell rolls in from the open sea; over it, chop; and over that the glassy, wandering ripples of calm water (their fronts bent by a slow warp, so reflections stretch and break as they do on a pond). The finer the ripple, the sooner it fades with distance: far water is smooth, not noisy.',
+  '      float d = sE - wl;',
+  // Where on the water: rR is how far past the reef's inner edge (negative in
+  // the lagoon), rw the reef flat's width; chan is the pass, rflat the flat,
+  // oceanK how far out into the open sea (it comes in early down the pass)
+  '      float rR = D - isleW( s, m ), rw = 18.0 + 4.0 * sin( m * 0.05 + 1.0 );',
+  '      float chan = s > 0.0 ? 1.0 - smoothstep( 16.0, 22.0, abs( m + 78.0 + 4.0 * sin( s * 0.06 ) ) ) : 0.0;',
+  '      float rflat = smoothstep( -2.0, 1.5, rR ) * ( 1.0 - smoothstep( rw - 1.0, rw + 2.5, rR ) ) * ( 1.0 - chan );',
+  '      float oceanK = max( smoothstep( rw, rw + 14.0, rR ), chan * smoothstep( -10.0, rw * 0.6, rR ) );',
+  '      // The surface. Inside the reef the lagoon lies quiet: a low swell, chop, and over that the glassy, wandering ripples of calm water (their fronts bent by a slow warp, so reflections stretch and break as they do on a pond). Out past it the open sea runs high, a long ocean swell under the chop. The finer the ripple, the sooner it fades with distance: far water is smooth, not noisy.',
   '      vec2 g = vec2( 0.0 );',
   '      float ph2;',
   '      float lod = 1.0 / ( 1.0 + tG * 0.03 ), lod2 = lod * lod;',
   '      vec2 wq = sp + 1.4 * vec2( sin( l * 0.21 + uTime * 0.23 ), cos( s * 0.19 - uTime * 0.19 ) );',
-  '      float swPh = s * 0.16 + l * 0.028 + uTime * 0.72 + 0.6 * sin( l * 0.021 );',
-  '      g += 0.26 * vec2( 0.16, 0.028 ) * cos( swPh ) * smoothstep( 4.0, 40.0, d );',
+  '      float swPh = sE * 0.16 + l * 0.028 + uTime * 0.72 + 0.6 * sin( l * 0.021 );',
+  '      g += 0.26 * vec2( 0.16, 0.028 ) * cos( swPh ) * smoothstep( 4.0, 40.0, d ) * ( 0.35 + 1.2 * oceanK );',
   '      ph2 = s * 0.55 + l * 0.05 + uTime * 1.25; g += 0.042 * vec2( 0.55, 0.05 ) * cos( ph2 );',
   '      ph2 = wq.x * 1.15 - wq.y * 0.42 + uTime * 1.5; g += 0.020 * vec2( 1.15, -0.42 ) * cos( ph2 ) * lod;',
   '      ph2 = wq.x * 0.62 + wq.y * 1.9 - uTime * 1.1; g += 0.012 * vec2( 0.62, 1.9 ) * cos( ph2 ) * lod;',
   '      ph2 = wq.x * 2.9 + wq.y * 1.3 + uTime * 2.6; g += 0.0055 * vec2( 2.9, 1.3 ) * cos( ph2 ) * lod2;',
   '      ph2 = wq.x * 4.7 - wq.y * 3.4 + uTime * 3.7; g += 0.0026 * vec2( 4.7, -3.4 ) * cos( ph2 ) * lod2;',
   '      g += ( vec2( vnoise( wq * 0.85 + uTime * 0.21 ), vnoise( wq * 0.85 - uTime * 0.17 + 5.0 ) ) - 0.5 ) * 0.085 * lod;',
+  '      g *= 0.62 + 0.3 * rflat + 0.85 * oceanK;',
+  '      float bigPh = sE * 0.075 + l * 0.009 + uTime * 0.55 + 0.8 * sin( l * 0.004 );',
+  '      g += oceanK * 0.16 * vec2( 1.0, 0.12 ) * cos( bigPh );',
   '      g *= dk;',
   '      vec3 wn = normalize( up - O * g.x - L * g.y );',
   '      float F = 0.02 + 0.98 * pow( 1.0 - max( dot( wn, -rd ), 0.0 ), 5.0 );',
   '      vec3 rr = reflect( rd, wn ); rr.y = abs( rr.y );',
-  '      // shallow green over the sand, then blue, then the dark of deep water',
-  '      vec3 water = mix( vec3( 0.15, 0.55, 0.51 ), vec3( 0.03, 0.21, 0.33 ), smoothstep( 0.0, 26.0, d ) );',
-  '      water = mix( water, vec3( 0.012, 0.085, 0.19 ), smoothstep( 30.0, 170.0, d ) );',
-  '      float reefW = ( 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) ) ) * dk;',
+  '      // the lagoon: pale green over the sand, turquoise farther out, coral heads dark in it, a sand shoal bright inside the reef; the reef flat olive and brown under a skin of water; past it, and down the pass, the blue of deep water darkening to the open sea',
+  '      vec3 water = mix( vec3( 0.16, 0.58, 0.52 ), vec3( 0.05, 0.42, 0.49 ), smoothstep( 0.0, 34.0, d ) );',
+  '      float cor = smoothstep( 0.6, 0.68, fbm( sp * 0.06 + 5.0 ) + 0.12 * fbm( sp * 0.4 ) ) * smoothstep( 10.0, 20.0, d ) * ( 1.0 - smoothstep( -10.0, -4.0, rR ) ) * ( 1.0 - chan );',
+  '      water = mix( water, vec3( 0.05, 0.22, 0.25 ), cor * 0.75 * dk );',
+  '      water = mix( water, vec3( 0.22, 0.66, 0.6 ), ( 1.0 - smoothstep( 0.0, 12.0, -rR ) ) * ( 1.0 - chan ) * 0.6 );',
+  '      water = mix( water, mix( vec3( 0.25, 0.4, 0.33 ), vec3( 0.3, 0.28, 0.19 ), smoothstep( 0.4, 0.7, fbm( sp * 0.3 + 9.0 ) ) ), rflat * 0.85 );',
+  '      water = mix( water, mix( vec3( 0.03, 0.16, 0.3 ), vec3( 0.012, 0.075, 0.18 ), smoothstep( 20.0, 220.0, rR - rw ) ), oceanK );',
+  '      float reefW = ( 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) ) ) * step( 0.0, s ) * dk;',
   '      // the shelf runs on under the shallows, dark between the sand',
   '      water = mix( water, vec3( 0.05, 0.08, 0.07 ), reefW * ( 1.0 - smoothstep( 1.0, 10.0, d ) ) * smoothstep( 0.38, 0.55, fbm( sp * 0.42 + 2.0 ) ) * 0.7 );',
   '      vec3 c = mix( water, mirrorCol( p, rr, sun ), F );',
+  // the ocean swell: its troughs a shade darker than its backs
+  '      c *= 1.0 - 0.14 * oceanK * ( 0.5 + 0.5 * sin( bigPh ) ) * dk;',
+  // fish under the surface near you: dark shapes a little shifted as the
+  // ripples bend the light, seen most where the water doesn't mirror the sky
+  '      if ( tG < 40.0 ) {',
+  '        float fsh = 0.0;',
+  '        for ( int i = 0; i < 6; i ++ ) {',
+  '          vec4 Fh = uFish[ i ];',
+  '          if ( Fh.w <= 0.0 ) continue;',
+  '          vec2 dq = p.xz + g * 1.6 - Fh.xy;',
+  '          if ( dot( dq, dq ) > Fh.w * Fh.w ) continue;',
+  '          vec2 fd = vec2( cos( Fh.z ), sin( Fh.z ) );',
+  '          vec2 fl = vec2( dot( dq, fd ), dq.x * fd.y - dq.y * fd.x ) / Fh.w;',
+  '          float wdt = 0.13 - 0.085 * ( 1.0 - smoothstep( -0.5, 0.05, fl.x ) );',
+  '          float body = length( vec2( fl.x / 0.5, fl.y / wdt ) );',
+  '          float tail = step( -0.64, fl.x ) * step( fl.x, -0.44 ) * step( abs( fl.y ), ( -0.44 - fl.x ) * 0.9 + 0.015 );',
+  '          fsh = max( fsh, max( 1.0 - smoothstep( 0.7, 1.15, body ), tail * 0.75 ) );',
+  '        }',
+  '        c = mix( c, c * vec3( 0.22, 0.33, 0.36 ), fsh * 0.62 * ( 1.0 - F ) * dk );',
+  '      }',
   // her shadow lies on the water too
   '      { vec2 bh = uBoat.zw, br = p.xz - uBoat.xy + sun.xz / max( sun.y, 0.2 ) * 0.6;',
   '        float bu = dot( br, bh ), bv = abs( br.x * bh.y - br.y * bh.x );',
   '        c *= 1.0 - 0.4 * ( 1.0 - smoothstep( 2.9, 3.8, bv ) ) * ( 1.0 - smoothstep( 5.8, 7.2, abs( bu ) ) ) * dk; }',
 
   // the swash is a thin sheet: wet sand shows through it, most where it is thinnest
-  '      float thin = clamp( ( shore - s ) / max( amp, 0.5 ), 0.0, 1.0 );',
+  '      float thin = clamp( ( shore - sE ) / max( amp, 0.5 ), 0.0, 1.0 );',
   '      c = mix( c, vec3( 0.47, 0.40, 0.30 ) * 0.9 + skyCol( rr, sun ) * F * 0.6, thin * 0.6 );',
-  // the breaker: a line of white water rolling in to become the next wave's rush
-  '      float bd = ( 1.0 - ph ) / 0.35 * 8.0;',
-  '      float bore = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 1.1 + 0.4 * fbm( sp * 2.0 ), abs( s - shore - bd ) ) ) * smoothstep( 0.65, 0.72, ph ) : 0.0;',
-  '      float trail = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 4.0, bd - ( s - shore ) ) ) * step( s - shore, bd ) * 0.35 : 0.0;',
+  // the lagoon's little breaker: a low line of white rolling in to become the next lap up the sand
+  '      float bd = ( 1.0 - ph ) / 0.35 * 4.5;',
+  '      float bore = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 0.8 + 0.3 * fbm( sp * 2.0 ), abs( sE - shore - bd ) ) ) * smoothstep( 0.65, 0.72, ph ) * 0.85 : 0.0;',
+  '      float trail = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 3.0, bd - ( sE - shore ) ) ) * step( sE - shore, bd ) * 0.3 : 0.0;',
   '      c = mix( c, vec3( 0.95, 0.97, 0.97 ), max( bore, trail * fbm( sp * 2.5 + uTime * 0.5 ) ) * dk );',
   '      c += vec3( 1.0, 0.9, 0.72 ) * pow( max( dot( rr, sun ), 0.0 ), 240.0 ) * 3.0 * dk;',
   '      float band = fract( d * 0.11 + uTime * 0.09 + 0.12 * sin( l * 0.05 ) );',
-  '      float brk = smoothstep( 0.90, 0.985, band ) * ( 1.0 - smoothstep( 3.0, 22.0, d ) ) * ( 0.45 + 0.55 * fbm( sp * 1.5 + uTime * 0.2 ) );',
+  '      float brk = smoothstep( 0.90, 0.985, band ) * ( 1.0 - smoothstep( 2.0, 11.0, d ) ) * ( 0.45 + 0.55 * fbm( sp * 1.5 + uTime * 0.2 ) ) * 0.55;',
   '      c = mix( c, vec3( 0.93, 0.95, 0.95 ), brk );',
   '      float edgeFoam = ( 1.0 - smoothstep( 0.0, ph < 0.3 ? 0.9 : 1.3, d ) ) * ( 0.6 + 0.4 * fbm( sp * 3.0 - uTime * 0.4 ) );',
   '      c = mix( c, vec3( 0.96 ), edgeFoam * 0.8 );',
@@ -18863,14 +20310,53 @@ const BEACH_HOLE_FRAG = [
   '          c = mix( c, vec3( 0.94, 0.96, 0.96 ), rf * ( 1.0 - smoothstep( 0.05, 0.16 + 0.15 * vnoise( sp * 3.0 ), lace( rv ) ) ) * 0.85 * dk );',
   '        }',
   '      }',
-  '      // whitecaps, sparse, where the swell crests out past the break',
-  '      float cap = smoothstep( 0.90, 1.0, sin( swPh ) ) * smoothstep( 0.56, 0.74, fbm( vec2( l * 0.09 + 3.0, s * 0.03 - uTime * 0.02 ) ) ) * smoothstep( 22.0, 70.0, d ) * exp( -tG * 0.004 );',
-  '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), cap * ( 0.5 + 0.5 * fbm( sp * 1.3 + uTime * 0.3 ) ) * dk );',
+  // The surf on the reef: each swell that reaches it stands up (a dark face),
+  // throws a white lip, breaks along the outer edge, and its broken water rolls
+  // in across the flat to die in the lagoon; between sets the flat stays
+  // streaked with old foam. None in the pass. Far off, where a few metres of
+  // water fall inside one pixel, the bands widen so they never flicker.
+  '      if ( rR > -16.0 && rR < rw + 26.0 && chan < 0.99 ) {',
+  '        float q = fract( uTime / 9.0 + m * 0.0045 + 0.25 * sin( m * 0.011 ) );',
+  '        float Rc = rw + 14.0 - q * ( rw + 26.0 );',
+  '        float brkd = 1.0 - smoothstep( rw + 0.5, rw + 5.0, Rc );',
+  '        float fw = max( 2.2, tG * tG * 0.00045 );',
+  '        float x = rR - Rc;',
+  '        float crest = exp( -x * x / ( fw * fw ) );',
+  '        float life = smoothstep( -12.0, -4.0, Rc );',
+  '        float trl = step( 0.0, x ) * exp( -x / ( 4.0 + 10.0 * brkd + fw ) ) * brkd;',
+  '        float face = exp( -( x + 1.6 * fw ) * ( x + 1.6 * fw ) / ( 2.5 * fw * fw ) ) * ( 1.0 - brkd * 0.6 ) * ( 1.0 - smoothstep( rw + 4.0, rw + 14.0, Rc ) );',
+  '        float tex = 0.75;',
+  '        if ( tG < 70.0 ) {',
+  '          vec2 fv = sp * 0.55 + vec2( uTime * 0.12, 0.0 ) + 0.8 * vec2( vnoise( sp * 0.3 ), vnoise( sp * 0.3 + 4.0 ) );',
+  '          tex = mix( 1.0 - smoothstep( 0.05, 0.3, lace( fv ) ), 0.75, smoothstep( 35.0, 70.0, tG ) );',
+  '        }',
+  '        float wf = ( crest * ( 0.3 + 0.7 * brkd ) + trl * ( 0.4 + 0.6 * tex ) ) * life;',
+  '        wf = max( wf, rflat * 0.32 * smoothstep( 0.45, 0.72, fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ) ) );',
+  '        wf *= 1.0 - chan;',
+  '        c *= 1.0 - 0.3 * face * ( 1.0 - chan ) * dk;',
+  '        c = mix( c, vec3( 0.95, 0.97, 0.97 ), clamp( wf, 0.0, 1.0 ) * 0.93 * dk );',
+  '      }',
+  '      // whitecaps where the swell crests: a few in the lagoon, many out on the open sea, and the big swell breaking white along its tops',
+  '      float cap = smoothstep( 0.90, 1.0, sin( swPh ) ) * smoothstep( 0.56, 0.74, fbm( vec2( l * 0.09 + 3.0, s * 0.03 - uTime * 0.02 ) ) ) * smoothstep( 22.0, 70.0, d ) * ( 0.25 + 1.2 * oceanK );',
+  '      cap = max( cap, smoothstep( 0.9, 1.0, sin( bigPh + 0.4 ) ) * smoothstep( 0.5, 0.7, fbm( vec2( l * 0.05 + 7.0, sE * 0.04 - uTime * 0.03 ) ) ) * oceanK );',
+  '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), min( cap, 1.0 ) * exp( -tG * 0.004 ) * ( 0.5 + 0.5 * fbm( sp * 1.3 + uTime * 0.3 ) ) * dk );',
   '      // kelp off the reef: its canopy afloat, bronze and glossy, lifting with the ripples',
   '      if ( reefW > 0.0 && d < 26.0 ) {',
   '        float kc = reefW * smoothstep( 1.5, 5.0, d ) * ( 1.0 - smoothstep( 12.0, 26.0, d ) ) * smoothstep( 0.50, 0.62, fbm( wq * 0.5 + 40.0 ) );',
   '        vec3 kelp = mix( vec3( 0.20, 0.12, 0.04 ), vec3( 0.52, 0.34, 0.09 ), fbm( wq * 3.5 ) ) + skyCol( rr, sun ) * F * 0.5;',
   '        c = mix( c, kelp, kc * smoothstep( 0.35, 0.6, fbm( wq * 2.2 + 11.0 ) + 0.25 ) );',
+  '      }',
+  // rings spreading where the float lands or a fish strikes or leaps
+  '      for ( int i = 0; i < 4; i ++ ) {',
+  '        vec4 Rg = uRings[ i ];',
+  '        float age = uTime - Rg.z;',
+  '        if ( age < 0.0 || age > 3.0 ) continue;',
+  '        float rdist = length( p.xz - Rg.xy );',
+  '        if ( rdist > 0.4 + 5.0 * Rg.w ) continue;',
+  '        float r1 = 0.12 + age * 1.5 * Rg.w, w1 = 0.05 + 0.05 * age, a1 = ( rdist - r1 ) / w1, a2 = ( rdist - r1 * 0.6 ) / ( w1 * 0.8 );',
+  '        float ring = exp( -a1 * a1 ) + 0.6 * exp( -a2 * a2 );',
+  '        float spl = ( 1.0 - smoothstep( 0.0, 0.45 * Rg.w, rdist ) ) * ( 1.0 - smoothstep( 0.0, 0.7, age ) );',
+  '        c = mix( c, vec3( 0.93, 0.96, 0.96 ), clamp( ring * 0.5 * ( 1.0 - age / 3.0 ) + spl * 0.85, 0.0, 1.0 ) * dk );',
   '      }',
   // the catamaran's wake: foam off her two hulls, and a widening V behind
   '      if ( uBoatV > 0.2 ) {',
@@ -19256,7 +20742,7 @@ function blowBeachHole(h, kind) {
   if (hasBack) maxRFit = Math.min(maxRFit, backCap);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
       uBirth: { value: _beachTime.value }, uDepth: { value: kind === 'wall' ? WALL_THICKNESS + 0.02 : 0.5 },
       uKind: { value: kind === 'wall' ? 0 : 1 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() },
@@ -19700,6 +21186,7 @@ function updateArsenal(now, dt) {
   if (arsenal.holes.length) syncBeachBuilding();
   updateShorebirds(dt, _beachTime.value);
   updateSail(dt, _beachTime.value);
+  updateSea(dt, _beachTime.value);
   if (arsenal.outside !== arsenal.shaftsHidden) {
     arsenal.shaftsHidden = arsenal.outside;
     const comic = arsenalStyle() !== 'stone';
@@ -19713,7 +21200,7 @@ function updateArsenal(now, dt) {
   // First-person launcher
   const vm = arsenal.viewmodel;
   if (vm) {
-    const show = arsenal.armed && destruction.active && destruction.weapon === 'rocket' && !(arsenal.boat && arsenal.boat.inside);
+    const show = arsenal.armed && destruction.active && destruction.weapon === 'rocket' && !(arsenal.boat && arsenal.boat.inside) && FS.mode === 'off';
     if (show && !vm.visible) arsenal.vmRaise = 1;
     vm.visible = show;
     if (show) {
@@ -21300,7 +22787,7 @@ function animate() {
     mz += joyVec.y - dpad.fwd;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
-    const helm = arsenal.boat && arsenal.boat.aboard && !arsenal.boat.tween && !arsenal.boat.inside ? arsenal.boat : null;
+    const helm = arsenal.boat && arsenal.boat.aboard && !arsenal.boat.tween && (!arsenal.boat.inside || arsenal.boat.helmIn) ? arsenal.boat : null;
     if (helm) {
       // aboard: forward/back is way on her, left/right (and the turn keys) her rudder
       helm.throttle = Math.max(-1, Math.min(1, -mz));
