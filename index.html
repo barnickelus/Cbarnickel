@@ -16385,6 +16385,34 @@ function isleZone(s, l, cl) {
   if (R < rw) return { z: isleChan(s, m) < ISLE.chW ? 3 : 2, D, R, m };
   return { z: 4, D, R, m };
 }
+// The ocean swell (the beach shader's swH, number for number): out past the reef
+// a long swell runs in, shortening and standing up as it nears the reef, where
+// each crest arrives just as the surf there breaks; down the pass it runs on,
+// dying away into the lagoon. Its height above the still sea at (s, l), and how
+// big it runs today (the sea state).
+function swellAm() { return 1.9 * (0.55 + 0.45 * _beachAtmo.value.z); }
+function swellSm(a, b, x) { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }
+function seaSwell(s, l, cl, t) {
+  const m = l - cl, r = isleD(s, l, cl) - isleW(s, m), rw = isleRW(m);
+  const ch = s > 0 ? 1 - swellSm(16, 22, Math.abs(m - ISLE.ch + 4 * Math.sin(s * 0.06))) : 0;
+  const b = 1 - Math.min(Math.abs(r - rw - 12) / 12, 1);
+  const reef = swellSm(rw + 1, rw + 9, r) * (1 + 0.3 * b * b);
+  const a = reef + (0.75 * swellSm(-12, rw + 12, r) - reef) * ch;
+  const bo = 0.55 * swellSm(-12, rw, r) * (1 - swellSm(rw + 3, rw + 8, r)) * (1 - ch);   // the broken water rolling over the flat
+  if (a + bo <= 0) return 0;
+  const x = r - rw - 14, kr = 1 / (rw + 26);
+  const psi = x < 0 ? kr * x : x / 75 + (kr - 1 / 75) * 30 * x / (30 + x);
+  const c1 = Math.cos(2 * Math.PI * (t / 9 + 0.0045 * m + 0.25 * Math.sin(m * 0.011) + psi));
+  const c2 = Math.cos(2 * Math.PI * (t / 6.4 + r / 60 - m / 75));
+  const grp = 0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178), h = (0.5 + 0.5 * c1) ** 2;
+  return swellAm() * (a * grp * (c1 + 0.5 * c1 * c1 - 0.25 + 0.45 * c2) + bo * h * h * h);
+}
+// …at a world point, on a breach's beach
+function seaSwellAt(h, wx, wz) {
+  if (!h) return 0;
+  const F = h._frame || (h._frame = beachFrame(h));
+  return seaSwell((wx - F.C.x) * F.O.x + (wz - F.C.z) * F.O.z, wx * F.L.x + wz * F.L.z, F.C.dot(F.L), _beachTime.value);
+}
 // The same for a point in the rooms' local coordinates, on the active breach's beach
 function isleAtLocal(h, x, z) {
   const F = h._frame || (h._frame = beachFrame(h)), w = worldRoot.localToWorld(_isleV.set(x, 0, z));
@@ -17503,8 +17531,37 @@ function boatLocalToModel(B, x, z) {
   const sx = worldRoot.scale.x < 0 ? -1 : 1, q = boatUV(B, x, z);
   return { u: q.u, v: q.v * sx };
 }
-// Her heave: the lagoon's low swell, and outside the reef the long ocean swell lifting her a metre and more
-function boatBob(t) { const k = arsenal.boat ? arsenal.boat.sea || 0 : 0; return 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) + k * (0.42 * Math.sin(t * 0.55 + 0.7) + 0.12 * Math.sin(t * 0.31 + 2.1)); }
+// Her little bob: the lagoon's low swell, and the chop outside (the ocean swell itself is boatSwell's)
+function boatBob(t) { const k = arsenal.boat ? arsenal.boat.sea || 0 : 0; return 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) + k * (0.07 * Math.sin(t * 1.3 + 0.7) + 0.04 * Math.sin(t * 0.31 + 2.1)); }
+// The swell under her, from the same heightfield the sea is drawn with: sampled at her middle, bows, sterns
+// and beams, she rises and falls with it by metres out past the reef, and pitches and rolls to its slope
+// (B.sw: heave, pitch, roll, eased a little for her weight; and where she is and which way she heads)
+const _swV = new THREE.Vector3();
+function boatSwell(B, dt) {
+  const S = B.sw || (B.sw = { h: 0, p: 0, r: 0, cx: 0, cz: 0, fx: 1, fz: 0 });
+  let h = 0, p = 0, r = 0;
+  if (B.placed && B.hole && worldRoot) {
+    const sx = worldRoot.scale.x < 0 ? -1 : 1, fx = B.hx * sx, fz = B.hz;
+    const cw = worldRoot.localToWorld(_swV.set(B.lx, 0, B.lz));
+    S.cx = cw.x; S.cz = cw.z; S.fx = fx; S.fz = fz;
+    if (B.aboard || isleAtLocal(B.hole, B.lx, B.lz).D > 0.6) {
+      const at = (u, v) => seaSwellAt(B.hole, cw.x + fx * u - fz * v, cw.z + fz * u + fx * v);
+      const h0 = at(0, 0), hb = at(5.5, 0), ha = at(-5.5, 0), hp = at(0, 3), hn = at(0, -3);
+      h = (2 * h0 + hb + ha + hp + hn) / 6;
+      p = Math.max(-0.17, Math.min(0.17, Math.atan2(hb - ha, 11)));
+      r = Math.max(-0.15, Math.min(0.15, Math.atan2(hn - hp, 6)));
+    }
+  }
+  const k = 1 - Math.exp(-Math.min(dt, 0.1) * 5);
+  S.h += (h - S.h) * k; S.p += (p - S.p) * k; S.r += (r - S.r) * k;
+}
+// How much higher her deck stands at world (x, z) than on still water: her bob, the swell's heave, her pitch and roll
+function boatRide(x, z, t) {
+  const B = arsenal.boat, S = B && B.sw;
+  if (!S) return boatBob(t);
+  const dx = x - S.cx, dz = z - S.cz;
+  return boatBob(t) + S.h + Math.tan(S.p) * (dx * S.fx + dz * S.fz) - Math.tan(S.r) * (dz * S.fx - dx * S.fz);
+}
 // The helm: ▲▼ (W S, the stick) for way on, ◀▶ (A D, ← →) for the rudder; she carries her way when you let go, and
 // answers the rudder better moving. Out on the open sea, with the trades in her sails, she goes faster.
 function boatHelm(B, dt) {
@@ -18469,22 +18526,25 @@ function fishTick(dt, t) {
   if (FS.jump) {
     const J = FS.jump; J.t += dt;
     const k = J.t / J.dur, y = J.v * J.t - 4.9 * J.t * J.t;
-    FS.jumpM.position.set(J.x + J.hx * J.run * k, Math.max(-0.5, y), J.z + J.hz * J.run * k);
+    const jx = J.x + J.hx * J.run * k, jz = J.z + J.hz * J.run * k;
+    FS.jumpM.position.set(jx, Math.max(-0.5, y) + seaSwellAt(arsenal.boat && arsenal.boat.hole || activeBreach(), jx, jz), jz);
     FS.jumpM.rotation.set(Math.sin(J.t * 14) * 0.12, Math.atan2(-J.hz, J.hx), Math.atan2(J.v - 9.8 * J.t, J.run / J.dur) * 0.9);
     if (k >= 1) { FS.jump = null; FS.jumpM.visible = false; fishRing(J.x + J.hx * J.run, J.z + J.hz * J.run, 1.4); }
   }
   // the float and the line
   const out = FS.mode === 'flying' || FS.mode === 'wait' || FS.mode === 'bite' || FS.mode === 'fight';
   FS.bob.visible = FS.line.visible = out;
+  // (out past the reef the float rides the swell)
+  FS.sy = out ? seaSwellAt(arsenal.boat && arsenal.boat.hole || activeBreach(), FS.bx, FS.bz) * (FS.mode === 'flying' ? FS.fly.t : 1) : 0;
   if (out) {
-    FS.bob.position.set(FS.bx, FS.by, FS.bz);
+    FS.bob.position.set(FS.bx, FS.by + FS.sy, FS.bz);
     fishLineDraw(tip, FS.mode === 'fight' ? Math.max(0, 0.6 - f.T) * 1.5 : FS.mode === 'flying' ? 0.2 : 0.9);
   }
 }
 const _lnA = new THREE.Vector3(), _lnB = new THREE.Vector3(), _lnS = new THREE.Vector3(), _lnE = new THREE.Vector3();
 function fishLineDraw(tip, sag) {
   const N = FS.lineN, pos = FS.line.geometry.attributes.position, a = pos.array, cam = camera.position;
-  const ex = FS.bx, ey = FS.by + 0.12, ez = FS.bz, len = Math.hypot(ex - tip.x, ez - tip.z);
+  const ex = FS.bx, ey = FS.by + (FS.sy || 0) + 0.12, ez = FS.bz, len = Math.hypot(ex - tip.x, ez - tip.z);
   const pt = (i, o) => { const t = i / N; return o.set(tip.x + (ex - tip.x) * t, tip.y + (ey - tip.y) * t - sag * len * 0.05 * 4 * t * (1 - t), tip.z + (ez - tip.z) * t); };
   let w = 0;
   for (let i = 0; i < N; i++) {
@@ -19037,7 +19097,7 @@ function openSketchbook() {
   keys.w = keys.a = keys.s = keys.d = keys.tl = keys.tr = false;
   joyVec.x = joyVec.y = 0; dpad.fwd = dpad.turn = 0;
   const p = boatModelToLocal(B, CABIN_READ.u, CABIN_READ.v), c = camLocal();
-  startBoatHop(B, p.x, p.z, 0.35 + Math.hypot(p.x - c.x, p.z - c.z) / 3, POD.floor + CABIN.eye + (B.bob || 0), boatTheta(B) - Math.PI / 2, { hop: 0, pitch: -0.95, then: skShow });
+  startBoatHop(B, p.x, p.z, 0.35 + Math.hypot(p.x - c.x, p.z - c.z) / 3, POD.floor + CABIN.eye, boatTheta(B) - Math.PI / 2, { hop: 0, pitch: -0.95, then: skShow });
 }
 function skShow() {
   skBuild();
@@ -19719,7 +19779,7 @@ function startBoatHop(B, tx, tz, dur, ty, toYaw, o) {
   const c = camLocal();
   const dy = toYaw == null ? 0 : Math.atan2(Math.sin(toYaw - yaw), Math.cos(toYaw - yaw));
   B.tween = { fx: c.x, fz: c.z, tx, tz, t: 0, dur, fy: camera.position.y, ty, y0: yaw, dy, p0: pitch, p1: o.pitch || 0, turn: toYaw != null,
-    hop: o.hop == null ? 0.45 : o.hop, then: o.then || null };
+    hop: o.hop == null ? 0.45 : o.hop, then: o.then || null, ride: o.ride !== false };
 }
 // Her heading as the angle of her model's turn in world space (θ), and back
 function boatTheta(B) { const sx = worldRoot.scale.x < 0 ? -1 : 1; return Math.atan2(-B.hz, B.hx * sx); }
@@ -19746,7 +19806,7 @@ function landBoat(h, end) {
   // (forward off the bows, or back off the stern when she's backed in)
   const c = camLocal(), run = end < 0 ? -(BOAT_HL + HELM_U + 1.2) : BOAT_HL - HELM_U + 1.2;
   const tx = c.x + B.hx * run + h.normal.x * 0.8, tz = c.z + B.hz * run + h.normal.z * 0.8;
-  startBoatHop(B, tx, tz, 0.5 + Math.abs(run) / 12, B.baseY);
+  startBoatHop(B, tx, tz, 0.5 + Math.abs(run) / 12, B.baseY, null, { ride: false });
   return { x: c.x, z: c.z, roomId: h.room || currentRoomId };
 }
 // Under her own way: rotate her about her middle (by dth, in θ) and move her
@@ -19844,15 +19904,18 @@ function updateSail(dt, t) {
     B.placed = false;
     if (h && h.cut) placeBoat(h);
   }
+  boatSwell(B, dt);
   if (B.tween) {
     const T = B.tween;
     T.t = Math.min(1, T.t + dt / T.dur);
     const e = T.t * T.t * (3 - 2 * T.t);
     const w = worldRoot.localToWorld(_sailW.set(T.fx + (T.tx - T.fx) * e, 0, T.fz + (T.tz - T.fz) * e));
     camera.position.x = w.x; camera.position.z = w.z;
-    camera.position.y = T.fy + (T.ty - T.fy) * e + Math.sin(T.t * Math.PI) * T.hop;   // a hop
+    // (aboard, the deck you step onto is riding the swell: you land on it where it is now)
+    const ride = T.ride ? boatRide(w.x, w.z, t) : 0;
+    camera.position.y = T.fy + (T.ty + ride - T.fy) * e + Math.sin(T.t * Math.PI) * T.hop;   // a hop
     if (T.turn) { yaw = T.y0 + T.dy * e; pitch = T.p0 + (T.p1 - T.p0) * e; }
-    if (T.t >= 1) { B.tween = null; camera.position.y = T.ty; B.lastCam = null; if (T.then) T.then(); }
+    if (T.t >= 1) { B.tween = null; camera.position.y = T.ty + ride; B.lastCam = null; if (T.then) T.then(); }
   } else if (B.inside) {
     B.lastCam = null;
     if (B.helmIn) {
@@ -19860,11 +19923,11 @@ function updateSail(dt, t) {
       boatHelm(B, dt);
       if (B.helmIn) boatCamToSpot(B);
       B.speed = Math.max(0, B.spd);
-      camera.position.y = POD.floor + HELM_IN.eye + boatBob(t);
+      camera.position.y = POD.floor + HELM_IN.eye + boatRide(camera.position.x, camera.position.z, t);
     } else {
       // below in the saloon: she lies quiet, and you ride her swell
       B.spd = B.speed = 0;
-      camera.position.y = POD.floor + CABIN.eye + boatBob(t);
+      camera.position.y = POD.floor + CABIN.eye + boatRide(camera.position.x, camera.position.z, t);
     }
   } else if (B.aboard) {
     const c = camLocal();
@@ -19882,7 +19945,7 @@ function updateSail(dt, t) {
     if (B.aboard) {
       B.speed = Math.max(0, B.spd);
       B.lastCam = camLocal().clone();
-      camera.position.y = B.baseY + BOAT_DECK + boatBob(t) - 0.06 * (1 + 2 * (B.sea || 0)) * Math.sin(t * 0.72 + 1.3);
+      camera.position.y = B.baseY + BOAT_DECK + boatRide(camera.position.x, camera.position.z, t) - 0.06 * (1 + 0.6 * (B.sea || 0)) * Math.sin(t * 0.72 + 1.3);
     }
   }
   boatUI();
@@ -19897,13 +19960,14 @@ function updateSail(dt, t) {
   const seaT = zq.z === 4 ? Math.min(1, 0.55 + zq.R / 120) : zq.z === 3 ? 0.4 : zq.z === 2 ? 0.7 : 0;
   B.sea = (B.sea || 0) + (seaT - (B.sea || 0)) * Math.min(1, dt * 0.4);
   const afloat = B.aboard || zq.D > 0.6;
-  // afloat she lifts to the swell, pitching into it more the faster she goes (and a lot more outside the reef)
-  const lively = (1 + Math.min(1, B.speed / 5) * 0.8) * (1 + 2.4 * B.sea);
+  // afloat she rides the swell (boatSwell), and over it bobs and works in the chop, more the faster she goes
+  const lively = (1 + Math.min(1, B.speed / 5) * 0.8) * (1 + 0.8 * B.sea);
   B.jolt = Math.max(0, (B.jolt || 0) - dt * 2.5);
   const jolt = B.jolt * B.jolt * 0.05 * Math.sin(t * 31);
-  _bP.set(cw.x, afloat ? boatBob(t) : -0.08, cw.z);
-  _boatE.set(afloat ? 0.016 * lively * Math.sin(t * 0.72 + 1.3) + 0.03 * B.sea * Math.sin(t * 0.43 + 2.0) + jolt : 0.006,
-    Math.atan2(-dwz, dwx), afloat ? 0.014 * lively * Math.sin(t * 0.9) + 0.008 * Math.sin(t * 2.1) + 0.05 * B.sea * Math.cos(t * 0.55 + 0.7) - jolt : 0.012);
+  const S = B.sw;
+  _bP.set(cw.x, afloat ? boatBob(t) + S.h : -0.08, cw.z);
+  _boatE.set(afloat ? S.r + 0.016 * lively * Math.sin(t * 0.72 + 1.3) + 0.01 * B.sea * Math.sin(t * 0.43 + 2.0) + jolt : 0.006,
+    Math.atan2(-dwz, dwx), afloat ? S.p + 0.014 * lively * Math.sin(t * 0.9) + 0.008 * Math.sin(t * 2.1) + 0.015 * B.sea * Math.cos(t * 0.55 + 0.7) - jolt : 0.012);
   _bQ.setFromEuler(_boatE);
   _bS.set(1, 1, 1);
   _bM.compose(_bP, _bQ, _bS);
@@ -20162,6 +20226,32 @@ const BEACH_HOLE_FRAG = [
   'float isleSmax( float a, float b, float k ) { float h = max( k - abs( a - b ), 0.0 ) / k; return max( a, b ) + h * h * k * 0.25; }',
   'float isleD( float s, float m, float shore ) { return isleSmax( isleSmax( s - shore, -150.0 - s, 90.0 ), abs( m - 20.0 ) - 300.0, 90.0 ); }',
   'float isleW( float s, float m ) { return 30.0 + 58.0 * smoothstep( -130.0, -10.0, s ) + 7.0 * sin( m * 0.027 + 0.6 ) + 3.5 * sin( m * 0.083 + 2.1 ); }',
+  '// The ocean swell past the reef (the same numbers as seaSwell in the script). r: how far past the reefs inner edge, rw: the reef flats width, ch: the pass. Out at sea a long swell runs in; nearing the reef it shortens and stands up (each crest reaches the reef just as the surf there breaks), then spends itself on the flat. Down the pass it runs on, dying away into the lagoon.',
+  'float swAmp( float r, float rw, float ch ) {',
+  '  float b = 1.0 - min( abs( r - rw - 12.0 ) / 12.0, 1.0 );',
+  '  return mix( smoothstep( rw + 1.0, rw + 9.0, r ) * ( 1.0 + 0.3 * b * b ), 0.75 * smoothstep( -12.0, rw + 12.0, r ), ch );',
+  '}',
+  'float swPsi( float r, float rw ) {',
+  '  float x = r - rw - 14.0, kr = 1.0 / ( rw + 26.0 );',
+  '  return x < 0.0 ? kr * x : x / 75.0 + ( kr - 1.0 / 75.0 ) * 30.0 * x / ( 30.0 + x );',
+  '}',
+  '// The slowly varying terms at l (m along the shore): the shore line, the lagoons wobble in width, the reef flats width, the crests wobble',
+  'vec4 swQ( float l, float m ) { return vec4( 26.0 + 2.6 * sin( l * 0.07 ) + 0.9 * sin( l * 0.23 + 1.7 ), 7.0 * sin( m * 0.027 + 0.6 ) + 3.5 * sin( m * 0.083 + 2.1 ), 18.0 + 4.0 * sin( m * 0.05 + 1.0 ), 0.25 * sin( m * 0.011 ) ); }',
+  '// Once broken, each wave runs on across the reef flat as a rolling hump of white water (a bore), dying away into the lagoon',
+  'float swBore( float r, float rw ) { return 0.55 * smoothstep( -12.0, rw, r ) * ( 1.0 - smoothstep( rw + 3.0, rw + 8.0, r ) ); }',
+  '// Sets: the swell runs higher along some stretches of its crests than others, the stretches drifting along the shore',
+  'float swGrp( float m ) { return 0.8 + 0.2 * sin( m * 0.019 - uTime * 0.050178 ); }',
+  '// The height of the sea at ( s, m ) above its still level, given those terms there (q) and (cw: the pass wobble, the sets)',
+  'float swH( float s, float m, vec4 q, vec2 cw, float Am ) {',
+  '  float r = isleD( s, m, q.x ) - 30.0 - 58.0 * smoothstep( -130.0, -10.0, s ) - q.y;',
+  '  float ch = s > 0.0 ? 1.0 - smoothstep( 16.0, 22.0, abs( m + 78.0 + cw.x ) ) : 0.0;',
+  '  float a = swAmp( r, q.z, ch ), bo = swBore( r, q.z ) * ( 1.0 - ch );',
+  '  if ( a + bo <= 0.0 ) return 0.0;',
+  '  float c1 = cos( 6.2832 * ( uTime / 9.0 + 0.0045 * m + q.w + swPsi( r, q.z ) ) );',
+  '  float c2 = cos( 6.2832 * ( uTime / 6.4 + r / 60.0 - m / 75.0 ) );',
+  '  float h = 0.5 + 0.5 * c1; h *= h;',
+  '  return Am * ( a * cw.y * ( c1 + 0.5 * c1 * c1 - 0.25 + 0.45 * c2 ) + bo * h * h * h );',
+  '}',
   '// The cathedrals shadow on the ground at p: each hall a convex block with a gable roof, the suns ray through it; how long the ray stays inside softens its edges. And the skulls spire, a cone.',
   'float bldShadow( vec3 p, vec3 sun ) {',
   '  float sh = 0.0;',
@@ -20235,8 +20325,59 @@ const BEACH_HOLE_FRAG = [
   '  vec3 P2 = vC + O * 8.5 + L * ( lc + 4.5 - cl ); P2.y = gY;',
   '  vec3 P3 = vC + O * 6.0 + L * ( lc + 12.0 - cl ); P3.y = gY;',
   '  vec3 P4 = vC + O * 7.0 + L * ( lc - 13.0 - cl ); P4.y = gY;',
-  '  if ( rd.y < -1e-4 ) {',
-  '    tG = ( gY - ro.y ) / rd.y;',
+  // Out past the reef the open sea stands up in real swells: there the surface
+  // is a heightfield, found by marching the ray through the slab it can fill.
+  // Only rays that reach out past the reef march, and only over that stretch of
+  // them (the distance from the coast is convex along a ray, so its ends bound
+  // it); the slowly varying terms are taken at the ends and blended between.
+  // Far off the swell lies down (beyond 400 m it is a few pixels high), its slope left to the light.
+  '  float tW = -1.0;',
+  '  float swA = 1.9 * ( 0.55 + 0.45 * uAtmo.z );',
+  '  {',
+  '    float yT = gY + 2.25 * swA, yB = gY - 1.58 * swA;',
+  '    float ta = 0.0, tb = -1.0;',
+  '    if ( rd.y < -1e-4 ) { ta = max( ( yT - ro.y ) / rd.y, 0.0 ); tb = ( yB - ro.y ) / rd.y; }',
+  '    else if ( ro.y < yT ) tb = rd.y > 1e-4 ? ( yT - ro.y ) / rd.y : 420.0;',
+  '    tb = min( tb, 420.0 );',
+  '    if ( tb > ta ) {',
+  '      float s0 = dot( ro - vC, O ), dS = dot( rd, O ), l0 = dot( ro, L ), dL = dot( rd, L );',
+  '      float sa = s0 + dS * ta, sb = s0 + dS * tb, la = l0 + dL * ta, lb = l0 + dL * tb;',
+  '      if ( max( isleD( sa, la - cl, 26.0 ), isleD( sb, lb - cl, 26.0 ) ) > 30.0 ) {',
+  '        vec4 qa = swQ( la, la - cl ), qb = swQ( lb, lb - cl );',
+  '        vec2 cwa = vec2( 4.0 * sin( sa * 0.06 ), swGrp( la - cl ) ), cwb = vec2( 4.0 * sin( sb * 0.06 ), swGrp( lb - cl ) );',
+  '        float ra = isleD( sa, la - cl, qa.x ) - 30.0 - 58.0 * smoothstep( -130.0, -10.0, sa ) - qa.y;',
+  '        float rb = isleD( sb, lb - cl, qb.x ) - 30.0 - 58.0 * smoothstep( -130.0, -10.0, sb ) - qb.y;',
+  // (where the sea starts to move: the broken water dies out a little inside the reef, the swell down the pass a little further)
+  '        float th = -20.0;',
+  '        if ( max( ra, rb ) > th ) {',
+  '          float tA = mix( ta, tb, ra < th ? ( th - ra ) / ( rb - ra ) : 0.0 );',
+  '          float tB = mix( ta, tb, rb < th ? ( ra - th ) / ( ra - rb ) : 1.0 );',
+  // (a steep ray crosses the surface once, and needs only a step or two to
+  // bracket it; a grazing one may pass over crests and troughs, and takes more)
+  '          float iw = 1.0 / ( tb - ta ), nS = clamp( floor( ( tB - tA ) / 22.0 ) + 1.0, 1.0, 10.0 );',
+  '          float tP = tA, fP = 1.0, tN = -1.0, fN = 0.0;',
+  '          for ( int i = 0; i <= 10; i ++ ) {',
+  '            float k = min( float( i ) / nS, 1.0 );',
+  '            float t = mix( tA, tB, pow( k, 1.6 ) ), u = ( t - ta ) * iw;',
+  '            float f = ro.y + rd.y * t - gY - swH( s0 + dS * t, l0 + dL * t - cl, mix( qa, qb, u ), mix( cwa, cwb, u ), swA * ( 1.0 - smoothstep( 180.0, 420.0, t ) ) );',
+  '            if ( f < 0.0 ) { if ( i > 0 ) { tN = t; fN = f; } break; }',
+  '            tP = t; fP = f;',
+  '            if ( k >= 1.0 ) break;',
+  '          }',
+  '          if ( tN > 0.0 ) {',
+  '            for ( int j = 0; j < 3; j ++ ) {',
+  '              float t = tP + ( tN - tP ) * fP / ( fP - fN ), u = ( t - ta ) * iw;',
+  '              float f = ro.y + rd.y * t - gY - swH( s0 + dS * t, l0 + dL * t - cl, mix( qa, qb, u ), mix( cwa, cwb, u ), swA * ( 1.0 - smoothstep( 180.0, 420.0, t ) ) );',
+  '              if ( f < 0.0 ) { tN = t; fN = f; } else { tP = t; fP = f; }',
+  '            }',
+  '            tW = tP + ( tN - tP ) * fP / ( fP - fN );',
+  '          }',
+  '        }',
+  '      }',
+  '    }',
+  '  }',
+  '  if ( rd.y < -1e-4 || tW > 0.0 ) {',
+  '    tG = tW > 0.0 ? tW : ( gY - ro.y ) / rd.y;',
   '    vec3 p = ro + rd * tG;',
   '    float s = dot( p - vC, O ), l = dot( p, L );',
   '    vec2 sp = vec2( s, l );',
@@ -20447,30 +20588,50 @@ const BEACH_HOLE_FRAG = [
   // the wind: the sea state scales the chop, and gusts (cats paws) run across it in darker, ruffled patches
   '      float paw = smoothstep( 0.52, 0.8, vnoise( ( p.xz - uAtmoB.xy * 0.5 ) * 0.03 ) ) * ( 0.3 + 0.7 * min( uAtmo.z, 1.5 ) );',
   '      g *= ( 0.72 + 0.28 * uAtmo.z ) * ( 1.0 + 0.9 * paw * lod );',
-  '      float bigPh = sE * 0.075 + l * 0.009 + uTime * 0.55 + 0.8 * sin( l * 0.004 );',
-  '      g += oceanK * 0.16 * ( 0.8 + 0.22 * uAtmo.z ) * vec2( 1.0, 0.12 ) * cos( bigPh );',
+  // The swell here, exactly (the march found the surface from blended terms):
+  // its phase, and its slope across and along the shore, for the light
+  '      float x1 = 0.0, c1 = 0.0, swa = 0.0;',
+  '      if ( rR > -13.0 ) {',
+  '        swa = swAmp( rR, rw, chan );',
+  '        x1 = 6.2832 * ( uTime / 9.0 + 0.0045 * m + 0.25 * sin( m * 0.011 ) + swPsi( rR, rw ) );',
+  '        c1 = cos( x1 );',
+  '        float x2 = 6.2832 * ( uTime / 6.4 + rR / 60.0 - m / 75.0 );',
+  '        float r2 = isleD( s + 0.5, m, shore ) - isleW( s + 0.5, m );',
+  '        float r3 = isleD( s, m + 0.5, 26.0 + 2.6 * sin( l * 0.07 + 0.035 ) + 0.9 * sin( l * 0.23 + 1.815 ) ) - isleW( s, m + 0.5 );',
+  '        vec2 gr = vec2( r2 - rR, r3 - rR ) * 2.0;',
+  '        float xx = max( rR - rw - 14.0, 0.0 ), kr = 1.0 / ( rw + 26.0 );',
+  '        float dps = rR < rw + 14.0 ? kr : 1.0 / 75.0 + ( kr - 1.0 / 75.0 ) * 900.0 / ( ( 30.0 + xx ) * ( 30.0 + xx ) );',
+  '        vec2 g1 = 6.2832 * ( dps * gr + vec2( 0.0, 0.0045 + 0.00275 * cos( m * 0.011 ) ) );',
+  '        vec2 g2 = 6.2832 * ( gr / 60.0 - vec2( 0.0, 1.0 / 75.0 ) );',
+  '        float da = swAmp( rR + 0.5, rw, chan ) - swAmp( rR - 0.5, rw, chan ), grp = swGrp( m ), s1 = sin( x1 );',
+  '        float hb = 0.5 + 0.5 * c1, hb2 = hb * hb, bo = swBore( rR, rw ) * ( 1.0 - chan );',
+  '        g += swA * ( da * grp * ( c1 + 0.5 * c1 * c1 - 0.25 + 0.45 * cos( x2 ) ) * gr - swa * grp * ( s1 * ( 1.0 + c1 ) * g1 + 0.45 * sin( x2 ) * g2 ) - bo * 3.0 * s1 * hb2 * hb2 * hb * g1 );',
+  '      }',
+  '      float swk = min( swa, 1.0 );',
   '      g *= dk;',
   '      vec3 wn = normalize( up - O * g.x - L * g.y );',
   '      float F = 0.02 + 0.98 * pow( 1.0 - max( dot( wn, -rd ), 0.0 ), 5.0 );',
   '      vec3 rr = reflect( rd, wn ); rr.y = abs( rr.y );',
   '      // the lagoon: pale green over the sand, turquoise farther out, coral heads dark in it, a sand shoal bright inside the reef; the reef flat olive and brown under a skin of water; past it, and down the pass, the blue of deep water darkening to the open sea',
   '      vec3 water = mix( vec3( 0.16, 0.58, 0.52 ), vec3( 0.05, 0.42, 0.49 ), smoothstep( 0.0, 34.0, d ) );',
-  '      float cor = smoothstep( 0.6, 0.68, fbm( sp * 0.06 + 5.0 ) + 0.12 * fbm( sp * 0.4 ) ) * smoothstep( 10.0, 20.0, d ) * ( 1.0 - smoothstep( -10.0, -4.0, rR ) ) * ( 1.0 - chan );',
+  // (each of these only where it can show: out on the open sea none of them does)
+  '      float cor = 0.0;',
+  '      if ( d > 10.0 && rR < -4.0 && chan < 1.0 ) cor = smoothstep( 0.6, 0.68, fbm( sp * 0.06 + 5.0 ) + 0.12 * fbm( sp * 0.4 ) ) * smoothstep( 10.0, 20.0, d ) * ( 1.0 - smoothstep( -10.0, -4.0, rR ) ) * ( 1.0 - chan );',
   '      water = mix( water, vec3( 0.05, 0.22, 0.25 ), cor * 0.75 * dk );',
   '      water = mix( water, vec3( 0.22, 0.66, 0.6 ), ( 1.0 - smoothstep( 0.0, 12.0, -rR ) ) * ( 1.0 - chan ) * 0.6 );',
-  '      water = mix( water, mix( vec3( 0.25, 0.4, 0.33 ), vec3( 0.3, 0.28, 0.19 ), smoothstep( 0.4, 0.7, fbm( sp * 0.3 + 9.0 ) ) ), rflat * 0.85 );',
+  '      if ( rflat > 0.0 ) water = mix( water, mix( vec3( 0.25, 0.4, 0.33 ), vec3( 0.3, 0.28, 0.19 ), smoothstep( 0.4, 0.7, fbm( sp * 0.3 + 9.0 ) ) ), rflat * 0.85 );',
   '      water = mix( water, mix( vec3( 0.03, 0.16, 0.3 ), vec3( 0.012, 0.075, 0.18 ), smoothstep( 20.0, 220.0, rR - rw ) ), oceanK );',
   '      float reefW = ( 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) ) ) * step( 0.0, s ) * dk;',
   '      // the shelf runs on under the shallows, dark between the sand',
-  '      water = mix( water, vec3( 0.05, 0.08, 0.07 ), reefW * ( 1.0 - smoothstep( 1.0, 10.0, d ) ) * smoothstep( 0.38, 0.55, fbm( sp * 0.42 + 2.0 ) ) * 0.7 );',
+  '      if ( reefW > 0.0 && d < 10.0 ) water = mix( water, vec3( 0.05, 0.08, 0.07 ), reefW * ( 1.0 - smoothstep( 1.0, 10.0, d ) ) * smoothstep( 0.38, 0.55, fbm( sp * 0.42 + 2.0 ) ) * 0.7 );',
   // (the colour from below needs the sun: under a cloud the water goes slate)
   '      water = mix( water * vec3( 0.5, 0.6, 0.7 ), water, sunK );',
   '      vec3 c = mix( water, mirrorCol( p, rr, sun ), F );',
   '      c *= 1.0 - 0.08 * paw * dk;',
   // the ocean swell: its troughs a shade darker than its backs
-  '      c *= 1.0 - 0.14 * oceanK * ( 0.5 + 0.5 * sin( bigPh ) ) * dk;',
+  '      c *= 1.0 - 0.14 * swk * ( 0.5 - 0.5 * c1 ) * dk;',
   // the light through a swell: near its crest, where it stands thin, the backlit water glows green
-  '      float crestK = smoothstep( 0.2, 1.0, sin( bigPh + 0.7 ) ) * oceanK + smoothstep( 0.4, 1.0, sin( swPh + 0.7 ) ) * smoothstep( 6.0, 30.0, d ) * ( 1.0 - oceanK ) * 0.5;',
+  '      float crestK = smoothstep( 0.3, 1.0, cos( x1 + 0.5 ) ) * swk + smoothstep( 0.4, 1.0, sin( swPh + 0.7 ) ) * smoothstep( 6.0, 30.0, d ) * ( 1.0 - oceanK ) * 0.5;',
   '      float back = max( dot( normalize( rd.xz + vec2( 1e-5 ) ), normalize( sun.xz ) ), 0.0 );',
   '      c += vec3( 0.03, 0.22, 0.18 ) * crestK * ( 0.3 + 0.7 * back * back ) * ( 1.0 - F ) * lod * sunK * dk * 0.6;',
   // the sun through the ripples netting the sandy floor of the shallows with light
@@ -20508,25 +20669,34 @@ const BEACH_HOLE_FRAG = [
   '      if ( thin > 0.0 ) c = mix( c, vec3( 0.47, 0.40, 0.30 ) * 0.9 + skyCol( rr, sun ) * F * 0.6, thin * 0.6 );',
   // the lagoon's little breaker: a low line of white rolling in to become the next lap up the sand
   '      float bd = ( 1.0 - ph ) / 0.35 * 4.5;',
-  '      float bore = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 0.8 + 0.3 * fbm( sp * 2.0 ), abs( sE - shore - bd ) ) ) * smoothstep( 0.65, 0.72, ph ) * 0.85 : 0.0;',
-  '      float trail = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 3.0, bd - ( sE - shore ) ) ) * step( sE - shore, bd ) * 0.3 : 0.0;',
-  '      c = mix( c, vec3( 0.95, 0.97, 0.97 ), max( bore, trail * fbm( sp * 2.5 + uTime * 0.5 ) ) * dk );',
+  '      if ( ph > 0.65 && d < 8.0 ) {',
+  '        float bore = ( 1.0 - smoothstep( 0.0, 0.8 + 0.3 * fbm( sp * 2.0 ), abs( sE - shore - bd ) ) ) * smoothstep( 0.65, 0.72, ph ) * 0.85;',
+  '        float trail = ( 1.0 - smoothstep( 0.0, 3.0, bd - ( sE - shore ) ) ) * step( sE - shore, bd ) * 0.3;',
+  '        c = mix( c, vec3( 0.95, 0.97, 0.97 ), max( bore, trail * fbm( sp * 2.5 + uTime * 0.5 ) ) * dk );',
+  '      }',
   // the sun on the water: a hard glint off each facet, and the glitter path, a road of sparks running from under
   // the sun toward you where the ripples tilt just right, merging far off into one bright band
   '      float sa = max( dot( rr, sun ), 0.0 );',
   '      float pathK = pow( back, 40.0 ) * ( 1.0 - smoothstep( sun.y * 1.4, sun.y * 2.4 + 0.1, -rd.y ) );',
   '      float lobe = max( pow( sa, 14.0 ), pathK * 0.8 ) * sunK * dk;',
-  '      c += sunC * pow( sa, 240.0 ) * 3.0 * sunK * dk;',
+  '      float glint = pow( sa, 240.0 ) * 3.0 * sunK * dk;',
   '      if ( lobe > 0.004 ) {',
   '        float spark = vnoise( sp * 15.0 + uTime * vec2( 2.1, -1.6 ) ) * vnoise( sp * 21.0 - uTime * vec2( 1.3, 2.4 ) + 3.0 );',
   '        spark = mix( smoothstep( 0.42, 0.64, spark ), 0.06, 1.0 - lod2 );',
   '        c += sunC * lobe * ( 0.06 + 1.7 * spark );',
+  // (out on the swell its long faces would throw back one blinding sheet: the chop breaks it into sparks)
+  '        glint *= 1.0 - 0.7 * oceanK * ( 1.0 - min( spark * 3.0, 1.0 ) );',
   '      }',
-  '      float band = fract( d * 0.11 + uTime * 0.09 + 0.12 * sin( l * 0.05 ) );',
-  '      float brk = smoothstep( 0.90, 0.985, band ) * ( 1.0 - smoothstep( 2.0, 11.0, d ) ) * ( 0.45 + 0.55 * fbm( sp * 1.5 + uTime * 0.2 ) ) * 0.55;',
-  '      c = mix( c, vec3( 0.93, 0.95, 0.95 ), brk );',
-  '      float edgeFoam = ( 1.0 - smoothstep( 0.0, ph < 0.3 ? 0.9 : 1.3, d ) ) * ( 0.6 + 0.4 * fbm( sp * 3.0 - uTime * 0.4 ) );',
-  '      c = mix( c, vec3( 0.96 ), edgeFoam * 0.8 );',
+  '      c += sunC * glint;',
+  '      if ( d < 11.0 ) {',
+  '        float band = fract( d * 0.11 + uTime * 0.09 + 0.12 * sin( l * 0.05 ) );',
+  '        float brk = smoothstep( 0.90, 0.985, band ) * ( 1.0 - smoothstep( 2.0, 11.0, d ) ) * ( 0.45 + 0.55 * fbm( sp * 1.5 + uTime * 0.2 ) ) * 0.55;',
+  '        c = mix( c, vec3( 0.93, 0.95, 0.95 ), brk );',
+  '      }',
+  '      if ( d < 1.3 ) {',
+  '        float edgeFoam = ( 1.0 - smoothstep( 0.0, ph < 0.3 ? 0.9 : 1.3, d ) ) * ( 0.6 + 0.4 * fbm( sp * 3.0 - uTime * 0.4 ) );',
+  '        c = mix( c, vec3( 0.96 ), edgeFoam * 0.8 );',
+  '      }',
   '      // what a wave leaves on the shallows: a drifting web of foam, thinning out from the shore',
   '      if ( d < 11.0 ) {',
   '        float lm = smoothstep( 0.4, 0.62, vnoise( sp * 0.3 + vec2( uTime * 0.05, 0.0 ) ) ) * ( 1.0 - smoothstep( 0.5, 11.0, d ) );',
@@ -20578,9 +20748,19 @@ const BEACH_HOLE_FRAG = [
   '        c = mix( c, vec3( 0.95, 0.97, 0.97 ), clamp( wf, 0.0, 1.0 ) * 0.93 * dk );',
   '      }',
   '      // whitecaps where the swell crests: a few in the lagoon, many out on the open sea, and the big swell breaking white along its tops',
-  '      float cap = smoothstep( 0.90, 1.0, sin( swPh ) ) * smoothstep( 0.56, 0.74, fbm( vec2( l * 0.09 + 3.0, s * 0.03 - uTime * 0.02 ) ) ) * smoothstep( 22.0, 70.0, d ) * ( 0.25 + 1.2 * oceanK );',
-  '      cap = max( cap, smoothstep( 0.9, 1.0, sin( bigPh + 0.4 ) ) * smoothstep( 0.5, 0.7, fbm( vec2( l * 0.05 + 7.0, sE * 0.04 - uTime * 0.03 ) ) ) * oceanK );',
-  '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), min( cap * ( 0.35 + 0.65 * uAtmo.z ), 1.0 ) * exp( -tG * 0.004 ) * ( 0.5 + 0.5 * fbm( sp * 1.3 + uTime * 0.3 ) ) * dk );',
+  // (each cap a ragged strip: a little noise wobbles its edges along the crest and across it, so none comes out a block)
+  '      float cap = 0.0;',
+  '      if ( d > 22.0 ) {',
+  '        float wv = vnoise( sp * vec2( 0.12, 0.3 ) + 7.0 ) - 0.5;',
+  '        cap = smoothstep( 0.86, 0.98, sin( swPh + 0.9 * wv ) ) * smoothstep( 0.58 + 0.06 * oceanK, 0.74 + 0.04 * oceanK, fbm( vec2( l * 0.09 + 3.0, s * 0.03 - uTime * 0.02 ) ) + 0.3 * wv ) * smoothstep( 22.0, 70.0, d ) * ( 0.25 + 0.8 * oceanK );',
+  '      }',
+  '      if ( swk > 0.0 ) {',
+  '        float fo = fbm( vec2( l * 0.05 + 7.0, sE * 0.04 - uTime * 0.03 ) ), xb = fract( x1 / 6.2832 - 0.03 ) * 6.2832;',
+  '        float st = vnoise( sp * vec2( 0.08, 0.5 ) );',
+  '        cap = max( cap, ( smoothstep( 0.95, 0.995, cos( x1 + 0.15 + 0.6 * ( st - 0.5 ) ) ) * smoothstep( 0.6, 0.75, fo + 0.2 * ( st - 0.5 ) ) + 0.3 * exp( -xb * 1.1 ) * smoothstep( 0.62, 0.8, fo + 0.25 * st ) * smoothstep( 0.35, 0.75, st ) ) * swk );',
+  '      }',
+  // (fine noise frays each cap: solid where it is strong, torn into lace at its edges)
+  '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), min( cap * ( 0.35 + 0.65 * uAtmo.z ), 1.0 ) * exp( -tG * 0.004 ) * smoothstep( 0.3, 0.62, fbm( sp * 1.3 + uTime * 0.3 ) + 0.45 * min( cap, 1.0 ) - 0.2 ) * dk );',
   '      // kelp off the reef: its canopy afloat, bronze and glossy, lifting with the ripples',
   '      if ( reefW > 0.0 && d < 26.0 ) {',
   '        float kc = reefW * smoothstep( 1.5, 5.0, d ) * ( 1.0 - smoothstep( 12.0, 26.0, d ) ) * smoothstep( 0.50, 0.62, fbm( wq * 0.5 + 40.0 ) );',
