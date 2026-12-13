@@ -640,7 +640,21 @@ body { overscroll-behavior: none; }
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .minimap.show { display: block; }
-@media (max-width: 600px) { .minimap { width: 96px; height: 96px; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); } .sea-ui { bottom: calc(240px + env(safe-area-inset-bottom, 0px)); } }
+/* the sky: beside the chart, a pill that steps through the weather */
+.sky-btn {
+  position: fixed; z-index: 41; display: none;
+  right: calc(146px + env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  appearance: none; -webkit-appearance: none; border: 1px solid rgba(201, 169, 110, 0.35); border-radius: 999px;
+  background: rgba(10, 9, 8, 0.5); color: var(--ink); cursor: pointer; white-space: nowrap;
+  font-family: var(--sans); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; padding: 9px 13px;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.sky-btn.show { display: block; }
+/* (it sits over bright sand, so it keeps its dark ground; and a tap's hover sticks on iPad) */
+.sky-btn:active { background: rgba(10, 9, 8, 0.72); color: var(--gold); }
+@media (hover: hover) { .sky-btn:hover { background: rgba(10, 9, 8, 0.72); color: var(--gold); border-color: rgba(201, 169, 110, 0.6); } }
+@media (max-width: 600px) { .minimap { width: 96px; height: 96px; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); } .sea-ui { bottom: calc(240px + env(safe-area-inset-bottom, 0px)); }
+  .sky-btn { right: calc(120px + env(safe-area-inset-right, 0px)); bottom: calc(160px + env(safe-area-inset-bottom, 0px)); padding: 8px 11px; letter-spacing: 0.1em; } }
 .sea-panel {
   position: fixed; inset: 0; z-index: 118; display: none; align-items: center; justify-content: center;
   background: rgba(8, 6, 4, 0.5); font-family: var(--sans); color: var(--ink);
@@ -1565,6 +1579,7 @@ body { overscroll-behavior: none; }
 <div class="fish-meter" id="fish-meter" aria-hidden="true"><div class="fish-meter-zone"></div><div class="fish-meter-bar" id="fish-meter-bar"></div><div class="fish-meter-line" id="fish-meter-line"></div><span id="fish-meter-txt">tension</span></div>
 
 <canvas class="minimap" id="minimap" width="240" height="240" aria-label="The chart — tap to open it" role="button"></canvas>
+<button class="sky-btn" id="sky-btn" aria-label="Sky — tap for the next">&#9925; Changing weather</button>
 
 <div class="sea-panel chart-panel" id="chart-panel" aria-hidden="true" role="dialog" aria-label="The chart">
   <div class="sea-card chart-card">
@@ -13507,6 +13522,67 @@ const _beachFeetB = { value: new THREE.Vector4(1e5, 1e5, 0, 0) };   // a circle 
 // and the fish seen under the surface near you: x, z, heading, length (0: none)
 const _beachRings = { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e5, 1e5, -100, 0)) };
 const _beachFish = { value: Array.from({ length: 6 }, _far4) };
+// The air outside, for the beach shader and the meshes on the beach alike: haze, cloud cover, wind (the sea
+// state), golden (a low warm sun); and the cloud deck's drift in metres, a squall's bearing and how strong it is
+const _beachAtmo = { value: new THREE.Vector4(1, 0.3, 1, 0) };
+const _beachAtmoB = { value: new THREE.Vector4(0, 0, 0, 0) };
+// ... and what follows from them, worked out once a frame here rather than in every pixel (updateAtmo):
+// the air colour and how much the sun is veiled; the zenith colour and the sun glow's strength; the sun's colour
+// and how much of it an overcast lets through
+const ATMO_U = { uAtmo: _beachAtmo, uAtmoB: _beachAtmoB, uAirV: { value: new THREE.Vector4(0.68, 0.79, 0.89, 1) },
+  uZenG: { value: new THREE.Vector4(0.16, 0.38, 0.74, 0.28) }, uSunCK: { value: new THREE.Vector4(1, 0.93, 0.8, 1) } };
+// One block of GLSL both shaders share, so the sand, the sea, the sky and the stone all sit in the same air.
+// (They each declare uComic; plain ASCII and no apostrophes, it is also spliced into the beach shader.)
+const ATMO_GLSL = [
+  'uniform vec4 uAtmo; uniform vec4 uAtmoB; uniform vec4 uAirV; uniform vec4 uZenG; uniform vec4 uSunCK;',
+  'float atH( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }',
+  'float atN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );',
+  '  return mix( mix( atH( i ), atH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( atH( i + vec2( 0.0, 1.0 ) ), atH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }',
+  // the colour of the air at the horizon (pale blue, milkier as the haze thickens, grey under heavy cloud, amber at
+  // golden hour), how much cloud and mist veil the sun, and the sun light colour: see updateAtmo
+  'vec3 atmoAir() { return uAirV.rgb; }',
+  'float atmoVeil() { return uAirV.w; }',
+  // ... and toward the sun, where the haze glows
+  'vec3 atmoHor( vec3 rd, vec3 sun ) { return uAirV.rgb + vec3( 1.0, 0.72, 0.42 ) * pow( max( dot( rd, sun ), 0.0 ), 6.0 ) * uZenG.w * uAirV.w; }',
+  'vec3 atmoSunC() { return uSunCK.rgb; }',
+  // the shadow of the cloud deck (some 600 m up, along the sun) on the ground at xz: 0 in sunshine, 1 under a cloud
+  'float atmoCloud( vec2 xz, vec3 sun ) {',
+  '  float cv = uAtmo.y;',
+  '  if ( cv < 0.1 ) return 0.0;',
+  '  vec2 cp = ( xz + sun.xz / max( sun.y, 0.2 ) * 600.0 + uAtmoB.xy ) * 0.0085;',
+  '  float n = atN( cp + 0.35 * sin( cp.yx * 2.3 ) );',
+  '  float lo = 0.78 - 0.6 * cv;',
+  '  return smoothstep( lo, lo + 0.1, n ) * smoothstep( 0.1, 0.3, cv );',
+  '}',
+  // how much of the sun reaches the ground there: less under a cloud, less again when the sky is overcast
+  'float atmoSunK( float cs ) { return ( 1.0 - 0.85 * cs ) * uSunCK.w; }',
+  // aerial perspective along t metres of a ray from height y0 above the sea: a thin even haze plus the marine layer
+  // that hugs the water (thinning with height, integrated along the ray). Blue is lost first, so far things go
+  // blue grey before they vanish into the air colour.
+  'vec3 atmoTr( vec3 rd, float t, float y0 ) {',
+  '  float b = 0.045, k = b * rd.y * t;',
+  '  float gk = abs( k ) > 1e-3 ? ( 1.0 - exp( -k ) ) / k : 1.0 - 0.5 * k;',
+  '  float tau = t * uAtmo.x * ( 0.0019 + 0.0017 * exp( -b * max( y0, 0.0 ) ) * gk );',
+  '  return exp( -tau * vec3( 0.86, 1.0, 1.18 ) );',
+  '}',
+  'vec3 atmoFog( vec3 c, vec3 air, vec3 rd, float t, float y0, float amt ) {',
+  '  vec3 tr = atmoTr( rd, t, y0 );',
+  '  return mix( c, c * tr + air * ( 1.0 - tr ), amt );',
+  '}',
+  // the marine layer seen against the sky: a pale band along the horizon, deeper as the haze thickens
+  'float atmoBand( vec3 rd, float y0 ) {',
+  '  float tau = uAtmo.x * 0.0017 * exp( -0.045 * max( y0, 0.0 ) ) / ( 0.045 * max( rd.y, 0.004 ) );',
+  '  return ( 1.0 - exp( -tau * 0.55 ) ) * smoothstep( -0.02, 0.0, rd.y );',
+  '}',
+  // the grade: golden light warms everything, cloud and mist lay the colours flatter, clear air is a touch crisper
+  'vec3 atmoGrade( vec3 c ) {',
+  '  if ( uComic > 0.5 ) return c;',
+  '  float l = dot( c, vec3( 0.299, 0.587, 0.114 ) );',
+  '  c *= mix( vec3( 1.0 ), vec3( 1.10, 0.97, 0.84 ), uAtmo.w );',
+  '  float sat = 1.0 + 0.12 * clamp( 1.0 - uAtmo.x, 0.0, 1.0 ) - 0.16 * smoothstep( 0.5, 1.0, uAtmo.y ) - 0.08 * clamp( uAtmo.x - 1.2, 0.0, 1.5 );',
+  '  return max( mix( vec3( l ), c, sat ), 0.0 );',
+  '}',
+].join('\n');
 function syncFeetBounds() {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, n = 0;
   for (const v of _beachFeet.value) if (v.x < 1e4) { n++; x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.y); z1 = Math.max(z1, v.y); }
@@ -15161,7 +15237,7 @@ function ensureBeachWorld() {
   if (arsenal.beachWorld) return arsenal.beachWorld;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
       uDepth: { value: 0 }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: 0 },
       uOrigin: { value: new THREE.Vector3() },
@@ -15216,8 +15292,8 @@ function syncBeachWorld() {
   if (!h) return;
   if (dome.visible && arsenal.sunHole !== h) {
     arsenal.sunHole = h;
-    const F = beachFrame(h);
-    EXT_SUN.value.copy(F.O).multiplyScalar(0.35).addScaledVector(F.L, 0.8).add(_arsV3.set(0, 0.5, 0)).normalize();
+    arsenal.sunF = beachFrame(h);
+    setExtSun();
   }
   const U = dome.material.uniforms, S = h.mesh.material.uniforms;
   if (dome.userData.hole !== h) {
@@ -15235,7 +15311,7 @@ function warmBeachPrograms() {
   if (arsenal.beachWarm) return;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
       uDepth: { value: WALL_THICKNESS }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: BEACH_GROUND_Y },
     },
@@ -15447,7 +15523,10 @@ const WAVE_T = 7.5;
 const EXT_SUN = { value: new THREE.Vector3(0.3, 0.5, -0.8) };
 const EXT_COMIC = { value: 0 };
 const EXT_VERT = `
+  uniform float uComic; uniform vec3 uSun;
   varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
+  varying vec3 vFogT; varying vec3 vFogA; varying float vSk;
+${ATMO_GLSL}
   void main() {
     vec3 p = position, n = normal;
     #ifdef USE_INSTANCING
@@ -15465,11 +15544,21 @@ const EXT_VERT = `
     vec4 mv = viewMatrix * wp;
     vDist = length( mv.xyz );
     gl_Position = projectionMatrix * mv;
+    // the sea air between the eye and here (the same the beach shader lays over the sand and the water), and how
+    // much sun a passing cloud leaves it: they change slowly across a surface, so they are worked out per vertex
+    vec3 rdE = ( wp.xyz - cameraPosition ) / max( vDist, 1e-3 );
+    vec3 tr = atmoTr( rdE, vDist, cameraPosition.y );
+    float amt = 1.0 - 0.85 * uComic;
+    vFogT = 1.0 - amt + amt * tr;
+    vFogA = atmoHor( rdE, uSun ) * ( 1.0 - tr ) * amt;
+    vSk = atmoSunK( atmoCloud( wp.xz, uSun ) );
   }`;
 const EXT_FRAG = `
   uniform sampler2D map; uniform vec3 diffuse; uniform vec3 uSun; uniform float uComic; uniform float uAlphaTest; uniform float uWeather;
   uniform float uInside; uniform vec3 uLamp; uniform vec4 uBoatF; uniform float uAlpha;
   varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
+  varying vec3 vFogT; varying vec3 vFogA; varying float vSk;
+${ATMO_GLSL}
   float win( float x, float a, float b ) { return smoothstep( a - 0.02, a + 0.02, x ) * ( 1.0 - smoothstep( b - 0.02, b + 0.02, x ) ); }
   float h21( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
   float vn2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -15480,8 +15569,11 @@ const EXT_FRAG = `
     vec3 n = normalize( vN );
     if ( !gl_FrontFacing ) n = -n;
     float ndl = max( dot( n, uSun ), 0.0 );
-    vec3 amb = mix( vec3( 0.5, 0.44, 0.36 ), vec3( 0.52, 0.6, 0.72 ), 0.5 + 0.5 * n.y ) * 0.9;
-    vec3 lit = amb + vec3( 1.0, 0.93, 0.8 ) * ndl * 0.85;
+    // a passing cloud's shadow and an overcast sky take the sun off it; the shade between is lit by the sky
+    float sk = vSk;
+    vec3 amb = mix( vec3( 0.5, 0.44, 0.36 ), vec3( 0.52, 0.6, 0.72 ), 0.5 + 0.5 * n.y ) * 0.9 * ( 1.0 + 0.14 * ( 1.0 - sk ) - 0.12 * uAtmo.w );
+    vec3 sunC = atmoSunC();
+    vec3 lit = amb + sunC * ndl * 0.85 * sk;
     if ( uInside > 0.5 ) {
       // in the catamaran's saloon: soft daylight from the windows all round, the oil lamp, and the sun where it falls
       // through the glass (traced back out to the windows in her own frame: u forward, v across)
@@ -15502,7 +15594,7 @@ const EXT_FRAG = `
       vec3 tl = uLamp - vWp; float dl = length( tl );
       lit = mix( vec3( 0.44, 0.35, 0.27 ), vec3( 0.58, 0.62, 0.68 ), 0.5 + 0.5 * n.y ) * 0.66
           + vec3( 1.0, 0.7, 0.4 ) * ( 0.35 + 0.65 * max( dot( n, tl / max( dl, 0.001 ) ), 0.0 ) ) * 0.6 / ( 1.0 + dl * dl * 1.4 )
-          + vec3( 1.0, 0.93, 0.8 ) * ndl * min( sun, 1.0 ) * 0.95;
+          + sunC * ndl * min( sun, 1.0 ) * 0.95 * sk;
     }
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
     vec3 c = diffuse * tx.rgb * vCol * lit;
@@ -15527,9 +15619,9 @@ const EXT_FRAG = `
       vec3 mossC = mix( vec3( 0.13, 0.2, 0.06 ), vec3( 0.33, 0.43, 0.13 ), vn2( mq * 23.0 ) ) * ( 0.85 + 0.3 * mp );
       c = mix( c, mossC * lit * ( 0.82 + 0.25 * n.y ), moss * 0.9 );
     }
-    // the same sea haze the beach shader lays over the sand and the water
-    c = mix( c, vec3( 0.66, 0.77, 0.87 ), ( 1.0 - exp( -vDist * 0.0035 ) ) * ( 1.0 - 0.85 * uComic ) );
-    gl_FragColor = vec4( c, uAlpha );
+    // the same sea air the beach shader lays over the sand and the water, and the same grade
+    c = c * vFogT + vFogA;
+    gl_FragColor = vec4( atmoGrade( c ), uAlpha );
   }`;
 let _extWhite = null;
 function extWhiteTex() {
@@ -15541,7 +15633,8 @@ function extMaterial(map, color, opts = {}) {
     // (every material on these programs carries every uniform: one left out would keep the last material's value)
     uniforms: { map: { value: map || extWhiteTex() }, diffuse: { value: new THREE.Color(color) }, uSun: EXT_SUN,
       uComic: EXT_COMIC, uAlphaTest: { value: opts.alphaTest || 0 }, uWeather: { value: opts.weather || 0 },
-      uInside: { value: opts.inside ? 1 : 0 }, uLamp: _cabinLamp, uBoatF: _beachBoat, uAlpha: { value: opts.alpha || 1 } },
+      uInside: { value: opts.inside ? 1 : 0 }, uLamp: _cabinLamp, uBoatF: _beachBoat, uAlpha: { value: opts.alpha || 1 },
+      ...ATMO_U },
     vertexShader: EXT_VERT, fragmentShader: EXT_FRAG,
     vertexColors: !!opts.vertexColors, side: opts.side || THREE.FrontSide, fog: false,
     transparent: !!opts.alpha, depthWrite: !opts.alpha,
@@ -18432,6 +18525,7 @@ function seaPanelOpen() {
 function seaUIHide() {
   const ui = document.getElementById('sea-ui'); if (ui) ui.classList.remove('show');
   const mm = document.getElementById('minimap'); if (mm) mm.classList.remove('show');
+  const sb = document.getElementById('sky-btn'); if (sb) sb.classList.remove('show');
   radioClose(); _fishUIKey = '';
 }
 function updateSea(dt, t) {
@@ -18455,6 +18549,7 @@ function seaKey(e, down) {
     return true;
   }
   if (k === 'm' && down) { if (CHART.open) chartClose(); else chartOpen(); return true; }
+  if (k === 'k' && down) { if (!e.repeat) skyNext(); return true; }
   return false;
 }
 function setupSeaUI() {
@@ -18470,6 +18565,7 @@ function setupSeaUI() {
   on('radio-close', radioClose);
   on('radio-power', () => { if (RAD.on) radioStop(); else radioPlay(RAD.cur >= 0 ? RAD.cur : RAD.last); });
   on('minimap', chartOpen);
+  on('sky-btn', skyNext);
   // the strike / reel button acts on press, and reels for as long as it's held
   const act = document.getElementById('fish-act');
   if (act) {
@@ -18483,6 +18579,89 @@ function setupSeaUI() {
     const p = document.getElementById(id);
     if (p) p.addEventListener('click', (e) => { if (e.target === p) { if (id === 'chart-panel') chartClose(); else if (id === 'radio-panel') radioClose(); else fishCardClose(false); } });
   }
+}
+
+/* ── The sky outside ──
+   The air the beach shader and the meshes share (_beachAtmo: haze, cloud cover, wind, golden; _beachAtmoB: the
+   cloud deck's drift, a squall's bearing and strength). Left alone the weather changes by itself, over minutes:
+   clear spells, haze, clouds building until a squall walks along the horizon, and clearing again. Or pick a sky
+   (the button by the chart, or K): Clear, Golden hour (the sun sinks and every shadow lengthens), Sea mist, Squall.
+   Changes ease in over a few seconds. Nothing here costs a frame: one vector eased toward its target. */
+const SKY_MODES = [
+  { id: 'auto', name: 'Changing weather', icon: '⛅' },
+  { id: 'clear', name: 'Clear', icon: '☀︎', a: [0.55, 0.12, 0.8, 0], sq: 0 },
+  { id: 'golden', name: 'Golden hour', icon: '☼', a: [1.1, 0.18, 0.7, 1], sq: 0 },
+  { id: 'mist', name: 'Sea mist', icon: '≈', a: [2.8, 0.5, 0.45, 0], sq: 0 },
+  { id: 'squall', name: 'Squall', icon: '☂︎', a: [1.35, 0.9, 1.7, 0], sq: 1 },
+];
+// (t0: each visit starts in a fair spell, a little different each time, and the clouds build from there)
+const SKY = { mode: 0, t0: -140 + Math.random() * 120, sunW: -1, sq: 0, tgt: new THREE.Vector4(), shown: '' };
+try { const i = SKY_MODES.findIndex(m => m.id === localStorage.getItem('tiki-sky-v1')); if (i >= 0) SKY.mode = i; } catch (e) {}
+// Where the sun stands for the meshes (the beach shader works it out the same way): low at golden hour
+function setExtSun() {
+  const F = arsenal.sunF;
+  if (!F) return;
+  const w = _beachAtmo.value.w;
+  EXT_SUN.value.copy(F.O).multiplyScalar(0.35).addScaledVector(F.L, 0.8).add(_arsV3.set(0, 0.5 - 0.32 * w, 0)).normalize();
+  SKY.sunW = w;
+}
+function skyTarget(t) {
+  const m = SKY_MODES[SKY.mode], T = SKY.tgt;
+  if (m.a) { T.fromArray(m.a); return m.sq; }
+  // changing by itself: slow, incommensurate swells in the haze, the cloud and the wind; a squall at the cloudiest
+  const u = t + SKY.t0;
+  const cover = 0.38 + 0.26 * Math.sin(u / 211 - 1.2) + 0.1 * Math.sin(u / 83 + 0.5);
+  const haze = Math.max(0.5, 1.0 + 0.4 * Math.sin(u / 173 + 1.0) + 0.22 * Math.sin(u / 61));
+  const wind = 1.0 + 0.28 * Math.sin(u / 127) + 0.14 * Math.sin(u / 37 + 1.0) + 0.35 * Math.max(0, cover - 0.5);
+  T.set(haze, Math.max(0, cover), wind, 0);
+  return THREE.MathUtils.smoothstep(cover, 0.6, 0.72);
+}
+function updateAtmo(dt, t) {
+  const A = _beachAtmo.value, B = _beachAtmoB.value;
+  const sq = skyTarget(t);
+  const k = 1 - Math.exp(-Math.min(dt, 0.25) / 3.5);
+  A.lerp(SKY.tgt, k);
+  SKY.sq += (sq - SKY.sq) * k;
+  // the cloud deck drifts on the wind, faster as it blows
+  const ws = 4 + 4 * A.z;
+  B.x += 0.93 * ws * dt; B.y += 0.37 * ws * dt;
+  // a squall stands out to sea, a little along the shore, and wanders slowly
+  const F = arsenal.sunF;
+  if (F) {
+    const dx = F.O.x * 0.92 + F.L.x * 0.4, dz = F.O.z * 0.92 + F.L.z * 0.4;
+    B.z = Math.atan2(dz, dx) + 0.25 * Math.sin((t + SKY.t0) / 300);
+  }
+  B.w = SKY.sq;
+  // (the GLSL these stand for: atmoAir, atmoVeil, the zenith and glow in skyCol, atmoSunC, atmoSunK)
+  const ss = THREE.MathUtils.smoothstep, cl = (v) => Math.min(1, Math.max(0, v));
+  const air = ATMO_U.uAirV.value, zen = ATMO_U.uZenG.value, sc = ATMO_U.uSunCK.value;
+  const hk = Math.min(0.65, Math.max(0, (A.x - 1) * 0.4)), ck = ss(A.y, 0.55, 1) * 0.6, gk = A.w * 0.55;
+  air.set(0.68 + (0.80 - 0.68) * hk, 0.79 + (0.84 - 0.79) * hk, 0.89 + (0.87 - 0.89) * hk, 1);
+  air.set(air.x + (0.60 - air.x) * ck, air.y + (0.64 - air.y) * ck, air.z + (0.68 - air.z) * ck, 1);
+  air.set(air.x + (0.88 - air.x) * gk, air.y + (0.74 - air.y) * gk, air.z + (0.60 - air.z) * gk,
+    1 - 0.7 * ss(A.y, 0.6, 1) - 0.25 * cl(A.x - 1.3));
+  const zk = 0.55 * cl((A.x - 1) / 1.6) + 0.5 * ss(A.y, 0.55, 1);
+  const zx = 0.16 + 0.01 * A.w, zy = 0.38 - 0.08 * A.w, zz = 0.74 - 0.14 * A.w;
+  zen.set(zx + (air.x - zx) * zk, zy + (air.y - zy) * zk, zz + (air.z - zz) * zk, 0.28 + 0.2 * A.w + 0.1 * cl(A.x - 1));
+  sc.set(1, 0.93 - 0.23 * A.w, 0.8 - 0.38 * A.w, 1 - 0.6 * ss(A.y, 0.6, 1));
+  if (Math.abs(A.w - SKY.sunW) > 1e-4) setExtSun();
+  skyUI();
+}
+function skyUI() {
+  const b = document.getElementById('sky-btn');
+  if (!b) return;
+  const mm = document.getElementById('minimap');
+  const show = !!(mm && mm.classList.contains('show'));
+  if (b.classList.contains('show') !== show) b.classList.toggle('show', show);
+  const m = SKY_MODES[SKY.mode], key = m.id;
+  if (SKY.shown !== key) { SKY.shown = key; b.textContent = m.icon + ' ' + m.name; b.setAttribute('aria-label', 'Sky: ' + m.name + ' — tap for the next'); }
+}
+function skyNext() {
+  SKY.mode = (SKY.mode + 1) % SKY_MODES.length;
+  try { localStorage.setItem('tiki-sky-v1', SKY_MODES[SKY.mode].id); } catch (e) {}
+  const m = SKY_MODES[SKY.mode];
+  flashCustomHint('Sky: ' + m.name + (m.id === 'auto' ? ' — it clears, hazes and clouds over by itself' : ''), 2400);
+  skyUI();
 }
 
 /* ── The sketchbook ──
@@ -19774,6 +19953,7 @@ const BEACH_HOLE_FRAG = [
   'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ];',
   'uniform vec3 uStone; uniform vec3 uInk;',
   'varying vec3 vWorld; varying vec3 vC; varying vec3 vN; varying vec3 vT; varying vec3 vB;',
+  ATMO_GLSL,
   'float hash( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }',
   'float vnoise( vec2 p ) {',
   '  vec2 i = floor( p ), f = fract( p ); vec2 u = f * f * ( 3.0 - 2.0 * f );',
@@ -19786,22 +19966,47 @@ const BEACH_HOLE_FRAG = [
   '          + 0.035 * sin( 13.0 * a + s * 3.1 ) + 0.06 * ( abs( sin( 7.0 * a + s * 0.7 ) ) - 0.5 ) + 0.022 * sin( 23.0 * a + s * 5.0 );',
   '  return uRadius * e;',
   '}',
+  // The sky: its horizon the air colour (atmoAir), deeper blue overhead (paler in haze, grey when overcast, a
+  // dusky blue at golden hour), the glow and the disc of the sun (veiled by cloud and mist), drifting cumulus
+  // as thick as the cloud cover, and when a squall is about, its shelf cloud and rain curtain out at sea.
   'vec3 skyCol( vec3 rd, vec3 sun ) {',
-  '  float y = rd.y;',
-  '  vec3 zen = vec3( 0.16, 0.38, 0.74 ), hor = vec3( 0.68, 0.79, 0.89 );',
+  '  float y = rd.y, cv = uAtmo.y, gw = uAtmo.w, veil = atmoVeil();',
+  '  vec3 hor = atmoAir();',
+  '  vec3 zen = uZenG.rgb;',
   '  vec3 c = y > 0.0 ? mix( hor, zen, pow( y, 0.5 ) ) : hor * 0.96;',
   '  float sd = max( dot( rd, sun ), 0.0 );',
-  '  c += vec3( 1.0, 0.72, 0.42 ) * pow( sd, 6.0 ) * 0.28 + vec3( 1.0, 0.9, 0.7 ) * pow( sd, 90.0 ) * 0.6;',
+  '  c += ( vec3( 1.0, 0.72, 0.42 ) * pow( sd, 6.0 ) * uZenG.w + mix( vec3( 1.0, 0.9, 0.7 ), vec3( 1.0, 0.62, 0.3 ), gw ) * pow( sd, 90.0 ) * 0.6 ) * veil;',
   '  vec3 over = max( c - 0.82, 0.0 );',
   '  c = min( c, 0.82 ) + 0.15 * ( 1.0 - exp( -over / 0.15 ) );',
-  '  c += vec3( 1.0, 0.96, 0.88 ) * smoothstep( 0.9988, 0.9995, sd ) * 1.6;',
-  '  if ( y > 0.0 ) {',
+  '  c += mix( vec3( 1.0, 0.96, 0.88 ), vec3( 1.0, 0.78, 0.5 ), gw ) * smoothstep( 0.9988, 0.9995, sd ) * 1.6 * veil * veil;',
+  // (no clouds within half a degree of the horizon, where they would not show: the air colour sampled there,
+  // for every pixel of sand and sea, then skips the noise)
+  '  if ( y > 0.008 ) {',
   '    vec2 cp = rd.xz / ( y + 0.06 ) * 0.9 + vec2( uTime * 0.012, uTime * 0.005 );',
-  '    float cl = fbm( cp );',
-  '    float cov = smoothstep( 0.50, 0.80, cl ) * smoothstep( 0.0, 0.12, y );',
-  '    vec3 cc = mix( vec3( 0.64, 0.68, 0.74 ), vec3( 1.0, 0.98, 0.95 ), smoothstep( 0.55, 0.9, cl ) );',
-  '    cc += vec3( 1.0, 0.8, 0.55 ) * pow( sd, 8.0 ) * 0.4;',
+  '    float cl = fbm( cp ), lo = 0.74 - 0.6 * cv;',
+  '    float cov = smoothstep( lo, lo + 0.3, cl ) * smoothstep( 0.0, 0.12, y ) * ( 1.0 - 0.6 * clamp( ( uAtmo.x - 1.2 ) / 1.5, 0.0, 1.0 ) );',
+  '    vec3 cc = mix( vec3( 0.64, 0.68, 0.74 ) * ( 1.0 - 0.32 * smoothstep( 0.5, 1.0, cv ) ), vec3( 1.0, 0.98, 0.95 ) * ( 1.0 - 0.2 * smoothstep( 0.6, 1.0, cv ) ), smoothstep( lo + 0.05, lo + 0.4, cl ) );',
+  '    cc += vec3( 1.0, 0.8, 0.55 ) * pow( sd, 8.0 ) * ( 0.4 + 0.5 * gw ) * veil;',
+  '    cc = mix( cc, cc * vec3( 1.06, 0.84, 0.72 ), gw * 0.6 );',
   '    c = mix( c, cc, cov * 0.9 );',
+  '  }',
+  // (far off: the rain fades into the haze before it reaches the sea, so the air colour taken just above the
+  // horizon never carries its streaks)
+  '  if ( uAtmoB.w > 0.01 && y > 0.005 && y < 0.14 ) {',
+  '    vec2 hd = normalize( rd.xz + vec2( 1e-5 ) ), sq = vec2( cos( uAtmoB.z ), sin( uAtmoB.z ) );',
+  '    if ( dot( hd, sq ) > 0.85 ) {',
+  '      float ang = hd.x * sq.y - hd.y * sq.x;',
+  '      float base = 0.026 + 0.01 * atN( vec2( ang * 14.0, 2.0 ) );',
+  '      float wdt = 0.22 + 0.08 * atN( vec2( y * 20.0, ang * 3.0 + 3.0 ) );',
+  '      float core = 1.0 - smoothstep( wdt * 0.55, wdt, abs( ang ) );',
+  '      float shafts = smoothstep( 0.3, 0.6, atN( vec2( ang * 22.0 + y * 6.0, 4.0 ) ) );',
+  '      float rain = core * shafts * smoothstep( 0.005, 0.016, y ) * ( 1.0 - smoothstep( base - 0.004, base + 0.004, y ) ) * ( 0.6 + 0.4 * atN( vec2( ang * 160.0 + y * 40.0, y * 12.0 - uTime * 0.6 ) ) );',
+  '      float top = base + 0.03 + 0.055 * ( atN( vec2( ang * 8.0, 7.0 ) ) * 0.65 + atN( vec2( ang * 24.0, 1.0 ) ) * 0.35 ) * core;',
+  '      float shelf = core * smoothstep( base - 0.006, base + 0.003, y ) * ( 1.0 - smoothstep( top - 0.02, top + 0.005, y ) );',
+  '      float lit = smoothstep( top - 0.03, top, y );',
+  '      c = mix( c, mix( vec3( 0.42, 0.46, 0.5 ), atmoAir(), 0.25 ), rain * 0.75 * uAtmoB.w );',
+  '      c = mix( c, mix( vec3( 0.33, 0.36, 0.41 ), vec3( 0.6, 0.62, 0.65 ), lit ), shelf * 0.85 * uAtmoB.w );',
+  '    }',
   '  }',
   '  return c;',
   '}',
@@ -19999,11 +20204,12 @@ const BEACH_HOLE_FRAG = [
   '  vec3 up = vec3( 0.0, 1.0, 0.0 );',
   '  vec3 O = -vN;',
   '  tHit = 1e6;',
-  '  if ( uKind > 0.5 ) return skyUp( rd );',
+  '  if ( uKind > 0.5 ) return atmoGrade( skyUp( rd ) );',
   '  vec3 L = normalize( cross( up, O ) );',
-  '  vec3 sun = normalize( O * 0.35 + L * 0.8 + up * 0.5 );',
+  // (at golden hour the sun stands lower: every shadow below follows it)
+  '  vec3 sun = normalize( O * 0.35 + L * 0.8 + up * ( 0.5 - 0.32 * uAtmo.w ) );',
   '  vec3 col = skyCol( rd, sun );',
-  '  vec3 hor = skyCol( normalize( vec3( rd.x, 0.015, rd.z ) ), sun );',
+  '  vec3 hor = skyCol( normalize( vec3( rd.x, 0.004, rd.z ) ), sun );',
   '  // the coast behind the beach: bluffs in the haze, a nearer ridge of scrub and ochre cliff before a far blue one',
   '  if ( rd.y > -0.01 && rd.y < 0.2 ) {',
   '    vec2 hd = normalize( rd.xz + vec2( 1e-5 ) );',
@@ -20018,6 +20224,8 @@ const BEACH_HOLE_FRAG = [
   '    vec3 near1 = mix( vec3( 0.52, 0.40, 0.25 ), vec3( 0.26, 0.34, 0.20 ), smoothstep( 0.15, 0.55, k1 + 0.35 * fbm( vec2( al * 22.0, rd.y * 60.0 ) ) ) );',
   '    col = mix( col, mix( near1, hor, 0.42 ), smoothstep( r1, r1 - 0.004, rd.y ) * ( 1.0 - 0.9 * uComic ) );',
   '  }',
+  // the marine layer along the horizon, over the far coast and the low sky
+  '  if ( rd.y > -0.02 ) col = mix( col, hor, atmoBand( rd, ro.y - uGround ) * ( 1.0 - 0.85 * uComic ) );',
   '  float gY = uGround;',
   '  float tG = 1e6;',
   '  float cl = dot( vC, L );',
@@ -20050,6 +20258,9 @@ const BEACH_HOLE_FRAG = [
   '    float hiw = shore - amp;',
   '    float fogK = 1.0 - exp( -tG * 0.0035 );',
   '    float dk = 1.0 - 0.9 * uComic;',
+  // how much sun reaches this spot: the shadows of passing clouds sweep over the sand and the sea
+  '    float sunK = mix( 1.0, atmoSunK( atmoCloud( p.xz, sun ) ), dk );',
+  '    vec3 sunC = atmoSunC();',
   '    if ( sE < wl ) {',
   '      float rip = sin( s * 7.0 + fbm( sp * 0.8 ) * 6.0 ) * 0.5 + 0.5;',
   '      vec3 dry = vec3( 0.87, 0.77, 0.58 );',
@@ -20092,7 +20303,7 @@ const BEACH_HOLE_FRAG = [
   '      vec3 rr = reflect( rd, up );',
   '      float fr = pow( 1.0 - max( -rd.y, 0.0 ), 4.0 );',
   '      sand = mix( sand, mirrorCol( p, rr, sun ), wetK * 0.4 * fr * dk );',
-  '      sand += wetK * dk * pow( max( dot( rr, sun ), 0.0 ), 60.0 ) * 0.6;',
+  '      sand += sunC * wetK * dk * pow( max( dot( rr, sun ), 0.0 ), 60.0 ) * 0.6 * sunK;',
   '      // the reef: a rock shelf down the beach, matted with surfgrass and rockweed, red with coralline, holding still pools that mirror the sky',
   '      float reefK = 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) + 3.0 * sin( s * 0.31 ) );',
   '      if ( reefK > 0.0 && s > shore - 13.0 ) {',
@@ -20167,6 +20378,7 @@ const BEACH_HOLE_FRAG = [
   '        fin *= 1.0 - smoothstep( shore - 4.0, shore - 2.6, sE );',
   '        sand *= ( 1.0 - 0.13 * fin - 0.2 * fsh * fin ) * ( 1.0 + 0.14 * flt * fin );',
   '      }',
+  '      vec3 sandLit = sand;',
   '      // the cathedrals shadow, and the ground dimmed where its walls meet the sand',
   '      {',
   '        vec2 sd2 = sun.xz + vec2( 1e-5 ), ta = ( uBld.xy - p.xz ) / sd2, tb = ( uBld.zw - p.xz ) / sd2;',
@@ -20191,6 +20403,8 @@ const BEACH_HOLE_FRAG = [
   '      dd = length( p.xz - P2.xz ); if ( dd < fd ) { fd = dd; pc = P2.xz; }',
   '      dd = length( p.xz - P3.xz ); if ( dd < fd ) { fd = dd; pc = P3.xz; }',
   '      dd = length( p.xz - P4.xz ); if ( dd < fd ) { fd = dd; pc = P4.xz; }',
+  // under a cloud there is no sun to cast them: the beach lies in an even, cool shade
+  '      sand = mix( sandLit * mix( vec3( 1.0 ), shTint, 0.85 ), sand, sunK );',
   '      sand *= 1.0 - 0.36 * ( 1.0 - smoothstep( 0.2, 0.75, fd ) );',
   '      if ( fd < 0.235 ) {',
   // shaded exactly as the trunk's sides just above it (same band, same
@@ -20205,7 +20419,7 @@ const BEACH_HOLE_FRAG = [
   '        float bu = dot( br, bh ), bv = abs( br.x * bh.y - br.y * bh.x );',
   '        float hs = ( 1.0 - smoothstep( 0.45, 0.8, abs( bv - 3.0 ) ) ) * ( 1.0 - smoothstep( 6.0, 7.0, abs( bu ) ) );',
   '        float ts = ( 1.0 - smoothstep( 2.1, 2.4, bv ) ) * ( 1.0 - smoothstep( 4.6, 5.0, abs( bu + 0.3 ) ) ) * 0.7;',
-  '        sand *= 1.0 - 0.42 * max( hs, ts ); }',
+  '        sand *= 1.0 - 0.42 * max( hs, ts ) * sunK; }',
   '      col = sand;',
   '    } else {',
   '      float d = sE - wl;',
@@ -20230,8 +20444,11 @@ const BEACH_HOLE_FRAG = [
   '      ph2 = wq.x * 4.7 - wq.y * 3.4 + uTime * 3.7; g += 0.0026 * vec2( 4.7, -3.4 ) * cos( ph2 ) * lod2;',
   '      g += ( vec2( vnoise( wq * 0.85 + uTime * 0.21 ), vnoise( wq * 0.85 - uTime * 0.17 + 5.0 ) ) - 0.5 ) * 0.085 * lod;',
   '      g *= 0.62 + 0.3 * rflat + 0.85 * oceanK;',
+  // the wind: the sea state scales the chop, and gusts (cats paws) run across it in darker, ruffled patches
+  '      float paw = smoothstep( 0.52, 0.8, vnoise( ( p.xz - uAtmoB.xy * 0.5 ) * 0.03 ) ) * ( 0.3 + 0.7 * min( uAtmo.z, 1.5 ) );',
+  '      g *= ( 0.72 + 0.28 * uAtmo.z ) * ( 1.0 + 0.9 * paw * lod );',
   '      float bigPh = sE * 0.075 + l * 0.009 + uTime * 0.55 + 0.8 * sin( l * 0.004 );',
-  '      g += oceanK * 0.16 * vec2( 1.0, 0.12 ) * cos( bigPh );',
+  '      g += oceanK * 0.16 * ( 0.8 + 0.22 * uAtmo.z ) * vec2( 1.0, 0.12 ) * cos( bigPh );',
   '      g *= dk;',
   '      vec3 wn = normalize( up - O * g.x - L * g.y );',
   '      float F = 0.02 + 0.98 * pow( 1.0 - max( dot( wn, -rd ), 0.0 ), 5.0 );',
@@ -20246,9 +20463,23 @@ const BEACH_HOLE_FRAG = [
   '      float reefW = ( 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) ) ) * step( 0.0, s ) * dk;',
   '      // the shelf runs on under the shallows, dark between the sand',
   '      water = mix( water, vec3( 0.05, 0.08, 0.07 ), reefW * ( 1.0 - smoothstep( 1.0, 10.0, d ) ) * smoothstep( 0.38, 0.55, fbm( sp * 0.42 + 2.0 ) ) * 0.7 );',
+  // (the colour from below needs the sun: under a cloud the water goes slate)
+  '      water = mix( water * vec3( 0.5, 0.6, 0.7 ), water, sunK );',
   '      vec3 c = mix( water, mirrorCol( p, rr, sun ), F );',
+  '      c *= 1.0 - 0.08 * paw * dk;',
   // the ocean swell: its troughs a shade darker than its backs
   '      c *= 1.0 - 0.14 * oceanK * ( 0.5 + 0.5 * sin( bigPh ) ) * dk;',
+  // the light through a swell: near its crest, where it stands thin, the backlit water glows green
+  '      float crestK = smoothstep( 0.2, 1.0, sin( bigPh + 0.7 ) ) * oceanK + smoothstep( 0.4, 1.0, sin( swPh + 0.7 ) ) * smoothstep( 6.0, 30.0, d ) * ( 1.0 - oceanK ) * 0.5;',
+  '      float back = max( dot( normalize( rd.xz + vec2( 1e-5 ) ), normalize( sun.xz ) ), 0.0 );',
+  '      c += vec3( 0.03, 0.22, 0.18 ) * crestK * ( 0.3 + 0.7 * back * back ) * ( 1.0 - F ) * lod * sunK * dk * 0.6;',
+  // the sun through the ripples netting the sandy floor of the shallows with light
+  '      if ( tG < 22.0 && d < 10.0 ) {',
+  '        vec2 cq = sp * 4.0 + g * 9.0;',
+  '        float c1 = vnoise( cq + uTime * vec2( 0.31, 0.17 ) ), c2 = vnoise( cq * 1.41 - uTime * vec2( 0.21, 0.29 ) + 4.7 );',
+  '        float cau = max( 1.0 - abs( c1 + c2 - 1.0 ) * 4.5, 0.0 );',
+  '        c += vec3( 0.62, 0.78, 0.6 ) * cau * cau * cau * 0.14 * ( 1.0 - smoothstep( 2.0, 10.0, d ) ) * ( 1.0 - smoothstep( 9.0, 22.0, tG ) ) * ( 1.0 - F ) * ( 1.0 - rflat ) * sunK * dk;',
+  '      }',
   // fish under the surface near you: dark shapes a little shifted as the
   // ripples bend the light, seen most where the water doesn't mirror the sky
   '      if ( tG < 40.0 ) {',
@@ -20274,13 +20505,23 @@ const BEACH_HOLE_FRAG = [
 
   // the swash is a thin sheet: wet sand shows through it, most where it is thinnest
   '      float thin = clamp( ( shore - sE ) / max( amp, 0.5 ), 0.0, 1.0 );',
-  '      c = mix( c, vec3( 0.47, 0.40, 0.30 ) * 0.9 + skyCol( rr, sun ) * F * 0.6, thin * 0.6 );',
+  '      if ( thin > 0.0 ) c = mix( c, vec3( 0.47, 0.40, 0.30 ) * 0.9 + skyCol( rr, sun ) * F * 0.6, thin * 0.6 );',
   // the lagoon's little breaker: a low line of white rolling in to become the next lap up the sand
   '      float bd = ( 1.0 - ph ) / 0.35 * 4.5;',
   '      float bore = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 0.8 + 0.3 * fbm( sp * 2.0 ), abs( sE - shore - bd ) ) ) * smoothstep( 0.65, 0.72, ph ) * 0.85 : 0.0;',
   '      float trail = ph > 0.65 ? ( 1.0 - smoothstep( 0.0, 3.0, bd - ( sE - shore ) ) ) * step( sE - shore, bd ) * 0.3 : 0.0;',
   '      c = mix( c, vec3( 0.95, 0.97, 0.97 ), max( bore, trail * fbm( sp * 2.5 + uTime * 0.5 ) ) * dk );',
-  '      c += vec3( 1.0, 0.9, 0.72 ) * pow( max( dot( rr, sun ), 0.0 ), 240.0 ) * 3.0 * dk;',
+  // the sun on the water: a hard glint off each facet, and the glitter path, a road of sparks running from under
+  // the sun toward you where the ripples tilt just right, merging far off into one bright band
+  '      float sa = max( dot( rr, sun ), 0.0 );',
+  '      float pathK = pow( back, 40.0 ) * ( 1.0 - smoothstep( sun.y * 1.4, sun.y * 2.4 + 0.1, -rd.y ) );',
+  '      float lobe = max( pow( sa, 14.0 ), pathK * 0.8 ) * sunK * dk;',
+  '      c += sunC * pow( sa, 240.0 ) * 3.0 * sunK * dk;',
+  '      if ( lobe > 0.004 ) {',
+  '        float spark = vnoise( sp * 15.0 + uTime * vec2( 2.1, -1.6 ) ) * vnoise( sp * 21.0 - uTime * vec2( 1.3, 2.4 ) + 3.0 );',
+  '        spark = mix( smoothstep( 0.42, 0.64, spark ), 0.06, 1.0 - lod2 );',
+  '        c += sunC * lobe * ( 0.06 + 1.7 * spark );',
+  '      }',
   '      float band = fract( d * 0.11 + uTime * 0.09 + 0.12 * sin( l * 0.05 ) );',
   '      float brk = smoothstep( 0.90, 0.985, band ) * ( 1.0 - smoothstep( 2.0, 11.0, d ) ) * ( 0.45 + 0.55 * fbm( sp * 1.5 + uTime * 0.2 ) ) * 0.55;',
   '      c = mix( c, vec3( 0.93, 0.95, 0.95 ), brk );',
@@ -20339,7 +20580,7 @@ const BEACH_HOLE_FRAG = [
   '      // whitecaps where the swell crests: a few in the lagoon, many out on the open sea, and the big swell breaking white along its tops',
   '      float cap = smoothstep( 0.90, 1.0, sin( swPh ) ) * smoothstep( 0.56, 0.74, fbm( vec2( l * 0.09 + 3.0, s * 0.03 - uTime * 0.02 ) ) ) * smoothstep( 22.0, 70.0, d ) * ( 0.25 + 1.2 * oceanK );',
   '      cap = max( cap, smoothstep( 0.9, 1.0, sin( bigPh + 0.4 ) ) * smoothstep( 0.5, 0.7, fbm( vec2( l * 0.05 + 7.0, sE * 0.04 - uTime * 0.03 ) ) ) * oceanK );',
-  '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), min( cap, 1.0 ) * exp( -tG * 0.004 ) * ( 0.5 + 0.5 * fbm( sp * 1.3 + uTime * 0.3 ) ) * dk );',
+  '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), min( cap * ( 0.35 + 0.65 * uAtmo.z ), 1.0 ) * exp( -tG * 0.004 ) * ( 0.5 + 0.5 * fbm( sp * 1.3 + uTime * 0.3 ) ) * dk );',
   '      // kelp off the reef: its canopy afloat, bronze and glossy, lifting with the ripples',
   '      if ( reefW > 0.0 && d < 26.0 ) {',
   '        float kc = reefW * smoothstep( 1.5, 5.0, d ) * ( 1.0 - smoothstep( 12.0, 26.0, d ) ) * smoothstep( 0.50, 0.62, fbm( wq * 0.5 + 40.0 ) );',
@@ -20376,7 +20617,7 @@ const BEACH_HOLE_FRAG = [
   '      }',
   '      col = c;',
   '    }',
-  '    col = mix( col, hor, fogK );',
+  '    col = atmoFog( col, hor, rd, tG, ro.y - gY, 1.0 );',
   '  }',
   // nearest hit wins: each palm only paints in front of the ground and of the
   // palms already drawn, and tHit ends as the distance of what is shown
@@ -20388,7 +20629,7 @@ const BEACH_HOLE_FRAG = [
   '    palm( ro, rd, P3, 4.3, 0.6, tHit, col, sun, hor );',
   '    palm( ro, rd, P4, 5.1, -0.5, tHit, col, sun, hor );',
   '  }',
-  '  return col;',
+  '  return atmoGrade( col );',
   '}',
   'void main() {',
   '  vec3 rel = vWorld - vC;',
@@ -20742,7 +20983,7 @@ function blowBeachHole(h, kind) {
   if (hasBack) maxRFit = Math.min(maxRFit, backCap);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
       uBirth: { value: _beachTime.value }, uDepth: { value: kind === 'wall' ? WALL_THICKNESS + 0.02 : 0.5 },
       uKind: { value: kind === 'wall' ? 0 : 1 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() },
@@ -21183,6 +21424,7 @@ function updateArsenal(now, dt) {
     }
   }
   if (arsenal.beachWorld) syncBeachWorld();
+  updateAtmo(dt, nowS);
   if (arsenal.holes.length) syncBeachBuilding();
   updateShorebirds(dt, _beachTime.value);
   updateSail(dt, _beachTime.value);
