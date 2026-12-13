@@ -15033,8 +15033,6 @@ function clampOutside(h, x, z, move) {
   // the sand all round the building, out to the water's edge on the sea side
   // (the shoreline runs along the beach's world frame)
   const B = buildingBox();
-  x = Math.max(B.x0 - BEACH_WALK_M, Math.min(B.x1 + BEACH_WALK_M, x));
-  z = Math.max(B.z0 - BEACH_WALK_M, Math.min(B.z1 + BEACH_WALK_M, z));
   if (!h._frame) h._frame = beachFrame(h);
   const lw = worldRoot ? worldRoot.localToWorld(_arsV3.set(x, 0, z)).dot(h._frame.L) : 0;
   const sMax = Math.max(BEACH_WALK_S, beachShore(lw) - 0.2), q0 = breachSL(h, x, z);
@@ -15066,6 +15064,11 @@ function clampOutside(h, x, z, move) {
     const ways = [[px, 0, px], [-nx, 0, nx], [0, pz, pz], [0, -nz, nz]].sort((a, b) => a[2] - b[2]);
     const w = ways.find(c => !footRoom(x + c[0], z + c[1])) || ways[0];
     x += w[0]; z += w[1];
+  }
+  // the reef's larger rocks
+  for (const o of arsenal.reefRocks || []) {
+    const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz);
+    if (d < o.r && d > 1e-4) { x = o.x + dx / d * o.r; z = o.z + dz / d * o.r; }
   }
   // the skull, at walking height
   const sp = skullPush(x, z);
@@ -15124,7 +15127,7 @@ const WAVE_T = 7.5;
 const EXT_SUN = { value: new THREE.Vector3(0.3, 0.5, -0.8) };
 const EXT_COMIC = { value: 0 };
 const EXT_VERT = `
-  varying vec3 vN; varying vec2 vUv; varying vec3 vCol;
+  varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist;
   void main() {
     vec3 p = position, n = normal;
     #ifdef USE_INSTANCING
@@ -15137,11 +15140,13 @@ const EXT_VERT = `
     #else
       vCol = vec3( 1.0 );
     #endif
-    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4( p, 1.0 );
+    vec4 mv = viewMatrix * modelMatrix * vec4( p, 1.0 );
+    vDist = length( mv.xyz );
+    gl_Position = projectionMatrix * mv;
   }`;
 const EXT_FRAG = `
   uniform sampler2D map; uniform vec3 diffuse; uniform vec3 uSun; uniform float uComic; uniform float uAlphaTest;
-  varying vec3 vN; varying vec2 vUv; varying vec3 vCol;
+  varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist;
   void main() {
     vec4 tx = texture2D( map, vUv );
     if ( tx.a < uAlphaTest ) discard;
@@ -15151,7 +15156,10 @@ const EXT_FRAG = `
     vec3 amb = mix( vec3( 0.5, 0.44, 0.36 ), vec3( 0.52, 0.6, 0.72 ), 0.5 + 0.5 * n.y ) * 0.9;
     vec3 lit = amb + vec3( 1.0, 0.93, 0.8 ) * ndl * 0.85;
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
-    gl_FragColor = vec4( diffuse * tx.rgb * vCol * lit, 1.0 );
+    vec3 c = diffuse * tx.rgb * vCol * lit;
+    // the same sea haze the beach shader lays over the sand and the water
+    c = mix( c, vec3( 0.66, 0.77, 0.87 ), ( 1.0 - exp( -vDist * 0.0035 ) ) * ( 1.0 - 0.85 * uComic ) );
+    gl_FragColor = vec4( c, 1.0 );
   }`;
 let _extWhite = null;
 function extWhiteTex() {
@@ -15427,8 +15435,9 @@ function accWindow(W, alongX, x, y, z, kind, size, sg) {
    bumps into outside and what a rocket strikes; a breach in a wall under the
    skull bores a tunnel through it. */
 const SK_VS = 0.4;                                     // voxel size
-const SK_X0 = -7.6, SK_Y0 = 0, SK_Z0 = 3.6;            // grid origin (local)
-const SK_NX = 38, SK_NY = 41, SK_NZ = 39;
+const SK_X0 = -8.4, SK_Y0 = 0, SK_Z0 = 3.6;            // grid origin (local)
+const SK_NX = 42, SK_NY = 42, SK_NZ = 46;
+const SK_SPIRE_Z = 15.4;                               // the spire stands at the front of the crown
 const SK_CR = [0, 6.3, 10.6], SK_CRR = [6.9, 8.2, 6.4]; // the cranium's dome over the hall
 const _skull = { grid: null, cav: null, layer: 0, timer: 0, ground: null, solid: null };
 function _sdEll(x, y, z, c, r) {
@@ -15441,36 +15450,48 @@ function _sdBox(x, y, z, cx, cy, cz, bx, by, bz, rad) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - (rad || 0);
 }
 function _smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
-// The carved-out hollows: eye sockets, nose, mouth (negative inside)
+// The carved-out hollows (negative inside): the eye sockets, round and deep
+// and dropping a little at their outer corners; the nose, an upturned heart;
+// the mouth behind the teeth; and the hollow under each cheekbone
 function skullHollow(x, y, z) {
-  let d = Math.min(_sdEll(x, y, z, [-2.6, 9.0, 18.3], [2.0, 1.9, 1.6]), _sdEll(x, y, z, [2.6, 9.0, 18.3], [2.0, 1.9, 1.6]));
-  d = Math.min(d, _sdEll(x, y, z, [-0.45, 6.4, 17.8], [0.7, 1.3, 1.2]), _sdEll(x, y, z, [0.45, 6.4, 17.8], [0.7, 1.3, 1.2]));
-  return Math.min(d, _sdBox(x, y, z, 0, 1.3, 18.4, 3.7, 1.3, 1.6));
+  const ax = Math.abs(x);
+  let d = _sdEll(ax, y - 0.12 * (ax - 2.9), z, [2.95, 8.7, 20.6], [2.15, 1.95, 2.7]);
+  d = Math.min(d, _sdEll(ax, y, z, [0.55, 5.5, 20.6], [0.8, 1.2, 1.9]), _sdEll(x, y, z, [0, 6.5, 20.6], [0.5, 1.1, 1.8]));
+  d = Math.min(d, _sdBox(x, y, z, 0, 1.2, 18.9, 3.3, 1.2, 1.0));
+  return Math.min(d, _sdEll(ax, y, z, [4.7, 3.1, 18.9], [0.95, 1.7, 2.3]));
 }
-// The skull before its hollows: a rounded cranium over the front of the hall,
-// running back into a dome over the rest of it (both from the wall tops up,
-// except where the face comes down to the ground); a backing over the south
-// wall; and the face proud of it — brow ridge, cheekbones and their arches
-// back to the temples, the midface, and the upper jaw
+// The skull before its hollows. A rounded cranium stands over the front of the
+// hall and out past its south wall, running back into a lower dome over the
+// rest (both from the wall tops up, except in front, where the face comes down
+// to the sand). The face: a heavy brow ridge arched over each socket, the
+// cheekbones and their arches back to the temples, the bridge of the nose, the
+// upper jaw narrowing to the teeth, and a gable under the spire.
 function skullBase(x, y, z) {
-  const cut = 5.6 - y - Math.max(0, z - 14.0) * 4;
-  let d = Math.max(_sdEll(x, y, z, [0, 9.5, 12.0], [6.8, 6.3, 6.0]), cut);
+  const ax = Math.abs(x);
+  const cut = 5.6 - y - Math.max(0, z - 14.6) * 5;
+  let d = Math.max(_sdEll(x, y, z, [0, 9.2, 13.4], [7.4, 6.6, 7.2]), cut);
   d = _smin(d, Math.max(_sdEll(x, y, z, SK_CR, SK_CRR), 6.1 - y), 1.5);
   if (z < 13.5 && d > 2) return d;
-  d = _smin(d, _sdBox(x, y, z, 0, 3.6, 15.4, 5.6, 3.6, 0.3, 0.6), 1.0);                          // backing over the south wall
-  d = _smin(d, Math.hypot(Math.max(Math.abs(x) - 4.2, 0), y - 10.8, z - 17.6) - 0.95, 0.9);      // brow ridge
-  d = _smin(d, Math.hypot(Math.abs(x) - 4.8, y - 6.4, z - 16.4) - 1.7, 0.9);                    // cheekbones
-  const ax = Math.abs(x), tz = Math.min(1, Math.max(0, (16.0 - z) / 3.0));
-  d = _smin(d, Math.hypot(ax - (5.4 + 0.9 * tz), y - (6.4 + 0.3 * tz), z - (16.0 - 3.0 * tz)) - 0.85, 0.8);   // the arches to the temples
-  d = _smin(d, _sdBox(x, y, z, 0, 5.4, 16.6, 2.6, 1.6, 0.9, 0.6), 0.9);                         // midface
-  return _smin(d, _sdBox(x, y, z, 0, 2.8, 16.9, 3.7, 1.0, 0.6, 0.5), 0.6);                      // upper jaw
+  d = _smin(d, _sdBox(x, y, z, 0, 3.3, 16.4, 5.6, 3.3, 1.2, 0.7), 1.2);                                   // the back of the face, on the south wall
+  d = _smin(d, Math.hypot(Math.max(ax - 4.7, 0), y - (11.0 - 0.07 * Math.min(ax, 4.7) * Math.min(ax, 4.7) * 0.35), z - 20.0) - 1.05, 0.9);   // brow ridge
+  d = _smin(d, _sdEll(ax, y, z, [5.2, 6.3, 18.6], [1.75, 1.45, 1.9]), 0.9);                               // cheekbones
+  const tz = Math.min(1, Math.max(0, (18.2 - z) / 4.4));
+  d = _smin(d, Math.hypot(ax - (5.9 + 0.9 * tz), y - (6.5 + 0.4 * tz), z - (18.2 - 4.4 * tz)) - 0.8, 0.8);  // …and their arches to the temples
+  d = _smin(d, _sdBox(x, y, z, 0, 7.6, 19.6, 0.7, 2.0, 1.0, 0.5), 0.9);                                    // bridge of the nose
+  d = _smin(d, _sdBox(x, y, z, 0, 4.4, 18.6, 2.5, 2.1, 1.5, 0.8), 1.0);                                    // the middle of the face
+  d = _smin(d, _sdBox(x, y, z, 0, 2.9, 18.9, 3.1, 0.55, 1.1, 0.45), 0.5);                                  // upper jaw, over the teeth
+  // the gable: a stepped stone front under the spire
+  const gy = y - 11.8;
+  if (gy > -1 && gy < 5.6 && z > 16.2) d = Math.min(d, Math.max(ax - Math.max(0, 3.2 - gy * 0.6), Math.abs(z - 17.6) - 0.55, -gy - 0.6));
+  return d;
 }
-// Teeth: two voxels wide, a voxel apart, an upper row over a lower one
+// Teeth, on the curve of the jaw: two blocks wide, a block apart, long upper
+// ones over a row of stubs, a dark line between
 function skullTeeth(x, y, z) {
-  if (z < 16.2 || z > 17.9 || y > 2.8 || Math.abs(x) > 4.1) return 1;
-  const tx = Math.round(x / 1.2) * 1.2;
-  if (Math.abs(tx) > 3.6) return 1;
-  return Math.min(_sdBox(x, y, z, tx, 2.0, 17.15, 0.4, 0.6, 0.45), _sdBox(x, y, z, tx, 0.5, 17.1, 0.4, 0.5, 0.45));
+  if (y > 2.4 || Math.abs(x) > 4.1 || z < 18.4) return 1;
+  const tx = Math.round(x / 1.2) * 1.2, tzc = 20.05 - 0.07 * tx * tx;
+  if (Math.abs(tx) > 3.7) return 1;
+  return Math.min(_sdBox(x, y, z, tx, 1.7, tzc, 0.41, 0.7, 0.41), _sdBox(x, y, z, tx, 0.4, tzc - 0.05, 0.41, 0.4, 0.41));
 }
 function skullSDF(x, y, z) { return Math.min(Math.max(skullBase(x, y, z), -skullHollow(x, y, z)), skullTeeth(x, y, z)); }
 function skullCell(i, j, k) { return [SK_X0 + (i + 0.5) * SK_VS, SK_Y0 + (j + 0.5) * SK_VS, SK_Z0 + (k + 0.5) * SK_VS]; }
@@ -15542,7 +15563,7 @@ function skullTunnel(G, h, apply) {
   const R = h.radius * 0.95 + 0.3, hw = breachHalfWidth(h) + 0.55, Rm = Math.max(R, hw);
   // only the cells the tunnel can reach
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const sd of [-0.3, 6]) for (const ud of [-Rm, Rm]) {
+  for (const sd of [-0.3, 7.5]) for (const ud of [-Rm, Rm]) {
     const x = h.center.x + ox * sd + ax * ud, z = h.center.z + oz * sd + az * ud;
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
   }
@@ -15556,7 +15577,7 @@ function skullTunnel(G, h, apply) {
     const x = SK_X0 + (i + 0.5) * SK_VS, y = SK_Y0 + (j + 0.5) * SK_VS, z = SK_Z0 + (k + 0.5) * SK_VS;
     const dx = x - h.center.x, dz = z - h.center.z;
     const s = dx * ox + dz * oz, u = dx * ax + dz * az, v = y - h.center.y;
-    if (s < -0.3 || s > 6) continue;
+    if (s < -0.3 || s > 7.5) continue;
     if (u * u + v * v < R * R || (y < 2.6 && Math.abs(u) < hw)) {
       if (!apply) return true;
       G[idx] = 3; cut = true;
@@ -15618,7 +15639,7 @@ function accSkull(G, SK, SL, DK, kFrom, kTo) {
     const tone = 0.86 + 0.14 * ((hash >>> 8) % 1000) / 1000;
     // slate above the hairline (lower at the back), latticed with stone diamonds
     let slate = false;
-    if (y > 6.0 + Math.max(0, z - 12.5) * 1.9) {
+    if (y > 6.0 + Math.max(0, z - 12.5) * 1.35 && !(z > 16.9 && Math.abs(x) < 3.4 && y > 11.2 && z < 18.4)) {
       const u = Math.atan2(x, z - SK_CR[2]) * 7.0;
       const a = ((u + y * 1.2) / 5.2) % 1, b = ((u - y * 1.2) / 5.2) % 1;
       const fa = Math.abs((a + 1) % 1 - 0.5), fb = Math.abs((b + 1) % 1 - 0.5);
@@ -15658,23 +15679,24 @@ function accSkull(G, SK, SL, DK, kFrom, kTo) {
 // Rose windows in the eye sockets — set where the socket is still wide; their
 // clear corners show the dark behind
 function accSkullWindows(W) {
-  for (const ex of [-2.6, 2.6]) accWindow(W, true, ex, 9.0, 17.62, 'rose', 3.2, 1);
+  for (const ex of [-2.95, 2.95]) accWindow(W, true, ex, 8.7, 18.72, 'rose', 3.1, 1);
+  accWindow(W, true, 0, 14.0, 18.22, 'lancet', 2.6, 1);          // in the gable
 }
 // The stepped spire on the crown
 function accSkullSpire(G, SL, S) {
   // the crown's top, then a stepped spire of slate with a stone cross
   let top = 14;
-  const ci = Math.floor((0 - SK_X0) / SK_VS), ck = Math.floor((SK_CR[2] - SK_Z0) / SK_VS);
+  const ci = Math.floor((0 - SK_X0) / SK_VS), ck = Math.floor((SK_SPIRE_Z - 1.6 - SK_Z0) / SK_VS);
   for (let j = SK_NY - 1; j >= 0; j--) if (G[ci + SK_NX * (j + SK_NY * ck)] === 1) { top = SK_Y0 + (j + 1) * SK_VS; break; }
-  const base = top - 0.8, n = 30, uvS = (v, nn) => [(Math.abs(nn.x) > 0.5 ? v.z : v.x) * 0.5, v.y * 0.7];
-  accBox(S, 0, base + 0.3, SK_CR[2], 4.6, 0.6, 4.6);
+  const base = top - 1.4, n = 34, uvS = (v, nn) => [(Math.abs(nn.x) > 0.5 ? v.z : v.x) * 0.5, v.y * 0.7];
+  accBox(S, 0, base + 0.3, SK_SPIRE_Z, 5.4, 0.6, 5.4);
   for (let k = 0; k < n; k++) {
-    const r = 2.1 * (1 - k / n) + 0.12;
-    accBox(SL, 0, base + 0.6 + (k + 0.5) * SK_VS, SK_CR[2], r * 2, SK_VS, r * 2, uvS);
+    const r = 2.5 * (1 - k / n) + 0.12;
+    accBox(SL, 0, base + 0.6 + (k + 0.5) * SK_VS, SK_SPIRE_Z, r * 2, SK_VS, r * 2, uvS);
   }
   const tipY = base + 0.6 + n * SK_VS;
-  accBox(S, 0, tipY + 0.7, SK_CR[2], 0.16, 1.4, 0.16);
-  accBox(S, 0, tipY + 0.95, SK_CR[2], 0.8, 0.16, 0.16);
+  accBox(S, 0, tipY + 0.7, SK_SPIRE_Z, 0.16, 1.4, 0.16);
+  accBox(S, 0, tipY + 0.95, SK_SPIRE_Z, 0.8, 0.16, 0.16);
 }
 // Bump into the skull at walking height (local coordinates): the visitor a
 // circle against its blocks, so a corner turns you aside instead of stopping you
@@ -16006,6 +16028,29 @@ function birdGeometry(kind) {
     wing(4.4, 2.3, 10.6, 3.5, 3.3, 0.42, 0.4);
     wing(1.8, 3.7, 11.4, 4.2, 3.7, 0.46, 0.45);
     tri(V(1.8, 13.4, 0), V(1.8, 13.0, 0), V(0.9, 13.2, -0.05), [0.85, 0.15, 0.12]);                  // pennant
+    // standing rigging: shrouds from each masthead to the gunwales, a forestay to the bow beam
+    const rope = [0.13, 0.12, 0.1], B3 = (a, b, c) => new THREE.BoxGeometry(a, b, c);
+    for (const [mx, top] of [[4.4, 11.9], [1.8, 12.8]]) for (const sg of [-1, 1]) {
+      rod(V(mx, top, 0), V(mx - 1.1, 1.12, sg * 2.7), 0.013, 0.013, rope);
+      rod(V(mx, top, 0), V(mx + 0.9, 1.12, sg * 2.7), 0.013, 0.013, rope);
+    }
+    rod(V(4.4, 11.4, 0), V(6.3, 1.55, 0), 0.013, 0.013, rope);
+    // the bow beam and its anchor; netting slung between the bows
+    part(B3(0.2, 0.18, 5.7), M(6.3, 1.45, 0, 1, 1, 1), beam);
+    for (let i = 0; i < 9; i++) part(B3(1.8, 0.02, 0.03), M(5.35, 1.36, -1.8 + i * 0.45, 1, 1, 1), rope);
+    for (let i = 0; i < 5; i++) part(B3(0.03, 0.02, 3.7), M(4.55 + i * 0.42, 1.36, 0, 1, 1, 1), rope);
+    part(B3(0.55, 0.1, 0.1), M(6.3, 1.62, 0.7, 1, 1, 1), dark); part(B3(0.1, 0.1, 0.5), M(6.5, 1.62, 0.7, 1, 1, 1), dark);
+    // every beam lashed down to the hulls
+    for (const x of [-4.6, -1.5, 1.8, 4.4, 6.3]) for (const z of [-3.12, -2.28, 2.28, 3.12]) part(B3(x > 6 ? 0.28 : 0.36, x > 6 ? 0.24 : 0.3, 0.1), M(x, x > 6 ? 1.45 : 1.2, z, 1, 1, 1), rope);
+    // steering: a tiller on each rudder, joined by a bar across the stern
+    for (const sg of [-1, 1]) rod(V(-6.75, 1.2, sg * 2.7), V(-5.2, 1.8, sg * 2.7), 0.035, 0.028, spar);
+    rod(V(-5.2, 1.8, -2.7), V(-5.2, 1.8, 2.7), 0.024, 0.024, spar);
+    // on the pod: a solar panel, a lifebuoy by the door, a lantern; hatches on the hull decks; a coil of line
+    part(B3(1.7, 0.04, 1.3), M(-0.3, 3.66, 0, 1, 1, 1), [0.07, 0.11, 0.24]);
+    part(new THREE.TorusGeometry(0.27, 0.07, 6, 12), new THREE.Matrix4().compose(V(-3.45, 2.75, 1.05), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), V(1, 1, 1)), [0.95, 0.38, 0.1]);
+    part(B3(0.12, 0.2, 0.12), M(-3.5, 3.05, -1.1, 1, 1, 1), [1.0, 0.85, 0.45]);
+    for (const zc of [-2.7, 2.7]) for (const x of [3.3, -4.4]) part(B3(0.7, 0.07, 0.52), M(x, 1.1, zc, 1, 1, 1), slat);
+    part(new THREE.TorusGeometry(0.2, 0.05, 5, 10), new THREE.Matrix4().compose(V(2.6, 1.42, -1.3), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), V(1, 1, 1)), [0.8, 0.74, 0.6]);
   } else if (kind === 'piper') {
     const back = [0.55, 0.49, 0.41], white = [0.93, 0.92, 0.89], dark = [0.1, 0.09, 0.08];
     part(new THREE.SphereGeometry(1, 8, 6), M(0, 0.1, 0, 0.1, 0.05, 0.055, -0.12), back, white);
@@ -16060,13 +16105,126 @@ function ensureShorebirds() {
     vx: 0, vz: 0, speed: 0, tween: null, baseY: 1.65 };
   return arsenal.birds;
 }
+/* ── The reef ──
+   Down the beach from the breach (REEF_L along it, the side away from the
+   boat) the sand gives way to a rock shelf: the beach shader paints the shelf,
+   its pools and the kelp afloat beyond it, and this stands the rocks on it —
+   some fifty boulders, each a lumpy faceted stone, dark and wet at the foot,
+   grown over with surfgrass (blades combed seaward down its flanks), rockweed
+   or barnacles and red coralline, with kelp blades trailing off across the
+   sand. One merged, vertex-coloured mesh on the birds' material, laid out in
+   the beach's own frame and rebuilt only when the active breach changes. */
+const REEF_L = 26;                 // (the beach shader has the same number)
+let _reefIco = null;
+function buildReef(B, h) {
+  if (B.reef) { B.group.remove(B.reef); B.reef.geometry.dispose(); B.reef = null; }
+  arsenal.reefRocks = [];
+  if (!_reefIco) { const g = new THREE.IcosahedronGeometry(1, 2); _reefIco = (g.index ? g.toNonIndexed() : g).attributes.position.array.slice(); g.dispose(); }
+  const F = B.F, cl = F.C.dot(F.L), gy = F.C.y - h.center.y;
+  let seed = 7;
+  const R = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const P = [], N = [], U = [], C = [];
+  const put = (v, n, c, k) => { P.push(v[0], v[1], v[2]); N.push(n[0], n[1], n[2]); U.push(0.5, 0.5); C.push(c[0] * k, c[1] * k, c[2] * k); };
+  // a ribbon through pts (each [x, y, z]) of half-width w across `side`, seen from both faces
+  const ribbon = (pts, sides, w, c0, c1) => {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1], sa = sides[i], sb = sides[i + 1];
+      const wa = w * (1 - 0.5 * i / pts.length), wb = w * (1 - 0.5 * (i + 1) / pts.length);
+      const q = [[a[0] - sa[0] * wa, a[1], a[2] - sa[2] * wa], [a[0] + sa[0] * wa, a[1], a[2] + sa[2] * wa], [b[0] + sb[0] * wb, b[1], b[2] + sb[2] * wb], [b[0] - sb[0] * wb, b[1], b[2] - sb[2] * wb]];
+      const e1 = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]], e2 = [q[3][0] - q[0][0], q[3][1] - q[0][1], q[3][2] - q[0][2]];
+      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const nl = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / nl, n[1] / nl, n[2] / nl];
+      if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
+      const k0 = i / (pts.length - 1), k1 = (i + 1) / (pts.length - 1);
+      const ca = [0, 1, 2].map(j => c0[j] + (c1[j] - c0[j]) * k0), cb = [0, 1, 2].map(j => c0[j] + (c1[j] - c0[j]) * k1);
+      for (const [idx, nn] of [[[0, 1, 2, 0, 2, 3], n], [[0, 2, 1, 0, 3, 2], [-n[0], -n[1], -n[2]]]]) {
+        for (const j of idx) put(q[j], nn, j < 2 ? ca : cb, nn === n ? 1 : 0.8);
+      }
+    }
+  };
+  for (let r = 0; r < 52; r++) {
+    const lr = REEF_L + (R() + R() + R() - 1.5) * 15, l = cl + lr, shore = beachShore(l);
+    const big = R() < 0.27, rx = big ? 1.4 + R() * 1.3 : 0.4 + R() * 0.75, rz = rx * (0.7 + R() * 0.6), ry = rx * (0.42 + R() * 0.38);
+    const s = shore - 9 + R() * 15.5, kind = R() < 0.42 ? 0 : (R() < 0.55 ? 1 : 2);
+    const yaw = R() * 6.28, cy = Math.cos(yaw), sy = Math.sin(yaw), y0 = ry * 0.28;
+    const s1 = R() * 6.28, s2 = R() * 6.28, s3 = R() * 6.28;
+    const surf = (dx, dy, dz, k) => {
+      const f = (1 + 0.14 * Math.sin(dx * 3.1 + s1) * Math.sin(dz * 2.7 + s2) + 0.09 * Math.sin(dy * 5.3 + s3 + dx * 2.0) + 0.05 * Math.sin(dz * 7.1 + s1 * 2)) * (k || 1);
+      const x = dx * rx * f, z = dz * rz * f;
+      return [s + x * cy - z * sy, Math.max(0.0, dy * ry * f + y0) , -lr + x * sy + z * cy];
+    };
+    const tone = 0.8 + R() * 0.35;
+    for (let i = 0; i < _reefIco.length; i += 9) {
+      const v = [0, 1, 2].map(j => surf(_reefIco[i + j * 3], _reefIco[i + j * 3 + 1], _reefIco[i + j * 3 + 2]));
+      const e1 = [v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]], e2 = [v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]];
+      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const nl = Math.hypot(n[0], n[1], n[2]); if (nl < 1e-9) continue; n = [n[0] / nl, n[1] / nl, n[2] / nl];
+      const hgt = (v[0][1] + v[1][1] + v[2][1]) / 3 / (ry + y0), fj = 0.82 + 0.3 * R();
+      let c = [0.16, 0.148, 0.135];
+      if (kind === 0 && n[1] > 0.15 && hgt > 0.3) c = R() < 0.8 ? [0.25, 0.42, 0.13] : [0.38, 0.5, 0.18];
+      else if (kind === 1 && hgt > 0.22) c = R() < 0.75 ? [0.40, 0.33, 0.11] : [0.3, 0.27, 0.1];
+      else if (kind === 2 && n[1] > 0.35 && hgt > 0.45) c = [0.44, 0.42, 0.38];
+      else if (hgt < 0.42 && hgt > 0.12 && R() < 0.5) c = [0.42, 0.15, 0.19];
+      const wet = hgt < 0.14 ? 0.6 : 1;
+      for (const q of v) put(q, n, c, tone * fj * wet);
+    }
+    // surfgrass: blades combed down the seaward flank
+    if (kind === 0) {
+      const nb = big ? 26 : 12;
+      for (let b = 0; b < nb; b++) {
+        const phi = (R() - 0.5) * 2.6 - yaw, cp = Math.cos(phi), sp = Math.sin(phi), th1 = 1.15 + R() * 0.5, pts = [], sides = [];
+        const g0 = 0.75 + R() * 0.4;
+        for (let k = 0; k <= 5; k++) {
+          const th = 0.12 + (th1 - 0.12) * k / 5;
+          pts.push(surf(Math.sin(th) * cp, Math.cos(th), Math.sin(th) * sp, 1.05 + 0.03 * k));
+          sides.push([-(sp * cy + cp * sy) , 0, cp * cy - sp * sy]);
+        }
+        // side: across the blade (horizontal, at right angles to its run), in the mesh's frame
+        for (const sd of sides) { const x = -sp, z = cp; sd[0] = x * cy - z * sy; sd[2] = x * sy + z * cy; }
+        ribbon(pts, sides, 0.05 + R() * 0.05, [0.17 * g0, 0.36 * g0, 0.09 * g0], [0.48 * g0, 0.62 * g0, 0.22 * g0]);
+      }
+    }
+    // kelp: a few broad blades off the rock and away across the sand
+    if (kind !== 0 || big) {
+      const nk = 2 + Math.floor(R() * 3);
+      for (let b = 0; b < nk; b++) {
+        const a0 = R() * 6.28, len = 1.2 + R() * 2.2, wob = R() * 6.28, pts = [], sides = [];
+        const sx0 = s + Math.cos(a0) * rx * 0.75, sz0 = -lr + Math.sin(a0) * rz * 0.75;
+        for (let k = 0; k <= 8; k++) {
+          const t = k / 8, a = a0 + 0.5 * Math.sin(wob + t * 4.0) * t;
+          const d = t * len;
+          pts.push([sx0 + Math.cos(a) * d, Math.max(0.03 + 0.03 * Math.sin(t * 9 + wob), ry * 0.6 * (1 - t * 3.2)), sz0 + Math.sin(a) * d]);
+          sides.push([-Math.sin(a), 0, Math.cos(a)]);
+        }
+        const kc = 0.8 + R() * 0.4;
+        ribbon(pts, sides, 0.1 + R() * 0.1, [0.34 * kc, 0.19 * kc, 0.06 * kc], [0.6 * kc, 0.38 * kc, 0.1 * kc]);
+      }
+    }
+    if (rx > 0.95 && s < shore + 1.5) {
+      const w = F.C.clone().addScaledVector(F.O, s).addScaledVector(F.L, lr); worldRoot.worldToLocal(w);
+      arsenal.reefRocks.push({ x: w.x, z: w.z, r: Math.max(rx, rz) * 0.85 + 0.3 });
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  const m = new THREE.Mesh(g, B.mat);
+  m.frustumCulled = false; m.raycast = () => {};
+  m.matrixAutoUpdate = false;
+  // the beach's frame: x out to sea, y up, z back along the shore (−L keeps it right-handed)
+  m.matrix.makeBasis(F.O, _AX_Y, F.L.clone().negate()).setPosition(F.C.x, gy, F.C.z);
+  B.group.add(m);
+  B.reef = m;
+}
 const _bQ = new THREE.Quaternion(), _bE = new THREE.Euler(0, 0, 0, 'YXZ'), _bP = new THREE.Vector3(), _bS = new THREE.Vector3(1, 1, 1), _bM = new THREE.Matrix4();
 function updateShorebirds(dt, t) {
   const B = arsenal.birds;
   if (!B || !B.group.visible) return;
   const h = activeBreach();
   if (!h) return;
-  if (B.frameHole !== h) { B.frameHole = h; B.F = beachFrame(h); for (const b of B.birds) b.placed = false; for (const c of B.crabStates) c.placed = false; }
+  if (B.frameHole !== h) { B.frameHole = h; B.F = beachFrame(h); for (const b of B.birds) b.placed = false; for (const c of B.crabStates) c.placed = false; buildReef(B, h); }
   const { C, O, L } = B.F;
   const cl = C.dot(L);
   // the visitor in the beach frame
@@ -16206,8 +16364,7 @@ function updateCrabs(B, h, dt, t, ps, pl) {
    go, the bows turning to follow the way it moves. Steer back onto the
    sand to run it ashore and hop off. Kept in local (unflipped) coordinates
    like the rooms; drawn in world space with the birds. */
-const SAIL_REACH = 82;                 // no farther than this from the building's middle…
-const SAIL_FAR = 110;                  // …so with this far plane outside, the cathedral stays in view
+const SAIL_FAR = 1400;                 // the far plane outside: the cathedral fades into the haze long before it
 const SAIL_SPEED = 1.8;                // × walking pace
 const BOAT_HL = 7.0, BOAT_HW = 3.35;   // half length, half beam
 const HELM_U = -5.6, HELM_V = 2.7;     // where you stand: aft of the deck pod, on the windward hull…
@@ -16293,7 +16450,6 @@ function sailHelmStep(B, dth, ds) {
   }
   const BB = buildingBox(), mx = (BB.x0 + BB.x1) / 2, mz = (BB.z0 + BB.z1) / 2;
   const dx = cx - mx, dz = cz - mz, d = Math.hypot(dx, dz);
-  if (d > SAIL_REACH) { cx = mx + dx / d * SAIL_REACH; cz = mz + dz / d * SAIL_REACH; B.spd *= 0.5; }
   B.lx = cx; B.lz = cz;
   yaw += dth;                                  // you turn with her
   const o = helmOffset(B), w = worldRoot.localToWorld(_sailW.set(B.lx + o.x, 0, B.lz + o.z));
@@ -16317,7 +16473,6 @@ function clampSail(h, x, z, move) {
   }
   const BB = buildingBox(), mx = (BB.x0 + BB.x1) / 2, mz = (BB.z0 + BB.z1) / 2;
   const dx = x - mx, dz = z - mz, d = Math.hypot(dx, dz);
-  if (d > SAIL_REACH) { x = mx + dx / d * SAIL_REACH; z = mz + dz / d * SAIL_REACH; }
   return { x, z, roomId: h.room || currentRoomId };
 }
 const _boatE = new THREE.Euler(0, 0, 0, 'YZX');
@@ -16367,7 +16522,7 @@ function updateSail(dt, t) {
     if (B.aboard) {
       B.speed = Math.max(0, B.spd);
       B.lastCam = camLocal().clone();
-      camera.position.y = B.baseY + BOAT_DECK + 0.025 * Math.sin(t * 1.2) + 0.01 * Math.sin(t * 2.3 + 1);
+      camera.position.y = B.baseY + BOAT_DECK + 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) - 0.06 * Math.sin(t * 0.72 + 1.3);
     }
   }
   // draw her, and tell the sea where her wake goes
@@ -16377,9 +16532,11 @@ function updateSail(dt, t) {
   const dwx = B.hx * sx, dwz = B.hz;
   const F = B.hole._frame || (B.hole._frame = beachFrame(B.hole));
   const afloat = B.aboard || breachSL(B.hole, B.lx, B.lz).s > beachShore(cw.dot(F.L)) + 0.6;
-  _bP.set(cw.x, afloat ? 0.025 * Math.sin(t * 1.2) : -0.08, cw.z);
-  _boatE.set(afloat ? 0.012 * Math.sin(t * 1.1 + 1) - 0.015 * Math.min(1, B.speed / 6) : 0.006,
-    Math.atan2(-dwz, dwx), afloat ? 0.008 * Math.sin(t * 0.9) : 0.012);
+  // afloat she lifts to the swell, pitching into it more the faster she goes
+  const lively = 1 + Math.min(1, B.speed / 5) * 0.8;
+  _bP.set(cw.x, afloat ? 0.05 * Math.sin(t * 0.72) + 0.02 * Math.sin(t * 1.9) : -0.08, cw.z);
+  _boatE.set(afloat ? 0.016 * lively * Math.sin(t * 0.72 + 1.3) : 0.006,
+    Math.atan2(-dwz, dwx), afloat ? 0.014 * lively * Math.sin(t * 0.9) + 0.008 * Math.sin(t * 2.1) : 0.012);
   _bQ.setFromEuler(_boatE);
   _bS.set(1, 1, 1);
   _bM.compose(_bP, _bQ, _bS);
@@ -16536,6 +16693,37 @@ const BEACH_HOLE_FRAG = [
   '  float hub = 1.0 - smoothstep( 0.22, 0.42, r );',
   '  return max( trunk, max( leaf, hub ) * 0.9 );',
   '}',
+  '// What still water and wet sand mirror, from p along rr: the sky, and before it the building (its footprint as a block: stone to the wall tops, slate above) and the catamaran (her hulls and deck, her tanbark sails)',
+  'vec3 mirrorCol( vec3 p, vec3 rr, vec3 sun ) {',
+  '  vec3 c = skyCol( rr, sun );',
+  '  vec2 d2 = rr.xz + vec2( 1e-5 );',
+  '  vec2 ta = ( uBld.xy - p.xz ) / d2, tb = ( uBld.zw - p.xz ) / d2;',
+  '  vec2 t0 = min( ta, tb ), t1 = max( ta, tb );',
+  '  float tn = max( t0.x, t0.y ), tf = min( t1.x, t1.y );',
+  '  if ( tn > 0.0 && tn < tf ) {',
+  '    float y = rr.y * tn;',
+  '    if ( y < 13.0 ) {',
+  '      float face = t0.x > t0.y ? -sign( rr.x ) * sun.x : -sign( rr.z ) * sun.z;',
+  '      vec3 bc = y < 7.3 ? vec3( 0.50, 0.45, 0.37 ) * ( 0.62 + 0.5 * max( face, 0.0 ) ) : vec3( 0.17, 0.19, 0.23 );',
+  '      c = mix( bc, c, 1.0 - exp( -tn * 0.004 ) );',
+  '    }',
+  '  }',
+  '  vec2 br = p.xz - uBoat.xy;',
+  '  if ( dot( br, br ) < 4900.0 ) {',
+  '    vec2 bh = uBoat.zw;',
+  '    vec2 o = vec2( dot( br, bh ), br.x * bh.y - br.y * bh.x ), dd = vec2( dot( rr.xz, bh ), rr.x * bh.y - rr.z * bh.x ) + vec2( 1e-5 );',
+  '    vec2 ha = ( vec2( -6.8, -3.3 ) - o ) / dd, hb = ( vec2( 6.8, 3.3 ) - o ) / dd;',
+  '    vec2 h0 = min( ha, hb ), h1 = max( ha, hb );',
+  '    float hn = max( h0.x, h0.y ), hf = min( h1.x, h1.y );',
+  '    if ( hf > 0.0 && hn < hf && rr.y * max( hn, 0.0 ) < 1.5 ) c = hn < 0.0 ? vec3( 0.13, 0.12, 0.11 ) : vec3( 0.80, 0.79, 0.74 );',
+  '    float ts = -o.y / dd.y;',
+  '    if ( ts > 0.0 ) {',
+  '      float su = o.x + dd.x * ts, sy = rr.y * ts;',
+  '      if ( su > -2.4 && su < 4.4 && sy > 2.5 && sy < 12.6 - max( 0.0, 1.2 - su ) * 0.5 ) c = vec3( 0.72, 0.42, 0.24 ) * ( 0.8 + 0.2 * step( 0.5, fract( sy * 0.3 ) ) );',
+  '    }',
+  '  }',
+  '  return c;',
+  '}',
   'vec3 beach( vec3 ro, vec3 rd, out float tHit ) {',
   '  vec3 up = vec3( 0.0, 1.0, 0.0 );',
   '  vec3 O = -vN;',
@@ -16545,6 +16733,20 @@ const BEACH_HOLE_FRAG = [
   '  vec3 sun = normalize( O * 0.35 + L * 0.8 + up * 0.5 );',
   '  vec3 col = skyCol( rd, sun );',
   '  vec3 hor = skyCol( normalize( vec3( rd.x, 0.015, rd.z ) ), sun );',
+  '  // the coast behind the beach: bluffs in the haze, a nearer ridge of scrub and ochre cliff before a far blue one',
+  '  if ( rd.y > -0.01 && rd.y < 0.2 ) {',
+  '    vec2 hd = normalize( rd.xz + vec2( 1e-5 ) );',
+  '    float inl = -dot( hd, O.xz ), al = dot( hd, L.xz );',
+  '    float land = smoothstep( -0.25, 0.5, inl );',
+  '    float r2 = ( 0.05 + 0.10 * fbm( vec2( al * 1.6 + 9.0, inl * 1.1 ) ) ) * smoothstep( -0.05, 0.6, inl );',
+  '    float r1f = fbm( vec2( al * 3.1 + 4.0, inl * 2.2 + 2.0 ) );',
+  '    float r1 = ( 0.008 + 0.30 * r1f * r1f * r1f + 0.012 * fbm( vec2( al * 17.0, inl * 9.0 ) ) ) * land;',
+  '    vec3 far2 = mix( vec3( 0.40, 0.47, 0.50 ), hor, 0.62 );',
+  '    col = mix( col, far2, smoothstep( r2, r2 - 0.006, rd.y ) * ( 1.0 - 0.9 * uComic ) );',
+  '    float k1 = rd.y / max( r1, 1e-3 );',
+  '    vec3 near1 = mix( vec3( 0.52, 0.40, 0.25 ), vec3( 0.26, 0.34, 0.20 ), smoothstep( 0.15, 0.55, k1 + 0.35 * fbm( vec2( al * 22.0, rd.y * 60.0 ) ) ) );',
+  '    col = mix( col, mix( near1, hor, 0.42 ), smoothstep( r1, r1 - 0.004, rd.y ) * ( 1.0 - 0.9 * uComic ) );',
+  '  }',
   '  float gY = uGround;',
   '  float tG = 1e6;',
   '  float cl = dot( vC, L );',
@@ -16583,8 +16785,31 @@ const BEACH_HOLE_FRAG = [
   '      sand *= 1.0 + dk * ( 0.12 * fbm( sp * 2.5 ) - 0.1 + 0.06 * ( hash( floor( sp * 90.0 ) ) - 0.5 ) * ( 1.0 - min( 1.0, fogK * 5.0 ) ) );',
   '      vec3 rr = reflect( rd, up );',
   '      float fr = pow( 1.0 - max( -rd.y, 0.0 ), 4.0 );',
-  '      sand = mix( sand, skyCol( rr, sun ), wetK * 0.4 * fr * dk );',
+  '      sand = mix( sand, mirrorCol( p, rr, sun ), wetK * 0.4 * fr * dk );',
   '      sand += wetK * dk * pow( max( dot( rr, sun ), 0.0 ), 60.0 ) * 0.6;',
+  '      // the reef: a rock shelf down the beach, matted with surfgrass and rockweed, red with coralline, holding still pools that mirror the sky',
+  '      float reefK = 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) + 3.0 * sin( s * 0.31 ) );',
+  '      if ( reefK > 0.0 && s > shore - 13.0 ) {',
+  '        float rn = fbm( sp * 0.42 + 2.0 );',
+  '        float shelf = reefK * smoothstep( shore - 11.5, shore - 7.5, s + 5.0 * ( rn - 0.5 ) );',
+  '        float dn = fbm( sp * 5.5 ), near = 1.0 - min( 1.0, fogK * 6.0 );',
+  '        vec3 rock = vec3( 0.19, 0.17, 0.155 ) * ( 0.45 + 1.1 * dn ) * ( 0.8 + 0.4 * fbm( sp * 1.3 ) );',
+  // barnacles, where you are near enough to see them
+  '        rock += vec3( 0.34, 0.32, 0.28 ) * step( 0.94, hash( floor( sp * 34.0 ) ) ) * near;',
+  '        float gr = smoothstep( 0.52, 0.57, fbm( sp * 0.55 + 7.0 ) + 0.22 * ( dn - 0.5 ) );',
+  // surfgrass lies in long combed strands, all one way, down toward the water
+  '        float strand = fbm( vec2( s * 1.6 + 0.6 * sin( l * 0.8 ), l * 7.0 ) );',
+  '        vec3 grass2 = mix( vec3( 0.10, 0.16, 0.07 ), vec3( 0.36, 0.45, 0.20 ), smoothstep( 0.3, 0.7, strand ) ) * ( 0.7 + 0.6 * dn );',
+  '        rock = mix( rock, grass2, gr * 0.92 );',
+  '        float rw = smoothstep( 0.54, 0.58, fbm( sp * 0.7 + 31.0 ) + 0.2 * ( dn - 0.5 ) ) * ( 1.0 - gr );',
+  '        rock = mix( rock, mix( vec3( 0.30, 0.22, 0.06 ), vec3( 0.62, 0.50, 0.16 ), fbm( sp * 9.0 ) ), rw );',
+  '        rock = mix( rock, vec3( 0.52, 0.16, 0.22 ) * ( 0.6 + 0.8 * dn ), smoothstep( 0.60, 0.64, fbm( sp * 0.9 + 19.0 ) + 0.2 * ( dn - 0.5 ) ) * 0.85 * ( 1.0 - gr ) );',
+  '        float pool = 1.0 - smoothstep( 0.335, 0.35, rn + 0.03 * ( dn - 0.5 ) );',
+  '        rock *= 1.0 - 0.55 * ( 1.0 - smoothstep( 0.35, 0.40, rn ) ) * ( 1.0 - pool );',
+  '        vec3 pc2 = mix( vec3( 0.10, 0.13, 0.12 ), mirrorCol( p, rr + vec3( 0.012 * sin( l * 9.0 + uTime ), 0.0, 0.012 * sin( s * 8.0 - uTime * 0.8 ) ), sun ), 0.35 + 0.6 * fr );',
+  '        rock = mix( rock, pc2, pool * dk );',
+  '        sand = mix( sand, rock, shelf );',
+  '      }',
   '      float foam = smoothstep( 0.9, 0.0, wl - s ) * ( 0.55 + 0.45 * fbm( sp * 3.0 + uTime * 0.3 ) );',
   // the lacy line the wave leaves at its high mark as it slides back
   '      float mark = ( 1.0 - smoothstep( 0.0, 0.22, abs( s - hiw - 0.1 ) ) ) * ( ph > 0.3 ? 1.0 - smoothstep( 0.35, 0.85, ph ) : 0.0 );',
@@ -16627,19 +16852,35 @@ const BEACH_HOLE_FRAG = [
   '      col = sand;',
   '    } else {',
   '      float d = s - wl;',
+  '      // The surface. A swell rolls in from the open sea; over it, chop; and over that the glassy, wandering ripples of calm water (their fronts bent by a slow warp, so reflections stretch and break as they do on a pond). The finer the ripple, the sooner it fades with distance: far water is smooth, not noisy.',
   '      vec2 g = vec2( 0.0 );',
   '      float ph;',
-  '      ph = s * 0.55 + l * 0.05 + uTime * 1.25; g += 0.050 * vec2( 0.55, 0.05 ) * cos( ph );',
-  '      ph = s * 1.30 - l * 0.35 + uTime * 1.90; g += 0.022 * vec2( 1.30, -0.35 ) * cos( ph );',
-  '      ph = s * 2.70 + l * 1.10 + uTime * 2.70; g += 0.010 * vec2( 2.70, 1.10 ) * cos( ph );',
-  '      ph = s * 5.30 - l * 3.10 + uTime * 3.90; g += 0.005 * vec2( 5.30, -3.10 ) * cos( ph );',
-  '      g += ( vec2( vnoise( sp * 3.0 + uTime ), vnoise( sp * 3.0 - uTime + 5.0 ) ) - 0.5 ) * 0.12;',
+  '      float lod = 1.0 / ( 1.0 + tG * 0.03 ), lod2 = lod * lod;',
+  '      vec2 wq = sp + 1.4 * vec2( sin( l * 0.21 + uTime * 0.23 ), cos( s * 0.19 - uTime * 0.19 ) );',
+  '      float swPh = s * 0.16 + l * 0.028 + uTime * 0.72 + 0.6 * sin( l * 0.021 );',
+  '      g += 0.26 * vec2( 0.16, 0.028 ) * cos( swPh ) * smoothstep( 4.0, 40.0, d );',
+  '      ph = s * 0.55 + l * 0.05 + uTime * 1.25; g += 0.042 * vec2( 0.55, 0.05 ) * cos( ph );',
+  '      ph = wq.x * 1.15 - wq.y * 0.42 + uTime * 1.5; g += 0.020 * vec2( 1.15, -0.42 ) * cos( ph ) * lod;',
+  '      ph = wq.x * 0.62 + wq.y * 1.9 - uTime * 1.1; g += 0.012 * vec2( 0.62, 1.9 ) * cos( ph ) * lod;',
+  '      ph = wq.x * 2.9 + wq.y * 1.3 + uTime * 2.6; g += 0.0055 * vec2( 2.9, 1.3 ) * cos( ph ) * lod2;',
+  '      ph = wq.x * 4.7 - wq.y * 3.4 + uTime * 3.7; g += 0.0026 * vec2( 4.7, -3.4 ) * cos( ph ) * lod2;',
+  '      g += ( vec2( vnoise( wq * 0.85 + uTime * 0.21 ), vnoise( wq * 0.85 - uTime * 0.17 + 5.0 ) ) - 0.5 ) * 0.085 * lod;',
   '      g *= dk;',
   '      vec3 wn = normalize( up - O * g.x - L * g.y );',
   '      float F = 0.02 + 0.98 * pow( 1.0 - max( dot( wn, -rd ), 0.0 ), 5.0 );',
   '      vec3 rr = reflect( rd, wn ); rr.y = abs( rr.y );',
-  '      vec3 water = mix( vec3( 0.14, 0.55, 0.52 ), vec3( 0.02, 0.16, 0.28 ), smoothstep( 0.0, 26.0, d ) );',
-  '      vec3 c = mix( water, skyCol( rr, sun ), F );',
+  '      // shallow green over the sand, then blue, then the dark of deep water',
+  '      vec3 water = mix( vec3( 0.15, 0.55, 0.51 ), vec3( 0.03, 0.21, 0.33 ), smoothstep( 0.0, 26.0, d ) );',
+  '      water = mix( water, vec3( 0.012, 0.085, 0.19 ), smoothstep( 30.0, 170.0, d ) );',
+  '      float reefW = ( 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) ) ) * dk;',
+  '      // the shelf runs on under the shallows, dark between the sand',
+  '      water = mix( water, vec3( 0.05, 0.08, 0.07 ), reefW * ( 1.0 - smoothstep( 1.0, 10.0, d ) ) * smoothstep( 0.38, 0.55, fbm( sp * 0.42 + 2.0 ) ) * 0.7 );',
+  '      vec3 c = mix( water, mirrorCol( p, rr, sun ), F );',
+  // her shadow lies on the water too
+  '      { vec2 bh = uBoat.zw, br = p.xz - uBoat.xy + sun.xz / max( sun.y, 0.2 ) * 0.6;',
+  '        float bu = dot( br, bh ), bv = abs( br.x * bh.y - br.y * bh.x );',
+  '        c *= 1.0 - 0.4 * ( 1.0 - smoothstep( 2.6, 3.5, bv ) ) * ( 1.0 - smoothstep( 5.6, 7.0, abs( bu ) ) ) * dk; }',
+
   // the swash is a thin sheet: wet sand shows through it, most where it is thinnest
   '      float thin = clamp( ( shore - s ) / max( amp, 0.5 ), 0.0, 1.0 );',
   '      c = mix( c, vec3( 0.47, 0.40, 0.30 ) * 0.9 + skyCol( rr, sun ) * F * 0.6, thin * 0.6 );',
@@ -16654,15 +16895,24 @@ const BEACH_HOLE_FRAG = [
   '      c = mix( c, vec3( 0.93, 0.95, 0.95 ), brk );',
   '      float edgeFoam = ( 1.0 - smoothstep( 0.0, ph < 0.3 ? 0.9 : 1.3, d ) ) * ( 0.6 + 0.4 * fbm( sp * 3.0 - uTime * 0.4 ) );',
   '      c = mix( c, vec3( 0.96 ), edgeFoam * 0.8 );',
+  '      // whitecaps, sparse, where the swell crests out past the break',
+  '      float cap = smoothstep( 0.90, 1.0, sin( swPh ) ) * smoothstep( 0.56, 0.74, fbm( vec2( l * 0.09 + 3.0, s * 0.03 - uTime * 0.02 ) ) ) * smoothstep( 22.0, 70.0, d ) * exp( -tG * 0.004 );',
+  '      c = mix( c, vec3( 0.94, 0.96, 0.96 ), cap * ( 0.5 + 0.5 * fbm( sp * 1.3 + uTime * 0.3 ) ) * dk );',
+  '      // kelp off the reef: its canopy afloat, bronze and glossy, lifting with the ripples',
+  '      if ( reefW > 0.0 && d < 26.0 ) {',
+  '        float kc = reefW * smoothstep( 1.5, 5.0, d ) * ( 1.0 - smoothstep( 12.0, 26.0, d ) ) * smoothstep( 0.50, 0.62, fbm( wq * 0.5 + 40.0 ) );',
+  '        vec3 kelp = mix( vec3( 0.20, 0.12, 0.04 ), vec3( 0.52, 0.34, 0.09 ), fbm( wq * 3.5 ) ) + skyCol( rr, sun ) * F * 0.5;',
+  '        c = mix( c, kelp, kc * smoothstep( 0.35, 0.6, fbm( wq * 2.2 + 11.0 ) + 0.25 ) );',
+  '      }',
   // the catamaran's wake: foam off her two hulls, and a widening V behind
   '      if ( uBoatV > 0.2 ) {',
   '        vec2 bh = uBoat.zw, br = p.xz - uBoat.xy;',
   '        float bu = -dot( br, bh ) - 6.0, bv = abs( br.x * bh.y - br.y * bh.x );',
-  '        if ( bu > -5.0 && bu < 28.0 ) {',
+  '        if ( bu > -13.5 && bu < 32.0 ) {',
   '          float ba = max( bu, 0.0 );',
-  '          float bk = smoothstep( 0.2, 3.0, uBoatV ) * smoothstep( -5.0, 0.2, bu );',
+  '          float bk = smoothstep( 0.2, 3.0, uBoatV ) * smoothstep( -13.4, -11.5, bu ) * ( 0.55 + 0.45 * smoothstep( -9.0, 0.0, bu ) );',
   // churned white water off each hull, spreading and breaking up as it falls behind
-  '          float hull = ( 1.0 - smoothstep( 0.1, 0.45 + 0.09 * ba, abs( bv - 2.7 - 0.06 * ba ) ) ) * exp( -ba * 0.2 );',
+  '          float hull = ( 1.0 - smoothstep( 0.1, 0.5 + 0.045 * ( bu + 13.0 ) + 0.09 * ba, abs( bv - 2.7 - 0.02 * ( bu + 13.0 ) - 0.06 * ba ) - 0.35 ) ) * exp( -ba * 0.2 );',
   // the V: thin broken lines of foam, fainter, a little farther
   '          float vee = ( 1.0 - smoothstep( 0.0, 0.2 + 0.025 * ba, abs( bv - 3.3 - 0.34 * ba ) ) ) * exp( -ba * 0.14 ) * 0.55;',
   '          float n = fbm( sp * 4.0 + uTime * 0.7 );',
