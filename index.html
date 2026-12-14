@@ -607,8 +607,17 @@ body { overscroll-behavior: none; }
 }
 .boat-btn:hover, .boat-btn:active { background: rgba(201, 169, 110, 0.18); color: var(--gold); }
 @media (max-width: 600px) {
-  .boat-ui { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; border-radius: 18px; }
+  /* phones: short labels in one row along the bottom, under the d-pad (the tour pill it clears isn't out here) */
+  .boat-ui { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; border-radius: 18px; }
   .boat-btn { padding: 10px 11px; letter-spacing: 0.1em; }
+  .boat-btn .bl { display: none; }
+}
+/* iPad portrait and the like: at the helm there are five buttons, more than fit in one row between the d-pad and the
+   chart, so the bar wraps in the gap between them, and the hint line rises above it (the sky button moves up too, below) */
+@media (min-width: 601px) and (max-width: 1120px) {
+  .boat-ui { width: max-content; max-width: calc(100vw - 372px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); flex-wrap: wrap; justify-content: center; border-radius: 18px; }
+  .boat-btn { padding: 11px 13px; letter-spacing: 0.14em; }
+  body.boat-bar .bottom-hint { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 300px); }
 }
 /* ─── At sea: the fishing buttons (right, above the chart), the line's tension, the minimap, and their panels ─── */
 .sea-ui {
@@ -655,25 +664,26 @@ body { overscroll-behavior: none; }
 @media (hover: hover) { .sky-btn:hover { background: rgba(10, 9, 8, 0.72); color: var(--gold); border-color: rgba(201, 169, 110, 0.6); } }
 @media (max-width: 600px) { .minimap { width: 96px; height: 96px; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); } .sea-ui { bottom: calc(240px + env(safe-area-inset-bottom, 0px)); }
   .sky-btn { right: calc(120px + env(safe-area-inset-right, 0px)); bottom: calc(160px + env(safe-area-inset-bottom, 0px)); padding: 8px 11px; letter-spacing: 0.1em; } }
+@media (min-width: 601px) and (max-width: 1120px) { .sky-btn { bottom: calc(158px + env(safe-area-inset-bottom, 0px)); } }
 /* the weather crab: its pick-up button (glowing, low in the middle) and, while you hold it, the weather panel (left) */
 .crab-ui {
   position: fixed; z-index: 41; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  display: none; padding: 4px; background: rgba(10, 9, 8, 0.55); border: 1px solid rgba(120, 230, 220, 0.5); border-radius: 999px;
-  box-shadow: 0 0 18px rgba(90, 230, 220, 0.35); animation: crab-glow 1.4s ease-in-out infinite alternate;
+  display: none; padding: 4px; background: rgba(10, 9, 8, 0.55); border: 1px solid rgba(240, 110, 80, 0.55); border-radius: 999px;
+  box-shadow: 0 0 18px rgba(235, 70, 45, 0.35); animation: crab-glow 1.4s ease-in-out infinite alternate;
 }
 .crab-ui.show { display: flex; }
-.crab-ui .boat-btn { color: #c4f8f1; }
-@keyframes crab-glow { from { box-shadow: 0 0 10px rgba(90, 230, 220, 0.25); } to { box-shadow: 0 0 22px rgba(90, 230, 220, 0.55); } }
+.crab-ui .boat-btn { color: #ffd0c0; }
+@keyframes crab-glow { from { box-shadow: 0 0 10px rgba(235, 70, 45, 0.25); } to { box-shadow: 0 0 22px rgba(235, 70, 45, 0.55); } }
 .crab-panel {
   position: fixed; z-index: 45; left: calc(14px + env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%);
   width: min(310px, calc(100vw - 28px)); max-height: calc(100% - 28px); overflow: auto;
   display: none; flex-direction: column; gap: 10px; padding: 14px;
-  background: rgba(16, 13, 24, 0.88); border: 1px solid rgba(120, 230, 220, 0.4); border-radius: 14px;
-  box-shadow: 0 0 30px rgba(80, 220, 210, 0.18), 0 16px 40px rgba(0, 0, 0, 0.5);
+  background: rgba(24, 12, 12, 0.88); border: 1px solid rgba(240, 110, 80, 0.42); border-radius: 14px;
+  box-shadow: 0 0 30px rgba(230, 70, 45, 0.18), 0 16px 40px rgba(0, 0, 0, 0.5);
   font-family: var(--sans); color: var(--ink); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .crab-panel.show { display: flex; }
-.crab-panel .sea-head { font-size: 19px; color: #a6f3ea; align-items: flex-start; }
+.crab-panel .sea-head { font-size: 19px; color: #ffb7a0; align-items: flex-start; }
 .crab-panel .sea-head small { display: block; margin-top: 3px; }
 .crab-presets { display: flex; flex-wrap: wrap; gap: 5px; }
 .crab-presets button {
@@ -681,14 +691,35 @@ body { overscroll-behavior: none; }
   border: 1px solid rgba(201, 169, 110, 0.3); background: rgba(255, 255, 255, 0.04); color: var(--ink);
   border-radius: 999px; padding: 8px 10px; font: 10px/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase;
 }
-.crab-presets button.on { border-color: #7fe9de; color: #c4f8f1; background: rgba(90, 220, 210, 0.16); }
+.crab-presets button.on { border-color: #f08a6c; color: #ffd6c8; background: rgba(225, 80, 55, 0.18); }
 .crab-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; column-gap: 10px; }
 .crab-row label { font-size: 10px; line-height: 1.25; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
-.crab-row input[type=range] { width: 100%; height: 30px; margin: 0; accent-color: #6fe3d6; touch-action: pan-y; }
+.crab-row input[type=range] { width: 100%; height: 30px; margin: 0; accent-color: #e45a3e; touch-action: pan-y; }
 .crab-ends { grid-column: 2; display: flex; justify-content: space-between; margin-top: -5px; font-size: 9px; letter-spacing: 0.08em; color: var(--ink-dim); }
-.crab-drop { align-self: flex-start; }
+.crab-row label b { display: block; font-weight: 600; color: #ffc6b4; letter-spacing: 0.06em; margin-top: 2px; }
+.crab-wind-box { display: flex; align-items: center; gap: 10px; }
+.crab-dial { width: 112px; height: 112px; flex: none; cursor: grab; touch-action: none; border-radius: 50%; -webkit-tap-highlight-color: transparent; outline: none; }
+.crab-dial:focus-visible { box-shadow: 0 0 0 2px #f08a6c; }
+.crab-dial svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.crab-dial .cd-ring { fill: rgba(255, 255, 255, 0.04); stroke: rgba(240, 140, 110, 0.45); stroke-width: 1.2; }
+.crab-dial .cd-ticks path { stroke: rgba(240, 200, 180, 0.45); stroke-width: 1.4; }
+.crab-dial text { fill: var(--ink-dim); font: 9px/1 var(--sans); text-anchor: middle; letter-spacing: 0.05em; }
+.crab-dial text.cd-n { fill: #ffc6b4; font-weight: 700; }
+.crab-dial .cd-shaft { stroke: #ff8a66; stroke-width: 2.4; stroke-linecap: round; }
+.crab-dial .cd-head { fill: #ff8a66; }
+.crab-dial .cd-knob { fill: #e4523a; stroke: #ffe2d6; stroke-width: 1.6; }
+.crab-dial .cd-boat path { fill: #f1e4c8; stroke: rgba(20, 10, 10, 0.6); stroke-width: 0.8; }
+.crab-dial-txt { display: flex; flex-direction: column; gap: 5px; font-size: 11px; letter-spacing: 0.06em; color: var(--ink); line-height: 1.3; }
+.crab-sail { color: var(--ink-dim); font-size: 10.5px; }
+.crab-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.crab-keep { color: #ffd0c0; border-color: rgba(240, 120, 90, 0.5); }
+/* the kept crab: the sky button becomes its button, glowing, and brings its panel back */
+.sky-btn.crab { color: #ffd0c0; border-color: rgba(240, 110, 80, 0.6); background: rgba(20, 8, 8, 0.6); animation: crab-glow 1.4s ease-in-out infinite alternate; }
 @media (max-width: 600px) {
   .crab-panel { top: auto; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-height: 54vh; gap: 6px; padding: 12px; }
+  /* the panel scrolls on a phone, so Keep / Put down come up under its title where they're always in sight */
+  .crab-panel > * { order: 2; } .crab-panel > .sea-head { order: 0; } .crab-panel > .crab-btns { order: 1; }
+  .crab-dial { width: 96px; height: 96px; }
 }
 /* what Tony and Vinny say: a comic-strip bubble over the speaker's head */
 .bird-say {
@@ -1610,12 +1641,18 @@ body { overscroll-behavior: none; }
 </div>
 
 <div class="boat-ui" id="boat-ui" role="group" aria-label="The catamaran">
-  <button class="boat-btn" id="boat-in">Go inside</button>
+  <!-- (on a phone the .bl part of a label is left off, so the bar fits in one row) -->
+  <button class="boat-btn" id="boat-helm" aria-label="Take the helm">&#9096; <span class="bl">Take the </span>helm</button>
+  <button class="boat-btn" id="boat-up">Get up</button>
+  <button class="boat-btn" id="boat-walk" aria-label="Walk the deck">Walk<span class="bl"> the deck</span></button>
+  <button class="boat-btn" id="boat-net" aria-label="Lie on the net"><span class="bl">Lie on the </span>net</button>
+  <button class="boat-btn" id="boat-in" aria-label="Go inside"><span class="bl">Go </span>inside</button>
+  <button class="boat-btn" id="boat-view" aria-pressed="false" aria-label="Chase view">Chase<span class="bl"> view</span></button>
   <button class="boat-btn" id="boat-wheel">&#9096; Steer</button>
-  <button class="boat-btn" id="boat-unwheel">Leave the wheel</button>
-  <button class="boat-btn" id="boat-sketch">&#9998; Sketchbook</button>
+  <button class="boat-btn" id="boat-unwheel" aria-label="Leave the wheel">Leave<span class="bl"> the wheel</span></button>
+  <button class="boat-btn" id="boat-sketch" aria-label="Sketchbook">&#9998; Sketch<span class="bl">book</span></button>
   <button class="boat-btn" id="boat-radio">&#9834; Radio</button>
-  <button class="boat-btn" id="boat-out">Back on deck</button>
+  <button class="boat-btn" id="boat-out" aria-label="Back on deck"><span class="bl">Back on </span>deck</button>
 </div>
 
 <div class="sea-ui" id="sea-ui" role="group" aria-label="Fishing">
@@ -1634,14 +1671,28 @@ body { overscroll-behavior: none; }
   <button class="boat-btn" id="crab-pick">&#10022; Pick up the glowing crab</button>
 </div>
 <div class="crab-panel" id="crab-panel" aria-hidden="true" role="dialog" aria-label="The weather crab">
-  <div class="sea-head"><span>&#10022; The weather crab <small>while you hold it, the sky is yours</small></span><button class="sk-btn" id="crab-close" aria-label="Put the crab down">&#10005;</button></div>
+  <div class="sea-head"><span>&#10022; The weather crab <small id="crab-sub">while you hold it, the sky is yours</small></span><button class="sk-btn" id="crab-close" aria-label="Put the crab down">&#10005;</button></div>
   <div class="crab-presets" id="crab-presets"></div>
   <div class="crab-row"><label for="crab-sun">Sun</label><input type="range" id="crab-sun" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>High</span><span>Low &amp; golden</span></div></div>
   <div class="crab-row"><label for="crab-cloud">Cloud</label><input type="range" id="crab-cloud" min="0" max="1" step="0.01" value="0.3"><div class="crab-ends"><span>Clear</span><span>Overcast</span></div></div>
   <div class="crab-row"><label for="crab-haze">Haze</label><input type="range" id="crab-haze" min="0.5" max="3" step="0.01" value="1"><div class="crab-ends"><span>Crisp</span><span>Sea mist</span></div></div>
-  <div class="crab-row"><label for="crab-wind">Wind &amp; swell</label><input type="range" id="crab-wind" min="0.2" max="2" step="0.01" value="1"><div class="crab-ends"><span>Calm</span><span>Gale</span></div></div>
+  <div class="crab-row"><label for="crab-wind">Wind <b id="crab-wind-kn">15 kn</b></label><input type="range" id="crab-wind" min="0.2" max="2" step="0.01" value="1"><div class="crab-ends"><span>Calm</span><span>Gale &amp; big swell</span></div></div>
+  <div class="crab-row crab-wrow"><label>Wind from</label>
+    <div class="crab-wind-box">
+      <div class="crab-dial" id="crab-dial" role="slider" tabindex="0" aria-label="Wind direction: the bearing it blows from" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle class="cd-ring" r="44"></circle>
+          <g class="cd-ticks"><path d="M0,-44V-38M44,0H38M0,44V38M-44,0H-38M31.1,-31.1L27.6,-27.6M31.1,31.1L27.6,27.6M-31.1,31.1L-27.6,27.6M-31.1,-31.1L-27.6,-27.6"></path></g>
+          <text class="cd-n" x="0" y="-27">N</text><text x="28" y="3.5">E</text><text x="0" y="33">S</text><text x="-28" y="3.5">W</text>
+          <g id="crab-dial-boat" class="cd-boat" style="display:none"><path d="M0,-11L5,6L0,3L-5,6Z"></path></g>
+          <g id="crab-dial-arrow"><path class="cd-shaft" d="M0,38V-30"></path><path class="cd-head" d="M0,-38L-6,-26H6Z"></path><circle class="cd-knob" cx="0" cy="40" r="7"></circle></g>
+        </svg>
+      </div>
+      <div class="crab-dial-txt"><span id="crab-dial-txt">from 090° E</span><span id="crab-sail" class="crab-sail"></span></div>
+    </div>
+  </div>
   <div class="crab-row"><label for="crab-squall">Squall</label><input type="range" id="crab-squall" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>None</span><span>On the horizon</span></div></div>
-  <button class="sk-btn sk-txt crab-drop" id="crab-drop">Put the crab down</button>
+  <div class="crab-btns"><button class="sk-btn sk-txt crab-keep" id="crab-keep">&#10022; Keep it with you</button><button class="sk-btn sk-txt crab-drop" id="crab-drop">Put the crab down</button></div>
 </div>
 
 <div class="sea-panel chart-panel" id="chart-panel" aria-hidden="true" role="dialog" aria-label="The chart">
@@ -9936,6 +9987,11 @@ function onMouseDown(e) {
   mouseLook = { x: e.clientX, y: e.clientY, yaw, pitch, moved: 0 };
   noteUserInput();
 }
+// how far up and down you can look (lying on your back on the net: right up at the sky)
+function pitchClamp(p) {
+  const B = arsenal.boat, hi = B && B.deck && (B.lie || B.lieTw) ? 1.5 : Math.PI / 2.5;
+  return Math.max(-Math.PI / 2.5, Math.min(hi, p));
+}
 function onMouseMove(e) {
   if (!mouseLook) return;
   const dx = e.clientX - mouseLook.x;
@@ -9943,7 +9999,7 @@ function onMouseMove(e) {
   mouseLook.moved += Math.abs(dx) + Math.abs(dy);
   yaw = mouseLook.yaw - dx * 0.0034;
   pitch = mouseLook.pitch - dy * 0.0034;
-  pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, pitch));
+  pitch = pitchClamp(pitch);
 }
 function onMouseUp(e) {
   if (!mouseLook) return;
@@ -10015,7 +10071,7 @@ function onTouchMove(e) {
       touchLook.moved += Math.abs(dx) + Math.abs(dy);
       yaw = touchLook.yaw - dx * 0.0034;
       pitch = touchLook.pitch - dy * 0.0034;
-      pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, pitch));
+      pitch = pitchClamp(pitch);
       noteUserInput();
     }
   }
@@ -15673,11 +15729,17 @@ ${ATMO_GLSL}
           + sunC * ndl * min( sun, 1.0 ) * 0.95 * sk;
     }
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
-    // a colour lifted past 4 is a part that glows (the weather crab): it makes its own light
-    vec3 vc = vCol; bool em = vc.r > 4.0;
-    if ( em ) vc -= 5.0;
+    // a colour lifted past 4 is a part that glows (the weather crab): it makes its own light; one lifted past 2 is
+    // wet and glossy (its shell): the sun and the sky shine in it, and it glows a little from within
+    vec3 vc = vCol; bool em = vc.r > 4.0, gl = !em && vc.r > 2.0;
+    if ( em ) vc -= 5.0; else if ( gl ) vc -= 2.5;
     vec3 c = diffuse * tx.rgb * vc * lit;
     if ( em ) c = vc * ( 0.8 + 0.45 * uGlow );
+    if ( gl ) {
+      vec3 vd = normalize( cameraPosition - vWp ), hv = normalize( vd + uSun );
+      float sp = pow( max( dot( n, hv ), 0.0 ), 70.0 ), fr = pow( 1.0 - max( dot( n, vd ), 0.0 ), 3.0 );
+      c += sunC * sp * 1.8 * sk + atmoAir() * fr * 0.3 + vc * ( 0.12 + 0.16 * uGlow );
+    }
     if ( uWeather > 0.0 && uComic < 0.5 ) {
       // weathered by the sea air: damp and sandy grime at the foot, rain streaks run down from the ledges, pale salt bloom in patches
       float hz = vWp.x + vWp.z;
@@ -16942,22 +17004,27 @@ function* tikiGeometryJob(out) {
     M.torus([x0 - 0.075, floor + 1.25, 1.2], 0.25, 0.062, 'x', 16, 6, [0.95, 0.38, 0.1]);
   }
   yield;
-  // ── the rig: two masts, each with a wingsail — a sleeve round the mast, a steep gaff, a boom — and a staysail
-  const wingsail = (mx, yb, yt, boom, gaff, sheet, belly) => {
-    const bd = [-Math.cos(sheet), 0, -Math.sin(sheet)], lee = [Math.sin(sheet), 0, -Math.cos(sheet)];
-    const tack = [mx, yb, 0], throat = [mx, yt, 0];
-    const clew = M.add(M.add(tack, M.mul(bd, boom)), [0, 0.12, 0]);
-    const gd = M.nrm(M.add(M.mul(bd, 0.52), [0, 0.85, 0])), peak = M.add(throat, M.mul(gd, gaff));
+  // ── the rig: two masts, each with a wingsail — a sleeve round the mast, a steep gaff, a boom — and a staysail.
+  // The sails with their spars, and the burgee, are pieces of their own (out.sails), built about their mast (the
+  // staysail about its tack, on the forestay), sheeted on the centreline and bellying to port: updateSail swings
+  // them to the wind as she sails, and the sheets (out.rig: where they're made fast) follow them
+  const SM = { main: tikiMB(), fore: tikiMB(), jib: tikiMB(), flag: tikiMB() };
+  const wingsail = (S, mx, yb, yt, boom, gaff, belly, hy) => {
+    const bd = [-1, 0, 0], lee = [0, 0, -1];
+    const tack = [0, yb, 0], throat = [0, yt, 0];
+    const clew = S.add(S.add(tack, S.mul(bd, boom)), [0, 0.12, 0]);
+    const gd = S.nrm(S.add(S.mul(bd, 0.52), [0, 0.85, 0])), peak = S.add(throat, S.mul(gd, gaff));
     const RW = 9, CL = 4;
     const at = (r, c) => {
-      const a = r / RW, L = M.lerp(tack, throat, a), E = M.lerp(clew, peak, a), m = M.lerp(L, E, c / CL);
-      return M.add(m, M.mul(lee, belly * Math.sin(Math.PI * c / CL) * (0.35 + 0.65 * Math.sin(Math.PI * a)) * (1 - Math.pow(a, 6))));
+      const a = r / RW, L = S.lerp(tack, throat, a), E = S.lerp(clew, peak, a), m = S.lerp(L, E, c / CL);
+      return S.add(m, S.mul(lee, belly * Math.sin(Math.PI * c / CL) * (0.35 + 0.65 * Math.sin(Math.PI * a)) * (1 - Math.pow(a, 6))));
     };
-    for (let r = 0; r < RW; r++) for (let c = 0; c < CL; c++) M.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? TAN2 : TAN, true);
-    M.cyl([mx, yb - 0.1, 0], [mx, yt + 0.05, 0], 0.13, 0.11, 8, TAN);
-    M.cyl(tack, clew, 0.05, 0.045, 6, SPAR, true);
-    M.cyl(throat, peak, 0.05, 0.035, 6, SPAR, true);
-    return { clew, peak, throat };
+    for (let r = 0; r < RW; r++) for (let c = 0; c < CL; c++) S.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? TAN2 : TAN, true);
+    S.cyl(tack, clew, 0.05, 0.045, 6, SPAR, true);
+    S.cyl(throat, peak, 0.05, 0.035, 6, SPAR, true);
+    S.cyl([0.1, hy, 0], S.lerp(throat, peak, 0.55), 0.006, 0.006, 3, ROPE);                      // peak halyard
+    M.cyl([mx, yb - 0.1, 0], [mx, yt + 0.05, 0], 0.13, 0.11, 8, TAN);                             // the sleeve
+    return clew;
   };
   const masts = [[4.4, 1.42, 10.2], [1.65, 1.455, 11.4]];
   for (const [mx, yb, yt] of masts) {
@@ -16966,20 +17033,25 @@ function* tikiGeometryJob(out) {
     M.cyl([mx + 0.1, yt - 0.05, 0], [mx + 0.1, yb + 0.9, 0], 0.006, 0.006, 3, ROPE);            // halyard
     M.box(mx, yt + 0.03, 0, 0.06, 0.06, 0.06, [1.4, 1.35, 1.2]);                               // masthead light
   }
-  const fore = wingsail(4.4, 2.6, 9.5, 3.0, 2.8, 0.44, 0.36);
-  const main = wingsail(1.65, 3.95, 10.8, 4.0, 3.3, 0.5, 0.44);
-  M.cyl([4.5, 10.15, 0], M.lerp(fore.throat, fore.peak, 0.55), 0.006, 0.006, 3, ROPE);             // peak halyards
-  M.cyl([1.75, 11.35, 0], M.lerp(main.throat, main.peak, 0.55), 0.006, 0.006, 3, ROPE);
-  M.cyl(fore.clew, [fore.clew[0] + 0.2, 1.46, -2.15], 0.009, 0.009, 4, ROPE);                      // sheets
-  M.cyl(main.clew, [main.clew[0], POD.floor + POD.wall + 0.12, -1.75], 0.009, 0.009, 4, ROPE);
+  const foreClew = wingsail(SM.fore, 4.4, 2.6, 9.5, 3.0, 2.8, 0.36, 10.15);
+  const mainClew = wingsail(SM.main, 1.65, 3.95, 10.8, 4.0, 3.3, 0.44, 11.35);
+  let jibClew;
   {
-    // the staysail, on the forestay
-    const jt = [6.25, 1.6, 0], jh = [4.71, 8.6, 0], jc = [4.05, 2.15, -1.3];
-    let jn = M.nrm(M.crs(M.sub(jh, jt), M.sub(jc, jt))); if (jn[2] > 0) jn = M.mul(jn, -1);
-    const RW = 8, at = (r, c) => { const a = r / RW, m = M.lerp(M.lerp(jt, jh, a), M.lerp(jc, jh, a), c / 3); return M.add(m, M.mul(jn, 0.3 * Math.sin(Math.PI * c / 3) * (1 - a))); };
-    for (let r = 0; r < RW; r++) for (let c = 0; c < 3; c++) M.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? [0.76, 0.58, 0.39] : [0.81, 0.63, 0.43], true);
-    M.cyl(jc, [3.9, 1.46, -2.0], 0.008, 0.008, 4, ROPE);
+    // the staysail, on the forestay: built from its tack, its clew swung in to the centreline about the stay
+    const J = SM.jib, jt = [6.25, 1.6, 0], jh = [4.71, 8.6, 0], jc0 = [4.05, 2.15, -1.3];
+    const ax = J.nrm(J.sub(jh, jt)), r0 = J.sub(jc0, jt), ra = J.dot(r0, ax), pr = J.sub(r0, J.mul(ax, ra));
+    const H = J.sub(jh, jt), Cl = J.add(J.mul(ax, ra), J.mul([-ax[1], ax[0], 0], Math.hypot(pr[0], pr[1], pr[2]))), jn = [0, 0, -1];
+    const RW = 8, at = (r, c) => { const a = r / RW, m = J.lerp(J.lerp([0, 0, 0], H, a), J.lerp(Cl, H, a), c / 3); return J.add(m, J.mul(jn, 0.3 * Math.sin(Math.PI * c / 3) * (1 - a))); };
+    for (let r = 0; r < RW; r++) for (let c = 0; c < 3; c++) J.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? [0.76, 0.58, 0.39] : [0.81, 0.63, 0.43], true);
+    jibClew = Cl;
+    out.rig = { jt, ax };
   }
+  // the burgee, flying from its staff at the main masthead (the staff stays put; the flag streams down the wind)
+  SM.flag.tri([0, 11.88, 0], [0, 11.68, 0], [-0.3, 11.79, -0.03], [0.78, 0.16, 0.12], true);
+  SM.flag.tri([0, 11.88, 0], [-0.3, 11.79, -0.03], [-0.62, 11.81, 0.02], [0.78, 0.16, 0.12], true);
+  SM.flag.tri([0, 11.68, 0], [-0.62, 11.81, 0.02], [-0.3, 11.79, -0.03], [0.7, 0.13, 0.1], true);
+  Object.assign(out.rig, { mainClew, foreClew, jibClew });
+  out.sails = { main: SM.main.geometry(), fore: SM.fore.geometry(), jib: SM.jib.geometry(), flag: SM.flag.geometry() };
   // standing rigging: forestay, the triatic between the mastheads, shrouds set up with lanyards to the hulls
   M.cyl([6.3, 1.56, 0], [4.42, 9.9, 0], 0.01, 0.01, 4, WIRE);
   M.cyl([4.4, 10.05, 0], [1.65, 11.2, 0], 0.008, 0.008, 4, WIRE);
@@ -16991,9 +17063,8 @@ function* tikiGeometryJob(out) {
     for (const o of [-0.022, 0, 0.022]) M.cyl(M.add(dead, [o, 0, 0]), M.add(chain, [o, 0, 0]), 0.006, 0.006, 3, ROPE);
     M.box(x, chain[1] - 0.06, chain[2], 0.06, 0.18, 0.02, METAL);
   }
-  // a burgee at the main masthead, a radar reflector on the foremast
+  // the burgee's staff at the main masthead, a radar reflector on the foremast
   M.cyl([1.65, 11.4, 0], [1.65, 11.9, 0], 0.01, 0.01, 4, WIRE);
-  M.tri([1.65, 11.88, 0], [1.65, 11.68, 0], [1.05, 11.8, -0.08], [0.78, 0.16, 0.12], true);
   M.ell([4.4, 8.3, 0], 0.14, 0.2, 0.14, METAL, 4, 2);
   yield;
   // ── aft: an outboard on its bracket, a wind generator on a pole, fuel cans, a coil of line
@@ -17517,9 +17588,11 @@ function tikiJobsTick() {
   if (arsenal.boatJob) {
     while (performance.now() - t0 < 4) {
       if (arsenal.boatJob.next().done) {
-        const m = arsenal.birds.boatMesh, old = m.geometry;
-        m.geometry = arsenal.boatJobOut.geo;
+        const BR = arsenal.birds, O = arsenal.boatJobOut, m = BR.boatMesh, old = m.geometry;
+        m.geometry = O.geo;
         old.dispose();
+        for (const k in O.sails) { const sm = BR.sails[k]; sm.geometry.dispose(); sm.geometry = O.sails[k]; }
+        BR.sails.rig = O.rig;
         arsenal.boatJob = arsenal.boatJobOut = null;
         break;
       }
@@ -17644,13 +17717,48 @@ function boatRide(x, z, t) {
 }
 // The helm: ▲▼ (W S, the stick) for way on, ◀▶ (A D, ← →) for the rudder; she carries her way when you let go, and
 // answers the rudder better moving. Out on the open sea, with the trades in her sails, she goes faster.
+// How fast she'll go depends on the wind: how hard it blows, and where from against her heading. Head to wind
+// she's in irons and goes under her outboard; close-hauled she points up, and she's fastest a little aft of the beam.
+// Walking the deck (or lying on the net) she holds her course and her way, as the wind allows.
 function boatHelm(B, dt) {
-  const thr = B.throttle || 0, rud = B.rudder || 0, top = WALK_SPEED * SAIL_SPEED * (1 + 0.35 * (B.sea || 0));
-  if (thr > 0) B.spd = Math.min(B.spd + 2.4 * dt, top * thr);
+  const thr = B.throttle || 0, rud = B.rudder || 0, W = sailWind(B, WIND.dir, _beachAtmo.value.z), top = W.top;
+  B.motor = W.motor; B.twa = W.twa;
+  if (B.deck) {
+    const c = Math.min(B.cruise || 0, top);
+    B.spd += (c - B.spd) * (1 - Math.exp(-dt * 0.6));
+    if (Math.abs(B.spd) < 0.03 && !c) B.spd = 0;
+    if (B.spd) sailHelmStep(B, 0, B.spd * dt);
+    return;
+  }
+  const tgt = top * thr;
+  if (thr > 0) B.spd = B.spd < tgt ? Math.min(B.spd + 2.4 * dt, tgt) : tgt + (B.spd - tgt) * Math.exp(-dt * 0.7);
   else if (thr < 0) B.spd = Math.max(B.spd - 2.4 * dt, -1.6);
   else { B.spd *= Math.exp(-dt * 0.35); if (Math.abs(B.spd) < 0.03) B.spd = 0; }
   const dth = -rud * (0.35 + 0.45 * Math.min(1, Math.abs(B.spd) / 3)) * dt;
   if (B.spd || dth) sailHelmStep(B, dth, B.spd * dt);
+}
+// The wind against her heading (dir: the bearing it blows from; z: its strength, 1 a fair 15 knots): where it comes
+// from in her frame (wu ahead, wv to starboard), the true wind angle (0 head to wind, pi dead astern), the point of
+// sail, her best speed on it, and whether that's under sail or under motor
+const SAIL_POLAR = [[0, 0], [0.56, 0], [0.8, 0.58], [1.15, 0.86], [1.6, 1.0], [2.3, 0.97], [2.75, 0.84], [3.15, 0.7]];
+const SAIL_POINTS = [[0.56, 'in irons'], [0.95, 'close-hauled'], [1.3, 'close reach'], [1.92, 'beam reach'], [2.6, 'broad reach'], [9, 'running']];
+const _sailWind = { wu: 0, wv: 0, twa: 0, k: 0, top: 0, motor: false, name: '' };
+function sailWind(B, dir, z) {
+  const sx = worldRoot.scale.x < 0 ? -1 : 1, fx = B.hx * sx, fz = B.hz, wx = Math.sin(dir), wz = -Math.cos(dir), W = _sailWind;
+  W.wu = fx * wx + fz * wz; W.wv = fx * wz - fz * wx;
+  W.twa = Math.atan2(Math.abs(W.wv), W.wu);
+  let p = 0;
+  for (let i = 1; i < SAIL_POLAR.length; i++) {
+    if (W.twa > SAIL_POLAR[i][0]) continue;
+    const a = SAIL_POLAR[i - 1], b = SAIL_POLAR[i];
+    p = a[1] + (b[1] - a[1]) * (W.twa - a[0]) / (b[0] - a[0]);
+    break;
+  }
+  W.k = p * (0.3 + 0.7 * Math.min(z, 1.7));
+  W.motor = W.k < 0.4;
+  W.top = WALK_SPEED * SAIL_SPEED * (1 + 0.35 * (B.sea || 0)) * Math.max(0.4, W.k);
+  for (const q of SAIL_POINTS) if (W.twa < q[0]) { W.name = q[1]; break; }
+  return W;
 }
 /* ── Inside her ──
    From the helm, tap the deck pod (or "Go inside"): you step across the aft
@@ -17661,6 +17769,7 @@ function enterCabin() {
   const B = arsenal.boat;
   if (!B || !B.aboard || B.tween || B.inside) return;
   ensureCabin(true);
+  B.deck = false; B.lie = false; B.lieK = 0; B.lieTw = null; B.path = null; B.pathThen = null;
   B.spd = B.speed = B.throttle = B.rudder = 0;
   tapWalkTarget = null;
   const ey = POD.floor + CABIN.eye, d = boatModelToLocal(B, POD.x0 - 0.6, 0), c = camLocal(), th = boatTheta(B) - Math.PI / 2;
@@ -17716,7 +17825,7 @@ function boatTap(cx, cy) {
   const B = arsenal.boat, CB = arsenal.cabin;
   if (!B || !CB || !arsenal.outside || !B.aboard || B.tween || SK.open) return false;
   raycaster.setFromCamera({ x: cx / window.innerWidth * 2 - 1, y: -(cy / window.innerHeight) * 2 + 1 }, camera);
-  _cabInv.copy(CB.group.matrixWorld).invert();
+  _cabInv.copy(_bM).invert();                  // (her model space: the cabin rides on _bM)
   _cabRay.copy(raycaster.ray).applyMatrix4(_cabInv);
   if (B.inside) {
     const T = CABIN_TABLE, F = POD.floor;
@@ -17737,10 +17846,21 @@ function boatTap(cx, cy) {
     if (pt) { const c = clampToRooms(pt.x, pt.z); tapWalkTarget = { x: c.x, z: c.z }; noteUserInput(); }
     return true;
   }
-  _cabBox.min.set(POD.x0 - 0.2, POD.base, -POD.z - 0.12);
-  _cabBox.max.set(POD.x1, POD.floor + POD.wall + POD.crown + 0.1, POD.z + 0.12);
-  if (_cabRay.intersectBox(_cabBox, _cabHit)) { enterCabin(); return true; }
+  if (boatChaseOn()) return true;              // watching her from astern: the view is yours to swing about
+  if (B.deck) return deckTap();
+  if (crabDeckTap()) return true;
+  if (podHit()) { enterCabin(); return true; }
   return false;
+}
+// does the tap's ray (in her model space) meet the deck pod: its walls (the front one raked), or its roof?
+function podHit() {
+  const top = POD.floor + POD.wall;
+  _cabBox.min.set(POD.x0 - 0.05, POD.base, -POD.z - 0.04);
+  _cabBox.max.set(POD.x1 - POD.rake * 0.5, top, POD.z + 0.04);
+  if (_cabRay.intersectBox(_cabBox, _cabHit)) return true;
+  _cabBox.min.set(POD.x0 - 0.15, top, -POD.z - 0.12);
+  _cabBox.max.set(POD.x1 - POD.rake + 0.12, top + POD.crown + 0.12, POD.z + 0.12);
+  return !!_cabRay.intersectBox(_cabBox, _cabHit);
 }
 // The wheel inside: sit on the chart table's stool, facing forward through the windows, and steer as from the helm
 function takeInsideHelm() {
@@ -17771,15 +17891,20 @@ function leaveInsideHelm() {
 let _boatUIKey = '';
 function boatUI() {
   const B = arsenal.boat;
-  const key = !B || !arsenal.outside || !B.aboard || B.tween ? '' : B.inside ? (B.helmIn ? 'wheel' : 'in') : 'helm';
+  const m = !B || !arsenal.outside || !B.aboard || B.tween ? '' : B.inside ? (B.helmIn ? 'wheel' : 'in') : B.deck ? (B.lie ? 'lie' : 'deck') : 'helm';
+  const chase = !!(B && B.view === 'chase'), key = m + (chase ? '+' : '');
   if (key === _boatUIKey) return;
   _boatUIKey = key;
   const el = document.getElementById('boat-ui');
   if (!el) return;
-  el.classList.toggle('show', !!key);
-  const vis = { 'boat-in': key === 'helm', 'boat-wheel': key === 'in', 'boat-sketch': key === 'in', 'boat-unwheel': key === 'wheel',
-    'boat-radio': !!key, 'boat-out': key === 'in' };
+  el.classList.toggle('show', !!m);
+  document.body.classList.toggle('boat-bar', !!m);   // (on narrower screens the hint line rises above the bar)
+  const vis = { 'boat-helm': m === 'deck', 'boat-up': m === 'lie', 'boat-walk': m === 'helm', 'boat-net': m === 'helm' || m === 'deck',
+    'boat-in': m === 'helm' || m === 'deck', 'boat-view': m === 'helm' || m === 'wheel', 'boat-wheel': m === 'in', 'boat-sketch': m === 'in',
+    'boat-unwheel': m === 'wheel', 'boat-radio': !!m && m !== 'lie', 'boat-out': m === 'in' };
   for (const id in vis) { const b = document.getElementById(id); if (b) b.style.display = vis[id] ? '' : 'none'; }
+  const v = document.getElementById('boat-view');
+  if (v) { const w = chase ? (m === 'wheel' ? 'Wheel' : 'Helm') : 'Chase'; v.innerHTML = w + '<span class="bl"> view</span>'; v.setAttribute('aria-label', w + ' view'); v.setAttribute('aria-pressed', chase ? 'true' : 'false'); }
   fishUI();
 }
 function setupBoatUI() {
@@ -17790,6 +17915,11 @@ function setupBoatUI() {
   };
   on('boat-in', enterCabin);
   on('boat-out', leaveCabin);
+  on('boat-walk', deckWalkFromHelm);
+  on('boat-helm', deckHelm);
+  on('boat-net', deckNet);
+  on('boat-up', () => deckGetUp());
+  on('boat-view', boatViewToggle);
   on('boat-sketch', openSketchbook);
   on('boat-wheel', takeInsideHelm);
   on('boat-unwheel', leaveInsideHelm);
@@ -17941,6 +18071,25 @@ function chartDraw(ctx, W, H, cx, cz, mpp, o) {
     ctx.fillStyle = '#e8902a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * u;
     ctx.beginPath(); ctx.arc(q[0], q[1], 4 * u, 0, 6.283); ctx.fill(); ctx.stroke();
   }
+  // the wind: an arrow flying down it from where it blows (feathered at that end), and how hard
+  {
+    const full = !!o.full, X = full ? W - 52 * u : o.plot ? W - 24 * u : W * 0.27, Y = full ? 150 * u : o.plot ? 20 * u : W * 0.27, L = full ? 24 * u : o.plot ? 14 * u : W * 0.085;
+    ctx.save(); ctx.translate(X, Y); ctx.rotate(Math.atan2(Math.cos(WIND.dir), -Math.sin(WIND.dir)));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [col, lw] of [['rgba(255, 255, 255, 0.92)', 4.2], ['#1f2f52', 1.8]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = lw * u;
+      ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0);
+      ctx.moveTo(L - L * 0.42, -L * 0.3); ctx.lineTo(L, 0); ctx.lineTo(L - L * 0.42, L * 0.3);
+      for (const f of [-1, -0.72]) { ctx.moveTo(L * f, 0); ctx.lineTo(L * f - L * 0.22, -L * 0.3); }
+      ctx.stroke();
+    }
+    ctx.restore();
+    const kn = Math.round(windKnots()) + ' kn';
+    ctx.font = 'bold ' + ((full ? 11 : 8.5) * u) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.lineWidth = 3 * u; ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'; ctx.strokeText(kn, X, Y + L + 3 * u);
+    ctx.fillStyle = '#1f2f52'; ctx.fillText(kn, X, Y + L + 3 * u);
+    if (full) { ctx.font = (10 * u) + 'px Georgia, serif'; ctx.textBaseline = 'bottom'; ctx.fillStyle = 'rgba(60, 50, 40, 0.85)'; ctx.fillText('wind', X, Y - L - 3 * u); }
+  }
   if (o.full) {
     // a compass rose and a scale
     const R = 34 * u, X = W - R - 18 * u, Y = R + 18 * u;
@@ -17970,7 +18119,10 @@ function chartReadout() {
   if (B && B.aboard && bw) {
     const sx = worldRoot.scale.x < 0 ? -1 : 1;
     out.push((Math.max(0, B.speed || 0) * 1.944).toFixed(1) + ' kn', 'heading ' + Math.round(bearingDeg(B.hx * sx, B.hz)).toString().padStart(3, '0') + '°');
+    const W = sailWind(B, WIND.dir, _beachAtmo.value.z);
+    out.push(W.name + (W.motor ? ' (under motor)' : ''));
   }
+  out.push('wind ' + Math.round(windKnots()) + ' kn from ' + windFromText(WIND.dir));
   const P = CHART.posts;
   if (P && P.length >= 2) {
     const mx = (P[0].x + P[1].x) / 2, mz = (P[0].z + P[1].z) / 2, d = Math.hypot(mx - me.x, mz - me.z);
@@ -18019,7 +18171,7 @@ function chartTick(dt, out) {
   if (CB && CB.plot && B && B.inside && bw && now - CHART.plotT > 250) {
     CHART.plotT = now;
     const pc = CB.plot, ctx = pc.getContext('2d'), W = pc.width, H = pc.height;
-    ctx.save(); ctx.translate(0, 18); chartDraw(ctx, W, H - 18, bw.x, bw.z, 1.4, { u: 0.8, boatK: 1.2 }); ctx.restore();
+    ctx.save(); ctx.translate(0, 18); chartDraw(ctx, W, H - 18, bw.x, bw.z, 1.4, { u: 0.8, boatK: 1.2, plot: true }); ctx.restore();
     ctx.fillStyle = '#0d1a2b'; ctx.fillRect(0, 0, W, 18);
     ctx.fillStyle = '#9fe0c8'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     const sx = worldRoot.scale.x < 0 ? -1 : 1;
@@ -18232,7 +18384,7 @@ function fishCan() {
   const B = arsenal.boat, h = activeBreach();
   if (!arsenal.outside || !h || !arsenal.birds || SK.open) return false;
   if (B && B.tween) return false;
-  if (B && B.aboard) return !B.inside;
+  if (B && B.aboard) return !B.inside && !B.lie && !boatChaseOn();
   return isleAtWorld(h, camera.position.x, camera.position.z).D > -8;
 }
 function fishGo() {
@@ -18695,6 +18847,7 @@ function seaKey(e, down) {
   if (k === 'm' && down) { if (CHART.open) chartClose(); else chartOpen(); return true; }
   if (k === 'k' && down) { if (!e.repeat) skyNext(); return true; }
   if (k === 'c' && down && !e.repeat && crabKey()) return true;
+  if (k === 'v' && down) { if (!e.repeat) boatViewToggle(); return !!(arsenal.boat && arsenal.boat.aboard); }
   return false;
 }
 function setupSeaUI() {
@@ -18710,7 +18863,7 @@ function setupSeaUI() {
   on('radio-close', radioClose);
   on('radio-power', () => { if (RAD.on) radioStop(); else radioPlay(RAD.cur >= 0 ? RAD.cur : RAD.last); });
   on('minimap', chartOpen);
-  on('sky-btn', skyNext);
+  on('sky-btn', skyBtn);
   // the strike / reel button acts on press, and reels for as long as it's held
   const act = document.getElementById('fish-act');
   if (act) {
@@ -18742,10 +18895,27 @@ const SKY_MODES = [
   { id: 'crab', name: 'Crab’s weather', icon: '✦', a: [1.0, 0.3, 1.0, 0], sq: 0 },
 ];
 try { const v = JSON.parse(localStorage.getItem('tiki-sky-crab-v1') || 'null'); const m = SKY_MODES[SKY_MODES.length - 1];
-  if (v && Array.isArray(v.a) && v.a.length === 4 && v.a.every(Number.isFinite)) { m.a = v.a; m.sq = Math.max(0, Math.min(1, +v.sq || 0)); } } catch (e) {}
+  if (v && Array.isArray(v.a) && v.a.length === 4 && v.a.every(Number.isFinite)) { m.a = v.a; m.sq = Math.max(0, Math.min(1, +v.sq || 0)); }
+  if (v && Number.isFinite(v.dir)) m.dir = v.dir; } catch (e) {}
 // (t0: each visit starts in a fair spell, a little different each time, and the clouds build from there)
 const SKY = { mode: 0, t0: -140 + Math.random() * 120, sunW: -1, sq: 0, tgt: new THREE.Vector4(), shown: '' };
 try { const i = SKY_MODES.findIndex(m => m.id === localStorage.getItem('tiki-sky-v1')); if (i >= 0) SKY.mode = i; } catch (e) {}
+// The wind's direction: the bearing it blows from (radians: 0 from the north, pi/2 from the east; world). Left alone
+// it blows along the shore and a little off the sea, and wanders a few degrees either way over the minutes; the
+// crab's weather sets it with the dial. Its strength is the air's wind (_beachAtmo.z: 1 is a fair 15 knots).
+const WIND = { dir: 1.95, tgt: 1.95, set: false };
+function windDefault(t) {
+  const F = arsenal.sunF;
+  let b = 1.95;
+  if (F) b = Math.atan2(F.L.x * 0.92 + F.O.x * 0.38, -(F.L.z * 0.92 + F.O.z * 0.38));
+  return t === undefined ? b : b + 0.3 * Math.sin((t + SKY.t0) / 233) + 0.12 * Math.sin((t + SKY.t0) / 71 + 2);
+}
+const windKnots = () => _beachAtmo.value.z * 15;
+const COMPASS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+function windFromText(b) {
+  const d = ((b * 180 / Math.PI) % 360 + 360) % 360;
+  return Math.round(d).toString().padStart(3, '0') + '° ' + COMPASS16[Math.round(d / 22.5) % 16];
+}
 // Where the sun stands for the meshes (the beach shader works it out the same way): low at golden hour
 function setExtSun() {
   const F = arsenal.sunF;
@@ -18756,6 +18926,7 @@ function setExtSun() {
 }
 function skyTarget(t) {
   const m = SKY_MODES[SKY.mode], T = SKY.tgt;
+  WIND.tgt = m.a ? (m.dir !== undefined ? m.dir : windDefault()) : windDefault(t);
   if (m.a) { T.fromArray(m.a); return m.sq; }
   // changing by itself: slow, incommensurate swells in the haze, the cloud and the wind; a squall at the cloudiest
   const u = t + SKY.t0;
@@ -18771,9 +18942,12 @@ function updateAtmo(dt, t) {
   const k = 1 - Math.exp(-Math.min(dt, 0.25) / (_crabPanelOn ? 1.2 : 3.5));   // (with the crab in hand, the sky answers quicker)
   A.lerp(SKY.tgt, k);
   SKY.sq += (sq - SKY.sq) * k;
-  // the cloud deck drifts on the wind, faster as it blows
+  // the wind veers and backs toward where it's set to blow from; the cloud deck (and the gusts on the water) drift
+  // on it, downwind, faster as it blows
+  if (!WIND.set) { WIND.set = true; WIND.dir = WIND.tgt; }
+  WIND.dir += Math.atan2(Math.sin(WIND.tgt - WIND.dir), Math.cos(WIND.tgt - WIND.dir)) * k;
   const ws = 4 + 4 * A.z;
-  B.x += 0.93 * ws * dt; B.y += 0.37 * ws * dt;
+  B.x += Math.sin(WIND.dir) * ws * dt; B.y -= Math.cos(WIND.dir) * ws * dt;
   // a squall stands out to sea, a little along the shore, and wanders slowly
   const F = arsenal.sunF;
   if (F) {
@@ -18802,8 +18976,18 @@ function skyUI() {
   const mm = document.getElementById('minimap');
   const show = !!(mm && mm.classList.contains('show'));
   if (b.classList.contains('show') !== show) b.classList.toggle('show', show);
-  const m = SKY_MODES[SKY.mode], key = m.id;
-  if (SKY.shown !== key) { SKY.shown = key; b.textContent = m.icon + ' ' + m.name; b.setAttribute('aria-label', 'Sky: ' + m.name + ' — tap for the next'); }
+  // (with the weather crab kept, it's the crab's button: its panel, the sky and the wind)
+  const m = SKY_MODES[SKY.mode], G = arsenal.birds && arsenal.birds.glow, kept = !!(G && G.kept), key = kept ? '✦' : m.id;
+  if (SKY.shown !== key) {
+    SKY.shown = key; b.classList.toggle('crab', kept);
+    b.textContent = kept ? '✦ Weather' : m.icon + ' ' + m.name;
+    b.setAttribute('aria-label', kept ? 'The weather crab: the sky and the wind' : 'Sky: ' + m.name + ' — tap for the next');
+  }
+}
+function skyBtn() {
+  const G = arsenal.birds && arsenal.birds.glow;
+  if (G && G.kept) { if (G.held) glowCrabDrop(false); else glowCrabPick(); }
+  else skyNext();
 }
 function skyNext() {
   do SKY.mode = (SKY.mode + 1) % SKY_MODES.length; while (SKY_MODES[SKY.mode].id === 'crab');
@@ -19559,6 +19743,7 @@ const _bQ = new THREE.Quaternion(), _bE = new THREE.Euler(0, 0, 0, 'YXZ'), _bP =
 const CR_INK = [0.035, 0.03, 0.045];
 const crHex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 const crGlow = (c, k) => [5 + c[0] * (k || 1), 5 + c[1] * (k || 1), 5 + c[2] * (k || 1)];
+const crGloss = (c) => [2.5 + c[0], 2.5 + c[1], 2.5 + c[2]];   // (EXT_FRAG: wet and glossy)
 const _cgV = new THREE.Vector3(), _cgN = new THREE.Vector3(), _cgL = new THREE.Vector3();
 function partsGeo(build, ink0) {
   const A = { p: [], n: [], c: [] };
@@ -19638,21 +19823,19 @@ const CRAB_KINDS = {
   // the red crab: a wider, rounder shell, glossy red, its legs banded, short-stalked eyes
   red: { shell: crHex('#c23b1b'), shell2: crHex('#7c1f0e'), belly: crHex('#ecc196'), leg: crHex('#d0552c'), leg2: crHex('#8f2a12'), joint: crHex('#f0b060'),
     eye: crHex('#151012'), stalk: crHex('#c04a26'), claw: crHex('#c83c1c'), clawTip: crHex('#2a1410'), big: 1.15, sq: 0.85, stalkH: 0.55, shellR: [0.05, 0.022, 0.07] },
-  glow: { shell: crHex('#2a1d55'), shell2: crHex('#3a2a78'), belly: crHex('#3c3170'), leg: crGlow([0.1, 0.55, 0.6]), leg2: crHex('#2e2266'), joint: crGlow([0.35, 0.95, 0.9]),
-    eye: crGlow([1.0, 0.82, 0.3]), stalk: crGlow([0.2, 0.7, 0.75]), claw: crHex('#3a2a78'), clawTip: crGlow([0.4, 1.0, 0.95]), big: 1.2,
-    spot: crGlow([0.1, 0.72, 0.7]), rim: crGlow([0.4, 0.28, 0.82]), sq: 0.8, stalkH: 0.8, shellR: [0.05, 0.022, 0.066] },
+  // the weather crab, as it is in the painting at the water's edge: a high round dome of a shell, wet, glossy crimson,
+  // its legs tucked under it, gold glinting along its front
+  glow: { shell: crGloss(crHex('#94101a')), shell2: crGloss(crHex('#bc2420')), shell3: crGloss(crHex('#5a060c')), belly: crGloss(crHex('#40060a')),
+    leg: crGloss(crHex('#7c0e14')), leg2: crGloss(crHex('#5a080d')), joint: crGloss(crHex('#ac2019')), legS: 0.74,
+    eye: crGlow([1.0, 0.74, 0.32]), stalk: crGloss(crHex('#8e1219')), claw: crGloss(crHex('#9e121a')), clawTip: crGloss(crHex('#2a0a08')), big: 1.12,
+    glint: crGloss([1.0, 0.64, 0.24]), sq: 0.95, stalkH: 0.3, shellR: [0.052, 0.034, 0.062] },
 };
 function crabBodyGeo(kind) {
   const K = CRAB_KINDS[kind], R = K.shellR;
+  if (K.glint) return glowCrabBodyGeo(K);
   return partsGeo((P) => {
-    // the carapace: a low dome, squared off in front, mottled; the weather crab's is dark, starred with glowing spots
-    // and ringed with a glowing rim
+    // the carapace: a low dome, squared off in front, mottled
     P.ell([0, 0.042, 0], R, (L, W) => {
-      if (K.spot) {
-        if (Math.abs(L.y) < 0.28) return K.rim;
-        if (L.y > 0.2 && crSpeck(Math.round(L.x * 4), Math.round(L.z * 4), 1) > 0.55) return K.spot;
-        return K.shell;
-      }
       if (L.y > 0.2 && Math.abs(L.z) < 0.5 && Math.abs(L.x + 0.1) < 0.22) return K.shell2;   // the groove across the back
       return L.y > 0.3 && crSpeck(W.x * 60, W.z * 60, 2) > 0.7 ? K.shell2 : K.shell;
     }, { seg: [16, 9], sq: K.sq });
@@ -19676,16 +19859,45 @@ function crabBodyGeo(kind) {
     }
   }, 0);
 }
+// the weather crab's: a high dome, crimson, lighter and redder over the crown where it catches the light, darker
+// at the rim; a row of gold glints along the front edge, two gold eyes set low in it, small claws folded under
+function glowCrabBodyGeo(K) {
+  const R = K.shellR;
+  return partsGeo((P) => {
+    P.ell([0, 0.034, 0], R, (L, W) => {
+      if (L.x > 0.72 && L.y > -0.05 && L.y < 0.42 && crSpeck(Math.round(L.z * 7), Math.round(L.y * 6), 4) > 0.45) return K.glint;
+      if (L.y < 0.12) return K.shell3;
+      if (L.y > 0.62 || (L.y > 0.35 && L.x > 0.2 && crSpeck(W.x * 70, W.z * 70, 5) > 0.55)) return K.shell2;
+      return K.shell;
+    }, { seg: [20, 12], sq: K.sq });
+    P.ell([0, 0.026, 0], [R[0] * 0.92, 0.012, R[2] * 0.9], K.belly, { seg: [14, 5], sq: K.sq });
+    for (const sz of [-1, 1]) {
+      // the eyes, gold beads on short stalks at the front of the dome
+      P.rod([R[0] * 0.8, 0.044, sz * 0.017], [R[0] * 0.9, 0.052, sz * 0.021], 0.0034, 0.003, K.stalk, { seg: 5 });
+      P.ell([R[0] * 0.92, 0.054, sz * 0.022], [0.0062, 0.0058, 0.0062], K.eye, { seg: [7, 5] });
+      // the claws, small and folded under the front edge
+      const k = sz > 0 ? K.big : 1 / K.big, z0 = sz * R[2] * 0.5;
+      P.rod([R[0] * 0.55, 0.022, z0], [R[0] + 0.006, 0.018, z0 + sz * 0.006], 0.0058, 0.0054, K.claw, { seg: 6 });
+      const px = R[0] + 0.014 + 0.003 * k, pz = z0 - sz * 0.004;
+      P.ell([px, 0.02, pz], [0.014 * k, 0.0095 * k, 0.0085 * k], K.claw, { rot: [0, sz * 0.9, 0.05], seg: [9, 7] });
+      const fx = px + 0.009 * k, fz = pz - sz * 0.009 * k;
+      P.rod([fx, 0.017, fz], [fx + 0.004 * k, 0.016, fz - sz * 0.018 * k], 0.0046 * k, 0.001, K.claw, { seg: 5, tip: K.clawTip, at: 0.75 });
+      P.rod([fx - 0.002, 0.026, fz], [fx + 0.005 * k, 0.024, fz - sz * 0.016 * k], 0.0042 * k, 0.001, K.claw, { seg: 5, tip: K.clawTip, at: 0.75 });
+    }
+  }, 0);
+}
 // one walking leg, the right side's (it reaches out along +z from its hip): a broad first joint up and out to the knee,
-// then down, and a pointed last joint to the sand
+// then down, and a pointed last joint to the sand (the weather crab's tucked in under its dome)
 function crabLegGeo(kind) {
   const K = CRAB_KINDS[kind];
-  return partsGeo((P) => {
+  const g = partsGeo((P) => {
     P.ell([0, 0.016, 0.024], [0.0075, 0.0058, 0.028], K.leg, { rot: [-0.58, 0, 0], seg: [7, 5] });
     P.ell([0, 0.032, 0.047], [0.0055, 0.0055, 0.0055], K.joint, { seg: [5, 4] });
     P.rod([0, 0.032, 0.047], [0, 0.005, 0.074], 0.0052, 0.0042, K.leg2, { seg: 5 });
     P.rod([0, 0.005, 0.074], [0, -0.038, 0.086], 0.0042, 0.0009, K.leg, { seg: 5, tip: K.joint, at: 0.8 });
   }, 0);
+  if (K.legS) { g.scale(1, 1, K.legS); g.computeBoundingSphere(); }
+  return g;
 }
 const CRAB_HIPS = [[0.026, 0.55], [0.009, 0.2], [-0.009, -0.17], [-0.026, -0.52]];   // x along the body, and how far each leg splays forward
 
@@ -19946,7 +20158,7 @@ const crAng = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const crPick = (a) => a[Math.floor(Math.random() * a.length)];
 
 function moteGeo() {
-  return partsGeo((P) => { P.ell([0, 0, 0], [1, 1, 1], crGlow([0.55, 1.0, 0.95]), { seg: [4, 2] }); }, 0);
+  return partsGeo((P) => { P.ell([0, 0, 0], [1, 1, 1], crGlow([1.0, 0.52, 0.26]), { seg: [4, 2] }); }, 0);
 }
 function ensureShorebirds() {
   if (arsenal.birds) return arsenal.birds;
@@ -19977,7 +20189,8 @@ function ensureShorebirds() {
   // the weather crab: one of a kind, and it glows
   B.glowK = { body: crPart(B, crabBodyGeo('glow'), 1), legs: crPart(B, crabLegGeo('glow'), 8) };
   B.motes = crPart(B, moteGeo(), N_MOTES);
-  B.glow = { s: 0, l: 0, yaw: 0, tx: 0, tl: 0, wait: 1, phase: 0, mv: 0, held: false, placed: false, near: false, dance: 0, x: 0, y: 0, z: 0 };
+  B.glow = { s: 0, l: 0, yaw: 0, tx: 0, tl: 0, wait: 1, phase: 0, mv: 0, held: false, placed: false, near: false, dance: 0, x: 0, y: 0, z: 0, kept: false, onDeck: false };
+  try { B.glow.kept = localStorage.getItem(CRAB_KEPT_KEY) === '1'; } catch (e) {}
   // Tony and Vinny
   B.toon = [makeToon(B, 'tony'), makeToon(B, 'vinny')];
   B.glowParts = [B.glowK.body, B.glowK.legs, B.motes];
@@ -19987,6 +20200,21 @@ function ensureShorebirds() {
   boatMesh.frustumCulled = false; boatMesh.raycast = () => {}; boatMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(boatMesh);
   B.boatMesh = boatMesh;
+  // her sails, each swung to the wind on its own (their shapes come with hers), and their sheets: a length of line
+  // stretched from each clew to where it's made fast
+  const sailPart = (geo, n) => {
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    m.frustumCulled = false; m.raycast = () => {}; m.matrixAutoUpdate = false; m.visible = false;
+    for (let i = 0; i < n; i++) m.setMatrixAt(i, _sailI);
+    group.add(m);
+    return m;
+  };
+  const rope = tikiMB();
+  rope.cyl([0, 0, 0], [0, 1, 0], 1, 1, 4, [0.8, 0.73, 0.57]);
+  B.sails = { main: sailPart(new THREE.BufferGeometry(), 1), fore: sailPart(new THREE.BufferGeometry(), 1), jib: sailPart(new THREE.BufferGeometry(), 1),
+    flag: sailPart(new THREE.BufferGeometry(), 1), rig: null };
+  B.sheets = sailPart(rope.geometry(), 3);
+  B.sheets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.visible = false;
   addToRawScene(group);
   arsenal.birds = B;
@@ -20001,7 +20229,7 @@ function ensureShorebirds() {
 function updateShorebirds(dt, t) {
   const B = arsenal.birds;
   if (!B) return;
-  if (!B.group.visible) { if (B.glow.held) glowCrabDrop(true); toonSayHide(B); _beachCrabG.value.w = 0; _beachCrShB.value.w = 0; crabUI(false); return; }
+  if (!B.group.visible) { if (B.glow.held) glowCrabDrop(true); B.glow.onDeck = false; toonSayHide(B); _beachCrabG.value.w = 0; _beachCrShB.value.w = 0; crabUI(false); return; }
   const h = activeBreach();
   if (!h) return;
   if (B.frameHole !== h) {
@@ -20040,16 +20268,17 @@ function updateShorebirds(dt, t) {
   // far out at sea none of them would show: leave them be, and draw none of it. Out past the reef only the gulls
   // (big, and up in the sky) would: the little ones on the sand are left be and not drawn (the weather crab stays
   // with you while you hold it)
-  const dB = Math.hypot(ps - 12, pl - cl);
-  const far = dB > 230 && !B.glow.held, near = !far && dB < 75, glowOn = near || B.glow.held;
+  // (kept, it's aboard on the hatch with you, or in your pocket ashore)
+  const dB = Math.hypot(ps - 12, pl - cl), G = B.glow, withMe = G.held || (G.kept && !!(BT && (BT.aboard || BT.tween)));
+  const far = dB > 230, near = !far && dB < 75, glowOn = withMe || (near && !G.kept);
   const vis = (far ? 0 : 1) + (near ? 2 : 0) + (glowOn ? 4 : 0);
   if (vis !== B.vis) {
-    B.vis = vis; B.far = far;
+    B.vis = vis; B.far = far; B.glowOn = glowOn;
     for (const m of B.parts) m.visible = B.glowParts.includes(m) ? glowOn : B.gullParts.includes(m) ? !far : near;
     if (!near) toonSayHide(B);
-    if (!glowOn) { _beachCrabG.value.w = 0; crabUI(false); }
+    if (!glowOn) { _beachCrabG.value.w = 0; crabUI(false); G.onDeck = false; }
   }
-  if (far) { _beachCrShB.value.w = 0; return; }
+  if (far) { _beachCrShB.value.w = 0; if (glowOn) updateGlowCrab(B, F, dt, t, ps, pl, gy); return; }
   updateGulls(B, F, dt, t, ps, pl, gy);
   if (near) {
     updatePipers(B, F, dt, t, ps, pl, gy);
@@ -20094,7 +20323,7 @@ function crShadows(B, F, near) {
       add(p.x, p.z, crYaw(F, c.yaw), 0, -0.085 * sc, 0.045 * sc, 0, 0.085 * sc, 0.045 * sc, 0.055 * sc, 0.72 * (1 - c.sink), true);
     }
     const G = B.glow;
-    if (!G.held && G.placed) { const p = crWorld(F, G.s, G.l); add(p.x, p.z, crYaw(F, G.yaw), 0, -0.11, 0.06, 0, 0.11, 0.06, 0.072, 0.55, true); }
+    if (!G.held && !G.kept && G.placed) { const p = crWorld(F, G.s, G.l); add(p.x, p.z, crYaw(F, G.yaw), 0, -0.11, 0.06, 0, 0.11, 0.06, 0.072, 0.55, true); }
     for (const b of B.birds) {
       if (b.gull || !b.placed) continue;
       const p = crWorld(F, b.s, b.l);
@@ -20391,14 +20620,17 @@ const _crF = new THREE.Vector3(), _crR = new THREE.Vector3(), _crU = new THREE.V
 const GLOW_HOME = { s: 6.5, l: 3.4 };
 function updateGlowCrab(B, F, dt, t, ps, pl, gy) {
   const G = B.glow, K = B.glowK, cl = F.cl;
-  if (!G.placed) { G.placed = true; G.s = GLOW_HOME.s; G.l = cl + GLOW_HOME.l; G.tx = G.s; G.tl = G.l; G.wait = 2; G.held = false; }
+  if (!G.placed) { G.placed = true; G.s = GLOW_HOME.s; G.l = cl + GLOW_HOME.l; G.tx = G.s; G.tl = G.l; G.wait = 2; }
   const pulse = 0.5 + 0.5 * Math.sin(t * 2.3);
   _extGlow.value = pulse;
   let root, moving = false;
-  if (G.held) {
-    G.phase += dt * 9;
-    _beachCrabG.value.set(camera.position.x, camera.position.z, 0.9, 0.16 + 0.06 * pulse);
-    glowCrabHeld(t, true);
+  if (G.held || G.kept) {
+    // in your hand, or with you (it's posed once she has moved this frame: glowCrabHeld, from updateSea)
+    G.phase += dt * (G.held ? 9 : 1.2);
+    G.near = false;
+    const BT = arsenal.boat;
+    if (G.held && !(BT && (BT.aboard || BT.tween))) _beachCrabG.value.set(camera.position.x, camera.position.z, 0.9, 0.16 + 0.06 * pulse);
+    else _beachCrabG.value.w = 0;
     crabUI(false);
     return;
   } else {
@@ -20436,47 +20668,64 @@ function updateGlowCrab(B, F, dt, t, ps, pl, gy) {
   crabUI(!G.held && G.near && arsenal.outside && !(arsenal.boat && (arsenal.boat.aboard || arsenal.boat.tween)) && !SK.open && !seaPanelOpen());
 }
 // in your hand, low and a little right of centre (clear of the panel), looking up at you; on a phone, where the
-// panel fills the bottom of the screen, up above it (posed again once the camera has settled for the frame)
+// panel fills the bottom of the screen, up above it. Kept (or in your hand while you watch her from astern), aboard
+// it sits on the cabin-top hatch in front of the helm, facing you. Posed once she and the camera have moved this frame.
+const CRAB_HATCH = [-2.35, 1.637, 3.0];
 function glowCrabHeld(t, noFit) {
   const B = arsenal.birds;
-  if (!B || !B.glow || !B.glow.held || B.far || !B.group.visible) return;
-  const G = B.glow;
-  camera.getWorldDirection(_crF);
-  _crR.crossVectors(_crF, _AX_Y).normalize(); _crU.crossVectors(_crR, _crF);
-  const narrow = window.innerWidth <= 600, kf = narrow ? 0.85 : 0.5, kr = narrow ? 0 : 0.11, ku = narrow ? 0.13 : -0.19;
-  const x = camera.position.x + _crF.x * kf + _crR.x * kr + _crU.x * ku;
-  const y = camera.position.y + _crF.y * kf + _crR.y * kr + _crU.y * ku;
-  const z = camera.position.z + _crF.z * kf + _crR.z * kr + _crU.z * ku;
-  const root = rigRoot(x, y - 0.04, z, Math.atan2(_crF.z, -_crF.x) + 0.35, 0.5 + 0.05 * Math.sin(t * 1.7), 0.08 * Math.sin(t * 1.1), 1.15);
-  G.x = x; G.y = y - 0.04; G.z = z;
-  crabPose(B.glowK, 0, root, G, true);
+  if (!B || !B.glow || !B.glowOn || !B.group.visible) return;
+  const G = B.glow, BT = arsenal.boat;
+  if (!G.held && !G.kept) return;
+  G.onDeck = !!(BT && BT.placed && (BT.aboard || BT.tween)) && (!G.held || boatChaseOn());
+  if (G.onDeck) {
+    const root = rigRoot(CRAB_HATCH[0], CRAB_HATCH[1], CRAB_HATCH[2], Math.PI + 0.16 * Math.sin(t * 0.37), 0, 0.03 * Math.sin(t * 0.9), 1.3).premultiply(_bM);
+    const e = root.elements;
+    G.x = e[12]; G.y = e[13]; G.z = e[14];
+    crabPose(B.glowK, 0, root, G, false);
+  } else if (G.held) {
+    camera.getWorldDirection(_crF);
+    _crR.crossVectors(_crF, _AX_Y).normalize(); _crU.crossVectors(_crR, _crF);
+    const narrow = window.innerWidth <= 600, kf = narrow ? 0.85 : 0.5, kr = narrow ? 0 : 0.11, ku = narrow ? 0.13 : -0.19;
+    const x = camera.position.x + _crF.x * kf + _crR.x * kr + _crU.x * ku;
+    const y = camera.position.y + _crF.y * kf + _crR.y * kr + _crU.y * ku;
+    const z = camera.position.z + _crF.z * kf + _crR.z * kr + _crU.z * ku;
+    const root = rigRoot(x, y - 0.04, z, Math.atan2(_crF.z, -_crF.x) + 0.35, 0.5 + 0.05 * Math.sin(t * 1.7), 0.08 * Math.sin(t * 1.1), 1.15);
+    G.x = x; G.y = y - 0.04; G.z = z;
+    crabPose(B.glowK, 0, root, G, true);
+  } else return;
   glowMotes(B, G, t);
   if (!noFit) { crFit(B.glowK.body); crFit(B.glowK.legs); crFit(B.motes); }
 }
 // the sparks it gives off, rising and fading
 function glowMotes(B, G, t) {
+  const hand = G.held && !G.onDeck;
   for (let i = 0; i < N_MOTES; i++) {
-    const u = (t * 0.28 + i / N_MOTES) % 1, a = t * 0.9 + i * 2.39996, r = (G.held ? 0.05 : 0.07) + 0.12 * u;
-    const sc = 0.011 * Math.sin(Math.PI * u) * (G.held ? 0.7 : 1);
-    _rv.set(G.x + Math.cos(a) * r, G.y + 0.05 + u * (G.held ? 0.3 : 0.55), G.z + Math.sin(a) * r);
+    const u = (t * 0.28 + i / N_MOTES) % 1, a = t * 0.9 + i * 2.39996, r = (hand ? 0.05 : 0.07) + 0.12 * u;
+    const sc = 0.0085 * Math.sin(Math.PI * u) * (hand ? 0.7 : 1);
+    _rv.set(G.x + Math.cos(a) * r, G.y + 0.05 + u * (hand ? 0.3 : 0.55), G.z + Math.sin(a) * r);
     _rq.identity(); _rs.set(sc, sc * 1.6, sc);
     _rOut.compose(_rv, _rq, _rs); B.motes.setMatrixAt(i, _rOut);
   }
 }
+// Kept or not. Kept, it stays with you: aboard it rides on the cabin-top hatch in front of the helm, ashore it's in
+// your pocket, and the ✦ Weather button (or C, or a tap on it on the hatch) brings it back to your hand with its panel
+const CRAB_KEPT_KEY = 'tiki-crab-kept-v1';
 function glowCrabPick() {
   const B = arsenal.birds;
   if (!B || !B.glow || B.glow.held) return;
   B.glow.held = true;
   crabUI(false);
   crabPanel(true);
-  toonReact(B, 'crab');
+  if (!B.glow.kept) toonReact(B, 'crab');
 }
+// ✕, Esc, C: kept, it goes back on the hatch (or in your pocket) and the panel folds away; otherwise it's set down
 function glowCrabDrop(away) {
   const B = arsenal.birds;
   if (!B || !B.glow || !B.glow.held) return;
   const G = B.glow;
   G.held = false;
   crabPanel(false);
+  if (G.kept) return;
   if (away || !B.F) { G.placed = false; return; }
   // set down on the sand a step ahead of you; it makes its way home from there
   const F = B.F, { C, O, L } = F;
@@ -20486,16 +20735,48 @@ function glowCrabDrop(away) {
   G.l = x * L.x + z * L.z;
   G.tx = GLOW_HOME.s; G.tl = F.cl + GLOW_HOME.l; G.wait = 1;
 }
+function glowCrabKeep() {
+  const B = arsenal.birds;
+  if (!B || !B.glow) return;
+  B.glow.kept = true;
+  try { localStorage.setItem(CRAB_KEPT_KEY, '1'); } catch (e) {}
+  crabButtons();
+  flashCustomHint('it’s yours to keep — the ✦ Weather button' + (hasTouch ? '' : ' (or C)') + ' brings it back · aboard, it rides on the hatch in front of the helm', 5200);
+}
+// let it go: on the sand it's set down and wanders home; at sea it slips over the side and is back on the beach
+function glowCrabRelease() {
+  const B = arsenal.birds;
+  if (!B || !B.glow) return;
+  const G = B.glow, BT = arsenal.boat;
+  G.kept = false;
+  try { localStorage.removeItem(CRAB_KEPT_KEY); } catch (e) {}
+  crabButtons();
+  if (BT && (BT.aboard || BT.tween)) {
+    G.held = false; crabPanel(false); G.placed = false;
+    flashCustomHint('over the side it goes — it’ll be back on the beach by the breach', 3600);
+  } else glowCrabDrop(false);
+}
+// a tap on it where it sits on the hatch
+function crabDeckTap() {
+  const B = arsenal.birds, G = B && B.glow;
+  if (!G || !G.kept || G.held || !G.onDeck) return false;
+  _crQ.set(G.x, G.y + 0.05, G.z);
+  const tt = raycaster.ray.direction.dot(_crP.copy(_crQ).sub(raycaster.ray.origin));
+  if (tt < 0 || tt > 20 || raycaster.ray.distanceSqToPoint(_crQ) > Math.pow(0.3 + tt * 0.03, 2)) return false;
+  glowCrabPick();
+  noteUserInput();
+  return true;
+}
 // a tap on it: near enough, it's in your hand; farther, you walk up to it
 function crabTap(cx, cy) {
   const B = arsenal.birds;
-  if (!B || !B.glow || B.glow.held || !B.group.visible || B.far || !arsenal.outside) return false;
+  if (!B || !B.glow || B.glow.held || B.glow.kept || !B.group.visible || !B.glowOn || !arsenal.outside) return false;
   const BT = arsenal.boat;
   if (BT && (BT.aboard || BT.tween)) return false;
   raycaster.setFromCamera({ x: cx / window.innerWidth * 2 - 1, y: -(cy / window.innerHeight) * 2 + 1 }, camera);
   const G = B.glow;
   _crQ.set(G.x, G.y + 0.04, G.z);
-  const tt = raycaster.ray.direction.dot(_crQ.clone().sub(raycaster.ray.origin));
+  const tt = raycaster.ray.direction.dot(_crP.copy(_crQ).sub(raycaster.ray.origin));
   if (tt < 0 || tt > 16) return false;
   if (raycaster.ray.distanceSqToPoint(_crQ) > Math.pow(0.32 + tt * 0.02, 2)) return false;
   const dx = G.x - camera.position.x, dz = G.z - camera.position.z, d = Math.hypot(dx, dz);
@@ -20511,9 +20792,19 @@ function crabUI(on) {
   const el = document.getElementById('crab-ui');
   if (el) el.classList.toggle('show', on);
 }
+function crabButtons() {
+  const G = arsenal.birds && arsenal.birds.glow, kept = !!(G && G.kept);
+  const k = document.getElementById('crab-keep'), d = document.getElementById('crab-drop'), c = document.getElementById('crab-close'), s = document.getElementById('crab-sub');
+  if (k) k.style.display = kept ? 'none' : '';
+  skyUI();
+  if (d) d.textContent = kept ? 'Let it go' : 'Put the crab down';
+  if (c) c.setAttribute('aria-label', kept ? 'Close (the crab stays with you)' : 'Put the crab down');
+  if (s) s.textContent = kept ? 'it’s with you: the sky and the wind are yours' : 'while you hold it, the sky is yours';
+}
 
 /* The panel the crab brings: the five presets the sky button steps through, and the weather by hand. Moving a
-   slider makes it the crab's own weather (kept for next time); the sky eases toward it as it does any other. */
+   slider (or the wind's dial) makes it the crab's own weather (kept for next time); the sky eases toward it as it
+   does any other. The wind is the boat's: how hard it blows and where from set how fast she sails on each heading. */
 const CRAB_SLIDERS = [['crab-sun', 3], ['crab-cloud', 1], ['crab-haze', 0], ['crab-wind', 2]];
 let _crabPanelOn = false, _crabSyncT = 0;
 function crabPanel(on) {
@@ -20521,26 +20812,60 @@ function crabPanel(on) {
   const el = document.getElementById('crab-panel');
   if (!el) return;
   el.classList.toggle('show', on); el.setAttribute('aria-hidden', on ? 'false' : 'true');
-  if (on) crabSync(true);
+  if (on) { crabButtons(); crabSync(true); }
 }
 function crabSkyIndex() { return SKY_MODES.findIndex(m => m.id === 'crab'); }
-// the sliders show the sky it's heading for (changing by itself: the sky as it is)
+// the sliders and the dial show the sky it's heading for (changing by itself: the sky as it is)
 function crabSync(force) {
   const m = SKY_MODES[SKY.mode], A = m.a ? SKY.tgt : _beachAtmo.value, v = [A.x, A.y, A.z, A.w];
   for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s && (force || document.activeElement !== s)) s.value = String(v[k]); }
   const q = document.getElementById('crab-squall'); if (q && (force || document.activeElement !== q)) q.value = String(m.a ? m.sq : SKY.sq);
   for (const b of document.querySelectorAll('#crab-presets button')) b.classList.toggle('on', b.dataset.sky === m.id);
+  if (!_crabDrag) crabDial(m.a ? (m.dir !== undefined ? m.dir : WIND.tgt) : WIND.dir);
+}
+function crabSave() {
+  const m = SKY_MODES[crabSkyIndex()];
+  try { localStorage.setItem('tiki-sky-v1', 'crab'); localStorage.setItem('tiki-sky-crab-v1', JSON.stringify({ a: m.a, sq: m.sq, dir: m.dir })); } catch (e) {}
 }
 function crabSkyInput() {
   const i = crabSkyIndex(), m = SKY_MODES[i], a = [1, 0.3, 1, 0];
   for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s) a[k] = parseFloat(s.value); }
   const q = document.getElementById('crab-squall');
+  // (the wind holds where it blows from now, until the dial turns it)
+  if (SKY.mode !== i || m.dir === undefined) m.dir = WIND.tgt;
   m.a = a; m.sq = q ? parseFloat(q.value) : 0;
   SKY.mode = i;
-  try { localStorage.setItem('tiki-sky-v1', 'crab'); localStorage.setItem('tiki-sky-crab-v1', JSON.stringify({ a: m.a, sq: m.sq })); } catch (e) {}
+  crabSave();
   for (const b of document.querySelectorAll('#crab-presets button')) b.classList.toggle('on', b.dataset.sky === 'crab');
+  crabDial(m.dir);
   skyUI();
   if (m.sq > 0.6) toonReact(arsenal.birds, 'squall');
+}
+// the dial: where the wind blows from (the knob), and the way it blows (the arrow)
+let _crabDrag = false;
+function crabWindSet(b) {
+  const i = crabSkyIndex(), m = SKY_MODES[i];
+  b = Math.round(((b * 180 / Math.PI) % 360 + 360) % 360) * Math.PI / 180;
+  if (SKY.mode !== i) crabSkyInput();
+  m.dir = b;
+  crabSave();
+  crabDial(b);
+}
+function crabDial(b) {
+  const deg = ((b * 180 / Math.PI) % 360 + 360) % 360;
+  const a = document.getElementById('crab-dial-arrow'); if (a) a.setAttribute('transform', 'rotate(' + ((deg + 180) % 360).toFixed(1) + ')');
+  const d = document.getElementById('crab-dial');
+  if (d) { d.setAttribute('aria-valuenow', String(Math.round(deg) % 360)); d.setAttribute('aria-valuetext', 'from ' + windFromText(b)); }
+  const t = document.getElementById('crab-dial-txt'); if (t) t.textContent = 'from ' + windFromText(b);
+  const s = document.getElementById('crab-wind'), kn = document.getElementById('crab-wind-kn'), z = s ? parseFloat(s.value) : _beachAtmo.value.z;
+  if (kn) kn.textContent = Math.round(z * 15) + ' kn';
+  // aboard: her heading on the dial, and how she'd go on it
+  const BT = arsenal.boat, on = !!(BT && BT.aboard && BT.placed && worldRoot), bt = document.getElementById('crab-dial-boat'), el = document.getElementById('crab-sail');
+  if (bt) { bt.style.display = on ? '' : 'none'; if (on) bt.setAttribute('transform', 'rotate(' + bearingDeg(BT.hx * (worldRoot.scale.x < 0 ? -1 : 1), BT.hz).toFixed(1) + ')'); }
+  if (el) {
+    if (!on) el.textContent = 'aboard, she sails by it';
+    else { const W = sailWind(BT, b, z); el.textContent = W.motor ? W.name + ' · under motor' : W.name + ' · ' + Math.round(W.top * 1.944) + ' kn at best'; }
+  }
 }
 function crabPreset(id) {
   const i = SKY_MODES.findIndex(m => m.id === id);
@@ -20557,12 +20882,14 @@ function crabPanelTick(dt) {
   if ((_crabSyncT -= dt) > 0) return;
   _crabSyncT = 0.5;
   if (!SKY_MODES[SKY.mode].a) crabSync(false);
+  else if (!_crabDrag) crabDial(SKY_MODES[SKY.mode].dir !== undefined ? SKY_MODES[SKY.mode].dir : WIND.tgt);
 }
 function setupCrabUI() {
   const on = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); noteUserInput(); fn(); }); };
   on('crab-pick', glowCrabPick);
-  on('crab-drop', () => glowCrabDrop(false));
+  on('crab-drop', () => { const G = arsenal.birds && arsenal.birds.glow; if (G && G.kept) glowCrabRelease(); else glowCrabDrop(false); });
   on('crab-close', () => glowCrabDrop(false));
+  on('crab-keep', glowCrabKeep);
   const ps = document.getElementById('crab-presets');
   if (ps) {
     ps.innerHTML = '';
@@ -20580,15 +20907,42 @@ function setupCrabUI() {
     s.addEventListener('input', (e) => { e.stopPropagation(); crabSkyInput(); });
     for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'click']) s.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   }
+  const dial = document.getElementById('crab-dial');
+  if (dial) {
+    const at = (e) => {
+      const r = dial.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+      if (x * x + y * y > 16) crabWindSet(Math.atan2(x, -y));
+    };
+    dial.addEventListener('pointerdown', (e) => {
+      e.stopPropagation(); e.preventDefault(); noteUserInput();
+      try { dial.setPointerCapture(e.pointerId); } catch (er) {}
+      _crabDrag = true; dial.focus({ preventScroll: true }); at(e);
+    });
+    dial.addEventListener('pointermove', (e) => { if (_crabDrag) { e.stopPropagation(); at(e); } });
+    const up = () => { _crabDrag = false; };
+    dial.addEventListener('pointerup', up); dial.addEventListener('pointercancel', up); dial.addEventListener('lostpointercapture', up);
+    for (const ev of ['touchstart', 'mousedown', 'click']) dial.addEventListener(ev, (e) => e.stopPropagation());
+    dial.addEventListener('keydown', (e) => {
+      const k = e.key, st = e.shiftKey ? 1 : 5;
+      const d = k === 'ArrowRight' || k === 'ArrowUp' ? st : k === 'ArrowLeft' || k === 'ArrowDown' ? -st : 0;
+      if (!d) return;
+      e.preventDefault(); e.stopPropagation();
+      const m = SKY_MODES[crabSkyIndex()], b = SKY.mode === crabSkyIndex() && m.dir !== undefined ? m.dir : WIND.tgt;
+      crabWindSet(b + d * Math.PI / 180);
+    });
+    dial.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) e.stopPropagation(); });
+  }
   const p = document.getElementById('crab-panel');
   if (p) for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) p.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  crabButtons();
 }
-// C: pick it up when it's at your feet, put it down when it's in your hand
+// C: pick it up when it's at your feet (or bring it out, kept), put it down (or away) when it's in your hand
 function crabKey() {
   const B = arsenal.birds;
   if (!B || !B.glow) return false;
   if (B.glow.held) { glowCrabDrop(false); return true; }
-  if (_crabUIOn) { glowCrabPick(); return true; }
+  const BT = arsenal.boat;
+  if (_crabUIOn || (B.glow.kept && arsenal.outside && B.group.visible && !(BT && BT.tween) && !SK.open && !seaPanelOpen())) { glowCrabPick(); return true; }
   return false;
 }
 
@@ -20819,7 +21173,7 @@ const BOAT_HL = 7.0, BOAT_HW = 3.75;   // half length, half beam
 const HELM_U = -5.6, HELM_V = 3.0;     // where you stand: aft of the deck pod, on the windward hull…
 const BOAT_DECK = 1.3;                 // …this far above the sand's level
 const _sailV = new THREE.Vector3(), _sailW = new THREE.Vector3();
-function moveSpeedScale() { const B = arsenal.boat; return B && B.aboard ? (B.inside ? 0.62 : SAIL_SPEED) : 1; }
+function moveSpeedScale() { const B = arsenal.boat; return B && B.aboard ? (B.inside ? 0.62 : B.deck ? 0.7 : SAIL_SPEED) : 1; }
 function camLocal() { return worldRoot.worldToLocal(_sailV.copy(camera.position)); }
 function boatUV(B, x, z) {
   const rx = x - B.lx, rz = z - B.lz;
@@ -20896,7 +21250,7 @@ function sailHelmStep(B, dth, ds) {
     if (de < -0.8 && de < de0 - 1e-5) {
       B.hx = hx0; B.hz = hz0;
       // steering from the saloon she just takes the ground and stops; from the helm you run her up and hop off
-      if (B.helmIn) { boatStopped(B, 'sand'); return false; }
+      if (B.helmIn || B.deck) { boatStopped(B, 'sand'); return false; }
       landBoat(h, sg);
       return false;
     }
@@ -20924,17 +21278,19 @@ function boatOnReef(B, cx, cz, hx, hz) {
 // She's brought up short: the way off her, a jolt, and a word about why
 function boatStopped(B, why) {
   B.spd = why === 'reef' ? -Math.min(0.6, Math.abs(B.spd) * 0.3) : 0;
-  B.jolt = 1;
+  B.jolt = 1; B.cruise = 0;
   const now = performance.now();
   if (now - (B.stopHint || 0) < 6000) return;
   B.stopHint = now;
   flashCustomHint(why === 'reef' ? 'breakers on the reef — she can’t cross it; the pass is between the red and the green posts (see the chart)'
-                                 : 'she’s touched the sand — back her off, or go out on deck to run her up and land', 4200);
+                 : B.deck ? 'she’s touched the sand and stopped — take the helm to back her off'
+                 : 'she’s touched the sand — back her off, or go out on deck to run her up and land', 4200);
 }
 // Where the camera rides: at the helm aft, or at the wheel inside
 function boatCamToSpot(B) {
   let px, pz;
   if (B.helmIn) { const p = boatModelToLocal(B, HELM_IN.u, HELM_IN.v); px = p.x; pz = p.z; }
+  else if (B.deck) { const p = boatModelToLocal(B, B.du, B.dv); px = p.x; pz = p.z; }
   else { const o = helmOffset(B); px = B.lx + o.x; pz = B.lz + o.z; }
   const w = worldRoot.localToWorld(_sailW.set(px, 0, pz));
   camera.position.x = w.x; camera.position.z = w.z;
@@ -20943,6 +21299,7 @@ function boatCamToSpot(B) {
 function clampSail(h, x, z, move) {
   const B = arsenal.boat;
   if (B.inside) return clampCabin(h, x, z, move);
+  if (B.deck) return clampDeck(h, x, z, move);
   if (!move) {
     // a tap on the sand: sail in and walk on to it
     if (isleAtLocal(h, x, z).D < -0.3) { B.aboard = false; const r = clampOutside(h, x, z, false); B.aboard = true; return r; }
@@ -20960,7 +21317,337 @@ function clampSail(h, x, z, move) {
   }
   return { x, z, roomId: h.room || currentRoomId };
 }
+/* ── About her decks ──
+   From the helm, "Walk the deck": she holds her course and her way (as the wind allows) while you go about her with
+   the usual controls (a tap walks you there): over the slatted deck, along the hulls and up over their cabin tops,
+   round the pod, the masts and the dinghy, and out onto the net between the bows. "Lie on the net" takes you there
+   and lays you down on your back, the sky and the sails overhead; any move gets you up. Back to the helm to steer.
+   All in her model space (u forward, v to starboard), so you stay put on her as she sails. */
+const DECK_R = 0.22;
+const DECK_OBS = [[POD.x0, POD.x1, -POD.z, POD.z], [2.0, 4.0, -0.58, 0.58], [-4.3, -4.1, -1.9, -1.28]];   // the pod, the dinghy, the fuel cans
+const DECK_POSTS = [[4.4, 0, 0.12], [1.65, 0, 0.12], [-5.0, -2.2, 0.06], [CRAB_HATCH[0], CRAB_HATCH[2], 0.1]];   // the masts, a pole, the crab's hatch
+const DECK_NODES = [[-3.6, 0], [-3.6, 2.2], [-3.6, -2.2], [1.6, 2.2], [1.6, -2.2], [4.8, 2.2], [4.8, -2.2], [4.85, 0], [-4.95, 2.45], [-4.7, -1.0]];
+const NET = { u0: 4.5, u1: 6.15, v: 2.45, y: 1.4 };
+const deckHw = (t) => 0.7 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.4)), 0.6);
+// is (u, v) somewhere you can stand on her?
+function deckOn(u, v) {
+  const av = Math.abs(v), w = deckHw(Math.min(1, Math.abs(u) / BOAT_HL));
+  if (av <= 2.28) return u >= -5.09 && u <= NET.u1;
+  if (av > TIKI_HZ + w - 0.12 || Math.abs(u) > 6.3) return false;
+  return av >= TIKI_HZ - w + 0.1 || (u >= -5.7 && u <= 4.49);
+}
+// how high what you stand on is there: the net, the deck, a cabin top, a hull's sheer
+function deckSurf(u, v) {
+  const av = Math.abs(v);
+  if (u > 4.49 && av <= NET.v) return NET.y;
+  if (av <= 2.28 && u >= -5.09) return 1.455;
+  const t = Math.min(1, Math.abs(u) / BOAT_HL), dz = Math.abs(av - TIKI_HZ);
+  if (u > -2.75 && u < 1.08 && dz < 0.52) return 1.1 + (dz < 0.43 ? 0.42 + 0.045 * Math.max(0, 1 - Math.max(0, dz - 0.19) / 0.24) : 0.42 * (0.52 - dz) / 0.09);
+  if (u > 1.55 && u < 3.85 && dz < 0.42) return 1.13 + (dz < 0.34 ? 0.26 + 0.045 * Math.max(0, 1 - Math.max(0, dz - 0.15) / 0.19) : 0.26 * (0.42 - dz) / 0.08);
+  return Math.max(1.1 + 0.34 * Math.pow(t, 2.6), av < TIKI_HZ - 0.3 ? 1.3 : 0);
+}
+// out of the way of the pod, the dinghy, the cans and the masts (r: how close you may come)
+const _dk = { u: 0, v: 0 };
+function deckPush(u, v, R) {
+  for (const o of DECK_OBS) {
+    const cu = Math.max(o[0], Math.min(o[1], u)), cv = Math.max(o[2], Math.min(o[3], v));
+    const du = u - cu, dv = v - cv, d = Math.hypot(du, dv);
+    if (d >= R) continue;
+    if (d > 1e-5) { u = cu + du / d * R; v = cv + dv / d * R; }
+    else {
+      const e = [u - o[0], o[1] - u, v - o[2], o[3] - v], k = e.indexOf(Math.min(e[0], e[1], e[2], e[3]));
+      if (k === 0) u = o[0] - R; else if (k === 1) u = o[1] + R; else if (k === 2) v = o[2] - R; else v = o[3] + R;
+    }
+  }
+  for (const p of DECK_POSTS) {
+    const du = u - p[0], dv = v - p[1], d = Math.hypot(du, dv), m = p[2] + R;
+    if (d < m && d > 1e-5) { u = p[0] + du / d * m; v = p[1] + dv / d * m; }
+  }
+  _dk.u = u; _dk.v = v;
+  return _dk;
+}
+// Walking about on deck (the usual controls; clampSail hands these over): slide along what's in the way; in at the
+// pod's door; any move while you lie on the net gets you up
+function clampDeck(h, x, z, move) {
+  const B = arsenal.boat, q = boatLocalToModel(B, x, z), out = (u, v) => { const p = boatModelToLocal(B, u, v); return { x: p.x, z: p.z, roomId: h.room || currentRoomId }; };
+  const u0 = B.du, v0 = B.dv;
+  if (B.lie || B.lieTw) { if (move && B.lie) deckGetUp(); return out(u0, v0); }
+  if (move && B.path) { B.path = null; B.pathThen = null; }
+  let u = q.u, v = q.v;
+  if (move && u0 <= POD.x0 - DECK_R + 0.01 && u > POD.x0 - DECK_R && Math.abs(v) < POD_DOOR - 0.1) { enterCabin(); return out(u0, v0); }
+  if (!deckOn(u, v)) { if (deckOn(u, v0)) v = v0; else if (deckOn(u0, v)) u = u0; else { u = u0; v = v0; } }
+  const p = deckPush(u, v, DECK_R);
+  if (deckOn(p.u, p.v)) { u = p.u; v = p.v; } else { u = u0; v = v0; }
+  B.du = u; B.dv = v;
+  return out(u, v);
+}
+// A way along her from one spot to another round the pod and the dinghy: straight if it's clear, else by the side
+// decks (a few fixed spots, the shortest way between them)
+function deckSegHits(u0, v0, u1, v1) {
+  const R = DECK_R - 0.04, du = u1 - u0, dv = v1 - v0;
+  for (const b of DECK_OBS) {
+    let t0 = 0, t1 = 1, hit = true;
+    for (const [p, d, lo, hi] of [[u0, du, b[0] - R, b[1] + R], [v0, dv, b[2] - R, b[3] + R]]) {
+      if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) { hit = false; break; } continue; }
+      let a = (lo - p) / d, c = (hi - p) / d;
+      if (a > c) { const s = a; a = c; c = s; }
+      t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+      if (t0 > t1) { hit = false; break; }
+    }
+    if (hit) return true;
+  }
+  const L2 = du * du + dv * dv || 1e-9;
+  for (const p of DECK_POSTS) {
+    const f = Math.max(0, Math.min(1, ((p[0] - u0) * du + (p[1] - v0) * dv) / L2));
+    if (Math.hypot(u0 + du * f - p[0], v0 + dv * f - p[1]) < p[2] + R) return true;
+  }
+  for (let k = 1; k < 8; k++) if (!deckOn(u0 + du * k / 8, v0 + dv * k / 8)) return true;
+  return false;
+}
+function deckRoute(u0, v0, u1, v1) {
+  if (!deckSegHits(u0, v0, u1, v1)) return [[u1, v1]];
+  const P = DECK_NODES.concat([[u0, v0], [u1, v1]]), n = P.length, S = n - 2, T = n - 1;
+  const dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+  dist[S] = 0;
+  for (;;) {
+    let k = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (k < 0 || dist[i] < dist[k])) k = i;
+    if (k < 0 || k === T) break;
+    done[k] = true;
+    for (let j = 0; j < n; j++) {
+      if (done[j]) continue;
+      const d = dist[k] + Math.hypot(P[j][0] - P[k][0], P[j][1] - P[k][1]);
+      if (d < dist[j] && !deckSegHits(P[k][0], P[k][1], P[j][0], P[j][1])) { dist[j] = d; prev[j] = k; }
+    }
+  }
+  if (prev[T] < 0) return [[u1, v1]];
+  const r = [];
+  for (let k = T; k !== S; k = prev[k]) r.unshift(P[k].slice());
+  return r;
+}
+// walk to (u, v) on deck, then do what's next
+function deckGo(u, v, then) {
+  const B = arsenal.boat;
+  B.path = deckRoute(B.du, B.dv, u, v); B.pathThen = then || null; B.stuck = 0;
+}
+function deckWalk() {
+  const B = arsenal.boat;
+  if (!B || !B.aboard || B.tween || B.inside || B.deck) return false;
+  B.deck = true; B.lie = false; B.lieK = 0; B.lieTw = null; B.path = null; B.pathThen = null;
+  B.cruise = Math.max(0, B.spd || 0); B.throttle = B.rudder = 0;
+  const q = boatLocalToModel(B, camLocal().x, camLocal().z);
+  B.du = q.u; B.dv = q.v; B.eyeY = null; B.lastCam = null;
+  tapWalkTarget = null;
+  boatUI();
+  return true;
+}
+function deckWalkFromHelm() {
+  if (!deckWalk()) return;
+  if (!arsenal.deckHinted) {
+    arsenal.deckHinted = true;
+    flashCustomHint('walking her deck — she holds her course · the net is up between the bows · Take the helm to steer again', 5200);
+  }
+}
+// back to the helm: walk aft to it and take her
+function deckHelm() {
+  const B = arsenal.boat;
+  if (!B || !B.deck || B.tween) return;
+  const go = () => deckGo(HELM_U, HELM_V, () => {
+    B.deck = false; B.path = null; B.lastCam = null; B.throttle = B.rudder = 0;
+    yawTween(B, boatTheta(B) - Math.PI / 2);
+    boatUI();
+  });
+  if (B.lie || B.lieK > 0) { deckGetUp(go); return; }
+  go();
+}
+// out onto the net, and down on your back
+function deckNet() {
+  const B = arsenal.boat;
+  if (!B || !B.aboard || B.tween || B.inside) return;
+  if (!B.deck) deckWalk();
+  if (B.lie) return;
+  const s = B.dv < -0.3 ? -1 : 1;
+  deckGo(5.15, s * 1.15, () => deckLie());
+}
+function deckLie() {
+  const B = arsenal.boat;
+  if (!B || !B.deck || B.lie) return;
+  const th = boatTheta(B) - Math.PI / 2;
+  B.lie = true; B.path = null;
+  B.lieTw = { t: 0, dur: 1.5, p0: pitch, p1: 1.12, y0: yaw, dy: Math.atan2(Math.sin(th - yaw), Math.cos(th - yaw)), k0: B.lieK || 0, k1: 1, then: null };
+  boatUI();
+  if (!arsenal.netHinted) {
+    arsenal.netHinted = true;
+    flashCustomHint('on the net — the sky and the sails overhead · drag to look about · Get up (or move) to stand', 5200);
+  }
+}
+function deckGetUp(then) {
+  const B = arsenal.boat;
+  if (!B || !B.deck) return;
+  B.lie = false;
+  B.lieTw = { t: 0, dur: 0.85, p0: pitch, p1: 0, y0: yaw, dy: 0, k0: B.lieK || 0, k1: 0, then: then || null };
+  boatUI();
+}
+// turn the view to th over a moment (taking the helm)
+function yawTween(B, th) {
+  B.lieTw = { t: 0, dur: 0.45, p0: pitch, p1: 0, y0: yaw, dy: Math.atan2(Math.sin(th - yaw), Math.cos(th - yaw)), k0: 0, k1: 0, then: null };
+}
+// each frame on deck (after she's moved): lying down or getting up, a walk along her, and where your eyes are
+const _dkA = new THREE.Vector3(), _dkB = new THREE.Vector3();
+function deckTween(B, dt) {
+  const T = B.lieTw;
+  if (!T) return false;
+  T.t = Math.min(1, T.t + dt / T.dur);
+  const e = T.t * T.t * (3 - 2 * T.t);
+  pitch = T.p0 + (T.p1 - T.p0) * e; yaw = T.y0 + T.dy * e; B.lieK = T.k0 + (T.k1 - T.k0) * e;
+  if (T.t >= 1) { B.lieTw = null; if (T.then) T.then(); }
+  return true;
+}
+function deckTick(B, dt, t) {
+  if (deckTween(B, dt)) {}
+  else if (B.path && B.path.length) {
+    const p = B.path[0], du = p[0] - B.du, dv = p[1] - B.dv, d = Math.hypot(du, dv);
+    const st = Math.min(d, 1.8 * dt);
+    if (d > 1e-4) {
+      const u1 = B.du + du / d * st, v1 = B.dv + dv / d * st;
+      // face the way you're going (world), turning smoothly
+      const a = boatModelToLocal(B, B.du, B.dv), b = boatModelToLocal(B, u1, v1);
+      worldRoot.localToWorld(_dkA.set(a.x, 0, a.z)); worldRoot.localToWorld(_dkB.set(b.x, 0, b.z));
+      const ty = Math.atan2(-(_dkB.x - _dkA.x), -(_dkB.z - _dkA.z));
+      yaw += Math.atan2(Math.sin(ty - yaw), Math.cos(ty - yaw)) * Math.min(1, dt * 6);
+      pitch += (0 - pitch) * Math.min(1, dt * 4);
+      B.du = u1; B.dv = v1;
+    }
+    if (d - st < 0.02) {
+      B.path.shift();
+      if (!B.path.length) { B.path = null; const f = B.pathThen; B.pathThen = null; if (f) f(); }
+    }
+  }
+  if (!B.deck) return;
+  boatCamToSpot(B);
+  const k = B.lieK || 0, e = k * k * (3 - 2 * k);
+  const stand = deckSurf(B.du, B.dv) + B.baseY, lie = NET.y + 0.2;
+  if (B.eyeY == null) B.eyeY = stand;
+  B.eyeY += (stand - B.eyeY) * Math.min(1, dt * 10);
+  camera.position.y = B.eyeY + (lie - B.eyeY) * e + boatRide(camera.position.x, camera.position.z, t)
+    - (1 - e) * 0.06 * (1 + 0.6 * (B.sea || 0)) * Math.sin(t * 0.72 + 1.3);
+}
+// a tap on deck: on the crab, it's in your hand; on the pod, in; anywhere else on her, a walk there
+const _dkPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.45), _dkHit = new THREE.Vector3();
+function deckTap() {
+  const B = arsenal.boat;
+  if (crabDeckTap()) return true;
+  if (podHit()) { enterCabin(); return true; }
+  const p = _cabRay.intersectPlane(_dkPlane, _dkHit);
+  if (!p || !deckOn(p.x, p.z)) return true;
+  const q = deckPush(p.x, p.z, DECK_R), u = q.u, v = q.v;
+  if (!deckOn(u, v)) return true;
+  if (B.lie) deckGetUp(() => deckGo(u, v)); else if (!B.lieTw) deckGo(u, v);
+  noteUserInput();
+  return true;
+}
+
+/* ── The view from astern ──
+   Steering (from the helm, or at the wheel inside), "Chase view" (or V) swaps the eye for one up behind her: her
+   whole length, the sails drawing, the water ahead. Drag to swing it round her and up or down; steer as before.
+   Only the frame's render is drawn from there: the camera is put back straight after, so nothing else changes. */
+const _chase = { on: false, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), tgt: new THREE.Vector3(), hid: [] };
+function boatChaseOn() {
+  const B = arsenal.boat;
+  return !!(B && B.view === 'chase' && B.aboard && !B.tween && !B.deck && arsenal.outside && (!B.inside || B.helmIn) && worldRoot);
+}
+function boatViewToggle() {
+  const B = arsenal.boat;
+  if (!B || !B.aboard || B.tween || B.deck || (B.inside && !B.helmIn)) return false;
+  B.view = B.view === 'chase' ? null : 'chase';
+  boatUI();
+  if (B.view && !arsenal.chaseHinted) {
+    arsenal.chaseHinted = true;
+    flashCustomHint('the view from astern — steer as before · drag to swing round her · Helm view to go back', 4600);
+  }
+  return true;
+}
+function boatChaseBegin() {
+  if (!boatChaseOn()) return false;
+  const B = arsenal.boat, C = _chase, sx = worldRoot.scale.x < 0 ? -1 : 1, fx = B.hx * sx, fz = B.hz;
+  C.pos.copy(camera.position); C.quat.copy(camera.quaternion);
+  const cw = worldRoot.localToWorld(_dkA.set(B.lx, 0, B.lz)), y0 = B.bob || 0;
+  C.tgt.set(cw.x + fx * 2.2, y0 + 3.4, cw.z + fz * 2.2);
+  const e = Math.max(0.05, Math.min(1.15, 0.34 - pitch)), D = 21;
+  camera.position.set(C.tgt.x + Math.sin(yaw) * Math.cos(e) * D, Math.max(C.tgt.y + Math.sin(e) * D, y0 + 2.4), C.tgt.z + Math.cos(yaw) * Math.cos(e) * D);
+  camera.lookAt(C.tgt);
+  C.hid.length = 0;
+  for (const c of camera.children) if (c.visible) { c.visible = false; C.hid.push(c); }
+  C.on = true;
+  return true;
+}
+function boatChaseEnd() {
+  const C = _chase;
+  if (!C.on) return;
+  C.on = false;
+  camera.position.copy(C.pos); camera.quaternion.copy(C.quat);
+  for (const c of C.hid) c.visible = true;
+  C.hid.length = 0;
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+}
 const _boatE = new THREE.Euler(0, 0, 0, 'YZX');
+/* Her sails to the wind. Each goes out on the lee side as far as the wind's angle wants (close-hauled sheeted in
+   hard, running squared away), all on the side the wind she feels comes from: when she tacks or gybes they swing
+   across together; head to wind they shake. The burgee at the masthead streams down that wind — the true wind and
+   the wind of her own way — so it shows you where it's coming from. */
+const _sailI = new THREE.Matrix4(), _sT = new THREE.Matrix4(), _sR = new THREE.Matrix4(), _sAx = new THREE.Vector3();
+const _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _sQ = new THREE.Quaternion(), _sSc = new THREE.Vector3(), _sM = new THREE.Matrix4();
+const SAIL_MAST = { main: 1.65, fore: 4.4, flag: 1.65 };
+function sailTrim(B, BR, dt, t) {
+  const SL = BR.sails;
+  if (!SL || !SL.rig) return;
+  const T = B.trim || (B.trim = { phi: 0.45, side: 1 });
+  const z = _beachAtmo.value.z, ws = z * 7.7;
+  const sx = worldRoot.scale.x < 0 ? -1 : 1, fx = B.hx * sx, fz = B.hz, wx = Math.sin(WIND.dir), wz = -Math.cos(WIND.dir);
+  const spd = B.aboard ? Math.max(0, B.speed || 0) : 0;
+  // where the wind she feels comes from, in her frame (u ahead, v to starboard), and its angle off her bows
+  const au = ws * (fx * wx + fz * wz) + spd, av = ws * (fx * wz - fz * wx), aw = Math.hypot(au, av), awa = Math.atan2(Math.abs(av), au);
+  if ((av > 0 ? 1 : -1) !== T.side && Math.abs(av) > 0.2 * aw) T.side = -T.side;
+  const irons = awa < 0.5 || aw < 1.2, a = Math.max(0.1, Math.min(1.3, 0.12 + (awa - 0.5) * 0.6));
+  const tgt = T.side * (irons ? 0.12 : a), d = tgt - T.phi;
+  T.phi += Math.sign(d) * Math.min(Math.abs(d), Math.min(dt, 0.1) * (0.4 + Math.abs(d) * 1.8));
+  const shake = irons ? 0.07 * Math.sin(t * 7.3) + 0.035 * Math.sin(t * 12.9) : 0.012 * Math.sin(t * 2.3);
+  const sg = T.phi < 0 ? -1 : 1, kb = irons ? 0.4 + 0.18 * Math.sin(t * 8.1) : 0.55 + 0.45 * Math.min(1, z / 1.1);
+  const kz = sg * kb * Math.max(0.22, Math.min(1, Math.abs(T.phi) / 0.2));
+  const pose = (m, M) => { m.matrix.copy(M); m.matrixWorldNeedsUpdate = true; m.visible = true; };
+  // the main and the fore, each about its mast
+  for (const k of ['main', 'fore']) {
+    const ph = (k === 'fore' ? 0.94 : 1) * T.phi + shake * (k === 'fore' ? -0.8 : 1);
+    _sM.copy(_bM).multiply(_sT.makeTranslation(SAIL_MAST[k], 0, 0)).multiply(_sR.makeRotationY(-ph)).multiply(_sT.makeScale(1, 1, kz));
+    pose(SL[k], _sM);
+  }
+  // the staysail about its stay, sheeted a little flatter
+  const R = SL.rig, ph = 0.8 * T.phi + shake * 0.7;
+  _sAx.set(R.ax[0], R.ax[1], R.ax[2]);
+  _sM.copy(_bM).multiply(_sT.makeTranslation(R.jt[0], R.jt[1], R.jt[2])).multiply(_sR.makeRotationAxis(_sAx, -ph)).multiply(_sT.makeScale(1, 1, kz));
+  pose(SL.jib, _sM);
+  // the burgee
+  const fa = Math.atan2(-av, au) + (aw > 0.5 ? 0.16 * Math.sin(t * 11.3) + 0.06 * Math.sin(t * 23.7) : 0);
+  _sM.copy(_bM).multiply(_sT.makeTranslation(SAIL_MAST.flag, 0, 0)).multiply(_sR.makeRotationY(fa));
+  pose(SL.flag, _sM);
+  // the sheets: the main's to the traveller on the pod's roof, the fore's and the staysail's to the lee rail
+  const rope = (i, mesh, c, bu, by, bv) => {
+    _sA.set(c[0], c[1], c[2]).applyMatrix4(mesh.matrix);
+    _sB.set(bu, by, bv).applyMatrix4(_bM);
+    _sB.sub(_sA);
+    const L = _sB.length();
+    _sQ.setFromUnitVectors(_AX_Y, _sB.multiplyScalar(1 / Math.max(L, 1e-4)));
+    _sM.compose(_sA, _sQ, _sSc.set(0.009, L, 0.009));
+    BR.sheets.setMatrixAt(i, _sM);
+  };
+  const mc = R.mainClew, fc = R.foreClew;
+  rope(0, SL.main, mc, SAIL_MAST.main + mc[0] * Math.cos(T.phi), POD.floor + POD.wall + 0.12, Math.max(-1.75, Math.min(1.75, 0.85 * mc[0] * Math.sin(T.phi))));
+  rope(1, SL.fore, fc, SAIL_MAST.fore + fc[0] * Math.cos(T.phi) + 0.2, 1.46, -sg * 2.15);
+  rope(2, SL.jib, R.jibClew, 3.9, 1.46, -sg * 2.0);
+  BR.sheets.instanceMatrix.needsUpdate = true;
+  BR.sheets.visible = true;
+}
 function updateSail(dt, t) {
   const B = arsenal.boat, BR = arsenal.birds;
   if (!B || !BR || !worldRoot) return;
@@ -20968,6 +21655,7 @@ function updateSail(dt, t) {
   if ((B.aboard || B.tween) && !arsenal.outside) {
     // the beach closed under us (the damage was cleared): back to the start
     B.aboard = false; B.inside = false; B.helmIn = false; B.tween = null; B.placed = false; camera.position.y = B.baseY;   // (baseY: the walking height)
+    B.deck = false; B.lie = false; B.lieK = 0; B.lieTw = null; B.path = null; B.view = null;
     if (SK.open) skHide();
     radioStop(); fishPutAway(true); chartClose();
   }
@@ -21001,7 +21689,14 @@ function updateSail(dt, t) {
       B.spd = B.speed = 0;
       camera.position.y = POD.floor + CABIN.eye + boatRide(camera.position.x, camera.position.z, t);
     }
+  } else if (B.aboard && B.deck) {
+    // about her deck: she holds her course and her way, and you go with her
+    B.lastCam = null;
+    boatHelm(B, dt);
+    B.speed = Math.max(0, B.spd);
+    if (B.aboard && B.deck) deckTick(B, dt, t);
   } else if (B.aboard) {
+    deckTween(B, dt);                          // (turning to look ahead, just back at the helm)
     const c = camLocal();
     const moved = B.lastCam ? Math.hypot(c.x - B.lastCam.x, c.z - B.lastCam.z) : 0;
     if (moved > 1e-4 && dt > 0) {
@@ -21046,6 +21741,7 @@ function updateSail(dt, t) {
   BR.boatMesh.setMatrixAt(0, _bM);
   BR.boatMesh.instanceMatrix.needsUpdate = true;
   B.bob = _bP.y;
+  sailTrim(B, BR, dt, t);
   const CB = arsenal.cabin;
   if (CB) {
     // the cabin rides with her; the saloon is put together once you're within reach of her
@@ -21675,8 +22371,8 @@ const BEACH_HOLE_FRAG = [
   '        float hs = ( 1.0 - smoothstep( 0.45, 0.8, abs( bv - 3.0 ) ) ) * ( 1.0 - smoothstep( 6.0, 7.0, abs( bu ) ) );',
   '        float ts = ( 1.0 - smoothstep( 2.1, 2.4, bv ) ) * ( 1.0 - smoothstep( 4.6, 5.0, abs( bu + 0.3 ) ) ) * 0.7;',
   '        sand *= 1.0 - 0.42 * max( hs, ts ) * sunK; }',
-  // the weather crab lights the sand round it, a cool glow that breathes with it
-  '      if ( uCrabG.w > 0.0 ) { vec2 cq = p.xz - uCrabG.xy; float cd = dot( cq, cq ); if ( cd * uCrabG.z < 9.0 ) sand += vec3( 0.16, 0.62, 0.62 ) * uCrabG.w * exp( -cd * uCrabG.z ) * ( 0.55 + 0.45 * ( 1.0 - sunK ) + 0.3 * dk ); }',
+  // the weather crab lights the sand round it, a warm red glow that breathes with it
+  '      if ( uCrabG.w > 0.0 ) { vec2 cq = p.xz - uCrabG.xy; float cd = dot( cq, cq ); if ( cd * uCrabG.z < 9.0 ) sand += vec3( 0.72, 0.16, 0.09 ) * uCrabG.w * exp( -cd * uCrabG.z ) * ( 0.55 + 0.45 * ( 1.0 - sunK ) + 0.3 * dk ); }',
   '      col = sand;',
   '    } else {',
   '      float d = sE - wl;',
@@ -21702,7 +22398,7 @@ const BEACH_HOLE_FRAG = [
   '      g += ( vec2( vnoise( wq * 0.85 + uTime * 0.21 ), vnoise( wq * 0.85 - uTime * 0.17 + 5.0 ) ) - 0.5 ) * 0.085 * lod;',
   '      g *= 0.62 + 0.3 * rflat + 0.85 * oceanK;',
   // the wind: the sea state scales the chop, and gusts (cats paws) run across it in darker, ruffled patches
-  '      float paw = smoothstep( 0.52, 0.8, vnoise( ( p.xz - uAtmoB.xy * 0.5 ) * 0.03 ) ) * ( 0.3 + 0.7 * min( uAtmo.z, 1.5 ) );',
+  '      float paw = smoothstep( 0.52, 0.8, vnoise( ( p.xz + uAtmoB.xy * 0.5 ) * 0.03 ) ) * ( 0.3 + 0.7 * min( uAtmo.z, 1.5 ) );',
   '      g *= ( 0.72 + 0.28 * uAtmo.z ) * ( 1.0 + 0.9 * paw * lod );',
   // The swell here, exactly (the march found the surface from blended terms):
   // its phase, and its slope across and along the shore, for the light
@@ -22737,7 +23433,8 @@ function updateArsenal(now, dt) {
   // First-person launcher
   const vm = arsenal.viewmodel;
   if (vm) {
-    const show = arsenal.armed && destruction.active && destruction.weapon === 'rocket' && !(arsenal.boat && arsenal.boat.inside) && FS.mode === 'off';
+    const BT = arsenal.boat;
+    const show = arsenal.armed && destruction.active && destruction.weapon === 'rocket' && !(BT && (BT.inside || (BT.deck && (BT.lie || BT.lieTw)))) && FS.mode === 'off';
     if (show && !vm.visible) arsenal.vmRaise = 1;
     vm.visible = show;
     if (show) {
@@ -24324,7 +25021,7 @@ function animate() {
     mz += joyVec.y - dpad.fwd;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
-    const helm = arsenal.boat && arsenal.boat.aboard && !arsenal.boat.tween && (!arsenal.boat.inside || arsenal.boat.helmIn) ? arsenal.boat : null;
+    const helm = arsenal.boat && arsenal.boat.aboard && !arsenal.boat.tween && !arsenal.boat.deck && (!arsenal.boat.inside || arsenal.boat.helmIn) ? arsenal.boat : null;
     if (helm) {
       // aboard: forward/back is way on her, left/right (and the turn keys) her rudder
       helm.throttle = Math.max(-1, Math.min(1, -mz));
@@ -24414,8 +25111,10 @@ function animate() {
   if (!entered) draw = entryCompileFrame(now);
   else { idleCompileFrame(); draw = !_viewCovered || now - _cq.lastRender >= COVERED_RENDER_MS; }
   if (draw) {
-    // Optional visual layer (fx.js); plain render when it's absent
+    // Optional visual layer (fx.js); plain render when it's absent (steering from astern, drawn from there)
+    const chase = boatChaseBegin();
     if (window.FX) FX.render(dt, now); else renderer.render(scene, camera);
+    if (chase) boatChaseEnd();
     _cq.lastRender = now;
     _cq.renders++;
   } else {
