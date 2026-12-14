@@ -13570,6 +13570,15 @@ const _beachBld = { value: new THREE.Vector4(-11, -20, 11, 15) };
 const _beachBoat = { value: new THREE.Vector4(1e5, 1e5, 1, 0) };
 const _beachBoatV = { value: 0 };
 const _beachCrabG = { value: new THREE.Vector4(0, 0, 1, 0) };   // the weather crab's light on the sand: x, z, falloff, strength
+// the creatures' shadows on the sand (see crShadows): two per creature, (a.x, a.z, b.x, b.z) the shadow's ends and
+// (foot x, foot z, radius, strength); and a circle round them all (x, z, r, how many)
+const N_CRSH = 24;
+const _beachCrSh = { value: Array.from({ length: N_CRSH * 2 }, () => new THREE.Vector4(1e5, 1e5, 1, 0)) };
+const _beachCrShB = { value: new THREE.Vector4(1e5, 1e5, 0, 0) };
+// ...sorted into up to sixteen small groups, each a circle round its members, so the sand works out only the shadows
+// near it: four at a time, their x, their z, radius squared (-1 for none), first * 32 + how many
+const N_CRSHC = 16;
+const _beachCrShC = { value: Array.from({ length: 16 }, (v, i) => new THREE.Vector4().setScalar(i >= 8 && i < 12 ? -1 : 0)) };
 // What else the beach shader needs to know about the world it paints:
 // the halls as convex blocks with gable roofs (for the cathedral's shadow on
 // the sand) — A: centre x, z, half length along the ridge, half span across;
@@ -15303,7 +15312,7 @@ function ensureBeachWorld() {
   if (arsenal.beachWorld) return arsenal.beachWorld;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
       uDepth: { value: 0 }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: 0 },
       uOrigin: { value: new THREE.Vector3() },
@@ -15377,7 +15386,7 @@ function warmBeachPrograms() {
   if (arsenal.beachWarm) return;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
       uDepth: { value: WALL_THICKNESS }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: BEACH_GROUND_Y },
     },
@@ -19992,7 +20001,7 @@ function ensureShorebirds() {
 function updateShorebirds(dt, t) {
   const B = arsenal.birds;
   if (!B) return;
-  if (!B.group.visible) { if (B.glow.held) glowCrabDrop(true); toonSayHide(B); _beachCrabG.value.w = 0; crabUI(false); return; }
+  if (!B.group.visible) { if (B.glow.held) glowCrabDrop(true); toonSayHide(B); _beachCrabG.value.w = 0; _beachCrShB.value.w = 0; crabUI(false); return; }
   const h = activeBreach();
   if (!h) return;
   if (B.frameHole !== h) {
@@ -20040,7 +20049,7 @@ function updateShorebirds(dt, t) {
     if (!near) toonSayHide(B);
     if (!glowOn) { _beachCrabG.value.w = 0; crabUI(false); }
   }
-  if (far) return;
+  if (far) { _beachCrShB.value.w = 0; return; }
   updateGulls(B, F, dt, t, ps, pl, gy);
   if (near) {
     updatePipers(B, F, dt, t, ps, pl, gy);
@@ -20049,6 +20058,113 @@ function updateShorebirds(dt, t) {
   }
   if (glowOn) updateGlowCrab(B, F, dt, t, ps, pl, gy);
   for (const m of B.parts) if (m.visible) crFit(m);
+  crShadows(B, F, near);
+}
+
+/* Their shadows. The sand is drawn by the beach shader, which casts the palms' and the rocks' shadows itself; it
+   casts these too. Each creature is a capsule in the air (from a to b, its radius r, heights over the sand), laid
+   flat along the sun onto the sand here, with a soft dark patch at its feet while it stands. The nearest few. */
+const _crSun = new THREE.Vector3();
+const _crSh = Array.from({ length: 32 }, () => ({ a0: 0, a1: 0, b0: 0, b1: 0, fx: 0, fz: 0, r: 0, k: 0, d: 0, mx: 0, mz: 0, rr: 0, c: 0 }));
+const _crC = Array.from({ length: 32 }, () => ({ x0: 0, z0: 0, x1: 0, z1: 0, n: 0 }));
+function crShadows(B, F, near) {
+  const Bd = _beachCrShB.value;
+  // the sun, as the beach shader has it
+  _crSun.set(0, 0.5 - 0.32 * _beachAtmo.value.w, 0).addScaledVector(F.O, 0.35).addScaledVector(F.L, 0.8).normalize();
+  const sy = Math.max(_crSun.y, 0.2), kx = _crSun.x / sy, kz = _crSun.z / sy;
+  const cx = camera.position.x, cz = camera.position.z;
+  let n = 0;
+  // one creature: its place p, its heading (world yaw th), and its capsule in its own frame (along, across, up),
+  // a radius, how dark; foot: it stands on the sand
+  const add = (px, pz, th, a, c, ha, b, e, hb, r, k, foot) => {
+    if (n >= _crSh.length || k <= 0.01) return;
+    const fx = Math.cos(th), fz = -Math.sin(th), rx = Math.sin(th), rz = Math.cos(th);
+    const S = _crSh[n];
+    S.a0 = px + fx * a + rx * c - kx * ha; S.a1 = pz + fz * a + rz * c - kz * ha;
+    S.b0 = px + fx * b + rx * e - kx * hb; S.b1 = pz + fz * b + rz * e - kz * hb;
+    S.d = Math.hypot((S.a0 + S.b0) / 2 - cx, (S.a1 + S.b1) / 2 - cz);
+    if (S.d > (r > 0.1 ? 48 : 30)) return;
+    S.fx = px; S.fz = pz; S.r = foot ? r : -r; S.k = k;
+    n++;
+  };
+  if (near) {
+    for (const c of B.crabs) {
+      if (c.sink >= 0.95) continue;
+      const sc = c.kind === 'ghost' ? 1.05 : 1, p = crWorld(F, c.s, c.l);
+      add(p.x, p.z, crYaw(F, c.yaw), 0, -0.085 * sc, 0.045 * sc, 0, 0.085 * sc, 0.045 * sc, 0.055 * sc, 0.72 * (1 - c.sink), true);
+    }
+    const G = B.glow;
+    if (!G.held && G.placed) { const p = crWorld(F, G.s, G.l); add(p.x, p.z, crYaw(F, G.yaw), 0, -0.11, 0.06, 0, 0.11, 0.06, 0.072, 0.55, true); }
+    for (const b of B.birds) {
+      if (b.gull || !b.placed) continue;
+      const p = crWorld(F, b.s, b.l);
+      add(p.x, p.z, crYaw(F, b.yaw), -0.07, 0, 0.01, 0.1, 0, 0.08, 0.036, 0.62, true);
+    }
+    for (const T of B.toon) {
+      if (!T.placed) continue;
+      const p = crWorld(F, T.s, T.l), sc = T.D.sc, h = T.h;
+      add(p.x, p.z, crYaw(F, T.yaw), 0, 0, h + 0.03 * sc, 0.02 * sc, 0, h + 0.47 * sc, 0.165 * sc, 0.78 * (1 - Math.min(1, h / 9) * 0.6), h < 0.2);
+    }
+  }
+  for (const g of B.birds) {
+    if (!g.gull || !g.placed) continue;
+    const p = crWorld(F, g.s, g.l), th = crYaw(F, g.yaw);
+    if (g.mode === 'ground' || g.h < 0.15) add(p.x, p.z, th, -0.13, 0, 0.02 + g.h, 0.17, 0, 0.18 + g.h, 0.068, 0.72, g.h < 0.05);
+    else {
+      // on the wing: a cross, its wings and its body (softer and fainter the higher it flies)
+      const sp = 0.44 * (1 - 0.65 * g.fold), hh = g.h + 0.17, r = 0.05 + g.h * 0.01, k = 0.55 * (1 - Math.min(1, g.h / 30) * 0.7);
+      add(p.x, p.z, th, -0.04, -sp, hh, -0.04, sp, hh, r, k, false);
+      if (g.h < 8) add(p.x, p.z, th, -0.24, 0, hh, 0.2, 0, hh, r * 0.9, k, false);
+    }
+  }
+  // the nearest ones, if there are more than the shader takes
+  if (n > N_CRSH) {
+    const live = _crSh.slice(0, n).sort((u, v) => u.d - v.d);
+    for (let i = 0; i < n; i++) _crSh[i] = live[i];
+    n = N_CRSH;
+  }
+  if (!n) { Bd.w = 0; return; }
+  // each shadow's reach (its foot's dark patch too), a box; then, till there are few enough groups, the two are joined
+  // that add least to the work (each pixel of sand inside a group's box works out each of its shadows: so its area,
+  // how many, and nearer is bigger on the screen)
+  for (let i = 0; i < n; i++) {
+    const S = _crSh[i], C = _crC[i];
+    const mx = (S.a0 + S.b0) / 2, mz = (S.a1 + S.b1) / 2, ar = Math.abs(S.r);
+    const rr = Math.max(Math.hypot(S.b0 - S.a0, S.b1 - S.a1) / 2 + ar * 1.5, S.r > 0 ? Math.hypot(S.fx - mx, S.fz - mz) + ar : 0) + 0.05;
+    C.x0 = mx - rr; C.x1 = mx + rr; C.z0 = mz - rr; C.z1 = mz + rr; C.n = 1; S.c = i;
+  }
+  let nc = n;
+  while (nc > N_CRSHC) {
+    let ba = 0, bb = 1, bs = 1e18;
+    for (let a = 0; a < nc; a++) for (let b = a + 1; b < nc; b++) {
+      const A = _crC[a], B2 = _crC[b];
+      const x0 = Math.min(A.x0, B2.x0), x1 = Math.max(A.x1, B2.x1), z0 = Math.min(A.z0, B2.z0), z1 = Math.max(A.z1, B2.z1);
+      const near = (x0 + x1 - 2 * cx) ** 2 / 4 + (z0 + z1 - 2 * cz) ** 2 / 4 + 9;
+      const sz = ((x1 - x0) * (z1 - z0) * (A.n + B2.n) - (A.x1 - A.x0) * (A.z1 - A.z0) * A.n - (B2.x1 - B2.x0) * (B2.z1 - B2.z0) * B2.n) / near;
+      if (sz < bs) { bs = sz; ba = a; bb = b; }
+    }
+    const A = _crC[ba], B2 = _crC[bb], L2 = _crC[nc - 1];
+    A.x0 = Math.min(A.x0, B2.x0); A.x1 = Math.max(A.x1, B2.x1); A.z0 = Math.min(A.z0, B2.z0); A.z1 = Math.max(A.z1, B2.z1); A.n += B2.n;
+    B2.x0 = L2.x0; B2.x1 = L2.x1; B2.z0 = L2.z0; B2.z1 = L2.z1; B2.n = L2.n;
+    for (let i = 0; i < n; i++) { const S = _crSh[i]; if (S.c === bb) S.c = ba; if (S.c === nc - 1) S.c = bb; }
+    nc--;
+  }
+  const U = _beachCrSh.value, CU = _beachCrShC.value;
+  for (let v = 8; v < 12; v++) CU[v].setScalar(-1);
+  let w = 0, X0 = 1e9, Z0 = 1e9, X1 = -1e9, Z1 = -1e9;
+  for (let c = 0; c < nc; c++) {
+    const C = _crC[c], w0 = w;
+    for (let i = 0; i < n; i++) {
+      const S = _crSh[i];
+      if (S.c !== c) continue;
+      U[w * 2].set(S.a0, S.a1, S.b0, S.b1); U[w * 2 + 1].set(S.fx, S.fz, S.r, S.k); w++;
+    }
+    const v = c >> 2, j = c & 3;
+    CU[v].setComponent(j, (C.x0 + C.x1) / 2); CU[4 + v].setComponent(j, (C.z0 + C.z1) / 2);
+    CU[8 + v].setComponent(j, ((C.x1 - C.x0) ** 2 + (C.z1 - C.z0) ** 2) / 4); CU[12 + v].setComponent(j, w0 * 32 + (w - w0));
+    X0 = Math.min(X0, C.x0); X1 = Math.max(X1, C.x1); Z0 = Math.min(Z0, C.z0); Z1 = Math.max(Z1, C.z1);
+  }
+  Bd.set((X0 + X1) / 2, (Z0 + Z1) / 2, Math.hypot(X1 - X0, Z1 - Z0) / 2, nc);
 }
 
 // The sandpipers keep just above the water's edge: up the beach as a wave rushes in, down as it slides back,
@@ -20968,7 +21084,7 @@ const BEACH_HOLE_VERT = [
 const BEACH_HOLE_FRAG = [
   'uniform float uTime; uniform float uRadius; uniform float uSeed; uniform float uBirth;',
   'uniform float uDepth; uniform float uKind; uniform float uComic; uniform float uGround; uniform vec4 uBld;',
-  'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms; uniform vec4 uCrabG;',
+  'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms; uniform vec4 uCrabG; uniform vec4 uCrSh[ 48 ]; uniform vec4 uCrShB; uniform vec4 uCrShC[ 16 ];',
   'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
   'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ];',
   'uniform vec3 uStone; uniform vec3 uInk;',
@@ -21246,7 +21362,17 @@ const BEACH_HOLE_FRAG = [
   '  }',
   '  return d;',
   '}',
-  'vec3 beach( vec3 ro, vec3 rd, out float tHit ) {',
+  // a fish seen from above, dq from its middle: Fh is (x, z, heading, length); blur softens it (for its shadow)
+'float fishSil( vec2 dq, vec4 Fh, float blur ) {',
+'  if ( dot( dq, dq ) > Fh.w * Fh.w ) return 0.0;',
+'  vec2 fd = vec2( cos( Fh.z ), sin( Fh.z ) );',
+'  vec2 fl = vec2( dot( dq, fd ), dq.x * fd.y - dq.y * fd.x ) / Fh.w;',
+'  float wdt = 0.13 - 0.085 * ( 1.0 - smoothstep( -0.5, 0.05, fl.x ) );',
+'  float body = length( vec2( fl.x / 0.5, fl.y / wdt ) );',
+'  float tail = step( -0.64, fl.x ) * step( fl.x, -0.44 ) * step( abs( fl.y ), ( -0.44 - fl.x ) * 0.9 + 0.015 );',
+'  return max( 1.0 - smoothstep( 0.7, 1.15 + blur, body ), tail * 0.75 * ( 1.0 - blur ) );',
+'}',
+'vec3 beach( vec3 ro, vec3 rd, out float tHit ) {',
   '  vec3 up = vec3( 0.0, 1.0, 0.0 );',
   '  vec3 O = -vN;',
   '  tHit = 1e6;',
@@ -21475,6 +21601,37 @@ const BEACH_HOLE_FRAG = [
   '        fin *= 1.0 - smoothstep( shore - 4.0, shore - 2.6, sE );',
   '        sand *= ( 1.0 - 0.13 * fin - 0.2 * fsh * fin ) * ( 1.0 + 0.14 * flt * fin );',
   '      }',
+  // the creatures on the sand (the crabs, the birds, Tony and Vinny): a soft dark patch at their feet, and each one
+  // its shadow, a capsule in the air laid flat on the sand away from the sun (the ends worked out in the page)
+  '      float csh = 0.0;',
+  '      if ( uCrShB.w > 0.5 && tG < 50.0 && length( p.xz - uCrShB.xy ) < uCrShB.z ) {',
+  '        float cao = 0.0;',
+  '        vec4 cx0 = p.x - uCrShC[ 0 ], cz0 = p.z - uCrShC[ 4 ], cx1 = p.x - uCrShC[ 1 ], cz1 = p.z - uCrShC[ 5 ];',
+  '        vec4 cx2 = p.x - uCrShC[ 2 ], cz2 = p.z - uCrShC[ 6 ], cx3 = p.x - uCrShC[ 3 ], cz3 = p.z - uCrShC[ 7 ];',
+  '        vec4 h0 = vec4( lessThan( cx0 * cx0 + cz0 * cz0, uCrShC[ 8 ] ) ), h1 = vec4( lessThan( cx1 * cx1 + cz1 * cz1, uCrShC[ 9 ] ) );',
+  '        vec4 h2 = vec4( lessThan( cx2 * cx2 + cz2 * cz2, uCrShC[ 10 ] ) ), h3 = vec4( lessThan( cx3 * cx3 + cz3 * cz3, uCrShC[ 11 ] ) );',
+  '        if ( dot( h0 + h1 + h2 + h3, vec4( 1.0 ) ) > 0.5 ) for ( int cv = 0; cv < 4; cv ++ ) {',
+  '          if ( float( cv * 4 ) >= uCrShB.w ) break;',
+  '          vec4 hit = cv == 0 ? h0 : cv == 1 ? h1 : cv == 2 ? h2 : h3;',
+  '          if ( dot( hit, vec4( 1.0 ) ) < 0.5 ) continue;',
+  '          for ( int c4 = 0; c4 < 4; c4 ++ ) {',
+  '            if ( hit[ c4 ] < 0.5 ) continue;',
+  '            float CW = uCrShC[ 12 + cv ][ c4 ];',
+  '            int i0 = int( CW / 32.0 ), i1 = i0 + int( mod( CW, 32.0 ) + 0.5 );',
+  '            for ( int cj = 0; cj < 24; cj ++ ) {',
+  '              int i = i0 + cj;',
+  '              if ( i >= i1 ) break;',
+  '              vec4 S = uCrSh[ i * 2 ], T = uCrSh[ i * 2 + 1 ];',
+  '              vec2 q = p.xz - S.xy, ab = S.zw - S.xy;',
+  '              float tt = clamp( dot( q, ab ) / max( dot( ab, ab ), 1e-6 ), 0.0, 1.0 );',
+  '              float dd = length( q - ab * tt ) / abs( T.z );',
+  '              if ( dd < 1.4 ) csh = max( csh, ( 1.0 - smoothstep( 0.6, 1.0 + 0.35 * tt, dd ) ) * T.w );',
+  '              if ( T.z > 0.0 ) cao = max( cao, 1.0 - smoothstep( 0.15, 1.0, length( p.xz - T.xy ) / T.z ) );',
+  '            }',
+  '          }',
+  '        }',
+  '        sand *= 1.0 - 0.38 * cao * dk;',
+  '      }',
   '      vec3 sandLit = sand;',
   '      // the cathedrals shadow, and the ground dimmed where its walls meet the sand',
   '      {',
@@ -21491,6 +21648,7 @@ const BEACH_HOLE_FRAG = [
   '      psh = max( psh, palmShadow( p.xz, P2, 5.5, -0.8, L, sun ) );',
   '      psh = max( psh, palmShadow( p.xz, P3, 4.3, 0.6, L, sun ) );',
   '      psh = max( psh, palmShadow( p.xz, P4, 5.1, -0.5, L, sun ) );',
+  '      psh = max( psh, csh );',
   '      sand *= mix( vec3( 1.0 ), shTint, psh * 0.85 );',
   // the trunk's round foot: the billboard trunk stands on the line through its
   // centre, so the near half of the footprint is painted here, on the sand —
@@ -21601,20 +21759,17 @@ const BEACH_HOLE_FRAG = [
   '      }',
   // fish under the surface near you: dark shapes a little shifted as the
   // ripples bend the light, seen most where the water doesn't mirror the sky
+  // and under each, fainter and softer, its shadow on the sandy floor, a little away from the sun, where the floor shows
   '      if ( tG < 40.0 ) {',
-  '        float fsh = 0.0;',
+  '        float fsh = 0.0, fsd = 0.0;',
+  '        vec2 fso = sun.xz / max( sun.y, 0.2 ) * 0.55;',
   '        for ( int i = 0; i < 6; i ++ ) {',
   '          vec4 Fh = uFish[ i ];',
   '          if ( Fh.w <= 0.0 ) continue;',
-  '          vec2 dq = p.xz + g * 1.6 - Fh.xy;',
-  '          if ( dot( dq, dq ) > Fh.w * Fh.w ) continue;',
-  '          vec2 fd = vec2( cos( Fh.z ), sin( Fh.z ) );',
-  '          vec2 fl = vec2( dot( dq, fd ), dq.x * fd.y - dq.y * fd.x ) / Fh.w;',
-  '          float wdt = 0.13 - 0.085 * ( 1.0 - smoothstep( -0.5, 0.05, fl.x ) );',
-  '          float body = length( vec2( fl.x / 0.5, fl.y / wdt ) );',
-  '          float tail = step( -0.64, fl.x ) * step( fl.x, -0.44 ) * step( abs( fl.y ), ( -0.44 - fl.x ) * 0.9 + 0.015 );',
-  '          fsh = max( fsh, max( 1.0 - smoothstep( 0.7, 1.15, body ), tail * 0.75 ) );',
+  '          fsh = max( fsh, fishSil( p.xz + g * 1.6 - Fh.xy, Fh, 0.0 ) );',
+  '          fsd = max( fsd, fishSil( p.xz + g * 0.7 - Fh.xy + fso, Fh, 0.7 ) );',
   '        }',
+  '        c *= 1.0 - 0.34 * fsd * ( 1.0 - F ) * ( 1.0 - smoothstep( 4.0, 30.0, d ) ) * sunK * dk;',
   '        c = mix( c, c * vec3( 0.22, 0.33, 0.36 ), fsh * 0.62 * ( 1.0 - F ) * dk );',
   '      }',
   // her shadow lies on the water too
@@ -22123,7 +22278,7 @@ function blowBeachHole(h, kind) {
   if (hasBack) maxRFit = Math.min(maxRFit, backCap);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
       uBirth: { value: _beachTime.value }, uDepth: { value: kind === 'wall' ? WALL_THICKNESS + 0.02 : 0.5 },
       uKind: { value: kind === 'wall' ? 0 : 1 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() },
