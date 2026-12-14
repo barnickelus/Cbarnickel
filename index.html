@@ -13673,6 +13673,8 @@ const _beachFeetB = { value: new THREE.Vector4(1e5, 1e5, 0, 0) };   // a circle 
 // Rings spreading on the water (a cast landing, a fish taking the float, a fish leaping): x, z, birth time, size;
 // and the fish seen under the surface near you: x, z, heading, length (0: none)
 const _beachRings = { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e5, 1e5, -100, 0)) };
+// how far ahead of its crest each barrel's lip is landing now (the stretch beyond the pass, the one this side), for the white water there
+const _beachBrlX = { value: new THREE.Vector2(4.4, 2.9) };
 const _beachFish = { value: Array.from({ length: 6 }, _far4) };
 // The air outside, for the beach shader and the meshes on the beach alike: haze, cloud cover, wind (the sea
 // state), golden (a low warm sun); and the cloud deck's drift in metres, a squall's bearing and how strong it is
@@ -15389,7 +15391,7 @@ function ensureBeachWorld() {
   if (arsenal.beachWorld) return arsenal.beachWorld;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
       uDepth: { value: 0 }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: 0 },
       uOrigin: { value: new THREE.Vector3() },
@@ -15463,7 +15465,7 @@ function warmBeachPrograms() {
   if (arsenal.beachWarm) return;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
       uDepth: { value: WALL_THICKNESS }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: BEACH_GROUND_Y },
     },
@@ -21934,8 +21936,10 @@ function surfTick(B, dt, t) {
     const x0 = S.x, z0 = S.z;
     surfMove(B, F, S, lx * st, lz * st);
     // (in the tube it carries you a little: on toward the shoulder as you drop back into the curl, holding you as you
-    // run out ahead of it — so a line that's about right stays in)
-    if (S.tk > 0.05 && Tb.ok) { const a = Math.max(-2.5, Math.min(2.5, 1.3 * (3.0 - Tb.k))) * S.tk * dt; surfMove(B, F, S, S.shx * a, S.shz * a); }
+    // run out ahead of it — so a line that's about right stays in; and out on the shoulder just ahead of where it's
+    // starting to throw, it draws you back into the pocket, as stalling would, so the barrel catches you up)
+    const pre = R.green && Tb.ok ? 0.7 * surfBrlK(I.m) * swellSm(4.2, 5.2, Tb.k) : 0, wA = Math.max(S.tk, pre);
+    if (wA > 0.05) { const a = Math.max(-2.5, Math.min(2.5, 1.3 * (3.0 - Tb.k))) * wA * dt; surfMove(B, F, S, S.shx * a, S.shz * a); }
     // …and held on its face ahead of the crest: low on it heading straight in, high angling along it; deep in the tube
     const fT = 0.8 + 2.3 * Math.max(0, c), fB = Tb.ok ? 0.5 * (Tb.xr + Tb.xt) : fT;
     S.f += (fT + (fB - fT) * S.tk - S.f) * (1 - Math.exp(-dt * 2));
@@ -22093,16 +22097,20 @@ function surfHudHide() { const el = document.getElementById('surf-hud'); if (el)
    crest, glassy blue over the top, lit green through its thin underside, white where it lands. Ride along the face
    under it, matching the peel, and you're in the barrel. */
 const SURF_BA = 14, SURF_BC = 11, SURF_BX = 15, SURF_BX0 = 6;   // samples along a barrel, round its lip, and across the face under it (from 6 m behind the crest)
+const SURF_BS = 7;                                        // …and round the white water thrown up where it lands
+const SURF_BN = 2 * SURF_BA * SURF_BC + 2 * SURF_BA * SURF_BS;   // vertices to a barrel
 function surfLipGeo() {
-  // two barrels (one each side of the pass), each a sheet drawn twice: its top, and its underside facing into the tube
-  const nv = 4 * SURF_BA * SURF_BC, g = new THREE.BufferGeometry(), idx = [];
-  for (let b = 0; b < 4; b++) {
-    const o = b * SURF_BA * SURF_BC;
-    for (let i = 0; i < SURF_BA - 1; i++) for (let k = 0; k < SURF_BC - 1; k++) {
-      const a = o + i * SURF_BC + k, c = a + SURF_BC;
-      if (b % 2 === 0) idx.push(a, c, a + 1, a + 1, c, c + 1); else idx.push(a, a + 1, c, a + 1, c + 1, c);
+  // two barrels (one each side of the pass), each a sheet drawn twice (its top, and its underside facing into the tube),
+  // then the white water where it lands, a mound drawn twice the same way
+  const g = new THREE.BufferGeometry(), idx = [], NL = SURF_BA * SURF_BC, NS = SURF_BA * SURF_BS;
+  const sheet = (o, nc, rev) => {
+    for (let i = 0; i < SURF_BA - 1; i++) for (let k = 0; k < nc - 1; k++) {
+      const a = o + i * nc + k, c = a + nc;
+      if (rev) idx.push(a, a + 1, c, a + 1, c + 1, c); else idx.push(a, c, a + 1, a + 1, c, c + 1);
     }
-  }
+  };
+  for (let b = 0; b < 2; b++) { const o = b * SURF_BN; sheet(o, SURF_BC, false); sheet(o + NL, SURF_BC, true); sheet(o + 2 * NL, SURF_BS, false); sheet(o + 2 * NL + NS, SURF_BS, true); }
+  const nv = 2 * SURF_BN;
   g.setIndex(idx);
   for (const n of ['position', 'normal', 'color']) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage));
   return g;
@@ -22168,6 +22176,7 @@ function surfLipOver(o, x) {
   return best;
 }
 const _brT = new Float32Array(SURF_BA * SURF_BC * 3), _brNo = new Float32Array(SURF_BA * SURF_BC * 3), _brCo = new Float32Array(SURF_BA * SURF_BC * 3), _brCi = new Float32Array(SURF_BA * SURF_BC * 3);
+const _bsT = new Float32Array(SURF_BA * SURF_BS * 3), _bsNo = new Float32Array(SURF_BA * SURF_BS * 3), _bsC = new Float32Array(SURF_BA * SURF_BS * 3);
 const _brS = [];
 for (let i = 0; i < SURF_BA; i++) _brS.push({ h: new Float32Array(SURF_BX), c: new Float32Array(8) });
 // Each frame: for each stretch near enough to see, the run of it that's barrelling now, as a sheet of SURF_BA sections
@@ -22179,23 +22188,30 @@ function surfBarrels(BR, t) {
   const F = h._frame || (h._frame = beachFrame(h)), cl = F.C.dot(F.L), cp = camera.position;
   const camM = cp.x * F.L.x + cp.z * F.L.z - cl, camS = (cp.x - F.C.x) * F.O.x + (cp.z - F.C.z) * F.O.z;
   const G = Lm.geometry, P = G.attributes.position.array, N = G.attributes.normal.array, C = G.attributes.color.array;
-  const per = SURF_BA * SURF_BC * 3;
+  const per = SURF_BA * SURF_BC * 3, perS = SURF_BA * SURF_BS * 3;
+  // which of a sheet's two copies faces out depends on which way the barrel runs: try the first, swap if it's wrong
+  const flipOf = (T, No, nc) => {
+    const i = SURF_BA >> 1, k = nc >> 1, a = (i * nc + k) * 3, c = a + nc * 3, a1 = a + 3;
+    const ex = T[c] - T[a], ey = T[c + 1] - T[a + 1], ez = T[c + 2] - T[a + 2];
+    const fx = T[a1] - T[a], fy = T[a1 + 1] - T[a + 1], fz = T[a1 + 2] - T[a + 2];
+    return ((ey * fz - ez * fy) * No[a] + (ez * fx - ex * fz) * No[a + 1] + (ex * fy - ey * fx) * No[a + 2]) < 0;
+  };
+  const put = (o, n, T, No, Co, Ci, flip) => {
+    const oo = o + (flip ? n : 0), oi = o + (flip ? 0 : n);
+    P.set(T, oo); P.set(T, oi); N.set(No, oo); C.set(Co, oo); C.set(Ci, oi);
+    for (let j = 0; j < n; j++) N[oi + j] = -No[j];
+  };
   let any = false;
   for (let b = 0; b < SURF_BRL.length; b++) {
-    const sec = SURF_BRL[b], o0 = b * 2 * per;
-    let ok = false;
-    if (Math.abs(camM - (sec.m0 + sec.m1) / 2) < 400 && camS < 800) ok = surfBarrelBuild(F, sec, t);
-    if (!ok) { P.fill(0, o0, o0 + 2 * per); continue; }
+    const sec = SURF_BRL[b], o0 = b * SURF_BN * 3;
+    let xt = 0;
+    if (Math.abs(camM - (sec.m0 + sec.m1) / 2) < 400 && camS < 800) xt = surfBarrelBuild(F, sec, t);
+    if (!xt) { P.fill(0, o0, o0 + SURF_BN * 3); continue; }
     any = true;
-    // which of the two copies faces up and out depends on which way the barrel runs: try the first, swap if it's wrong
-    const i = SURF_BA >> 1, k = SURF_BC >> 1, a = (i * SURF_BC + k) * 3, c = a + SURF_BC * 3, a1 = a + 3;
-    const ex = _brT[c] - _brT[a], ey = _brT[c + 1] - _brT[a + 1], ez = _brT[c + 2] - _brT[a + 2];
-    const fx = _brT[a1] - _brT[a], fy = _brT[a1 + 1] - _brT[a + 1], fz = _brT[a1 + 2] - _brT[a + 2];
-    const flip = ((ey * fz - ez * fy) * _brNo[a] + (ez * fx - ex * fz) * _brNo[a + 1] + (ex * fy - ey * fx) * _brNo[a + 2]) < 0;
-    const oo = o0 + (flip ? per : 0), oi = o0 + (flip ? 0 : per);
-    P.set(_brT, oo); P.set(_brT, oi);
-    N.set(_brNo, oo); C.set(_brCo, oo); C.set(_brCi, oi);
-    for (let j = 0; j < per; j++) N[oi + j] = -_brNo[j];
+    put(o0, per, _brT, _brNo, _brCo, _brCi, flipOf(_brT, _brNo, SURF_BC));
+    put(o0 + 2 * per, perS, _bsT, _bsNo, _bsC, _bsC, flipOf(_bsT, _bsNo, SURF_BS));
+    // (and the sea's own white water where it lands: how far ahead of the crest that is, along this stretch)
+    _beachBrlX.value.setComponent(sec.m0 > ISLE.ch ? 0 : 1, xt);
   }
   G.attributes.position.needsUpdate = G.attributes.normal.needsUpdate = G.attributes.color.needsUpdate = true;
   Lm.visible = any;
@@ -22211,7 +22227,7 @@ function surfBarrelBuild(F, sec, t) {
     else if (run) { if (!best || run.b - run.a > best.b - best.a) best = run; run = null; }
   }
   if (run && (!best || run.b - run.a > best.b - best.a)) best = run;
-  if (!best || best.b - best.a < 2) return false;
+  if (!best || best.b - best.a < 2) return 0;
   const ma = best.a - 1.5, mb = best.b + 1.5;
   for (let i = 0; i < SURF_BA; i++) {
     const S = surfLipAt(F, ma + (mb - ma) * i / (SURF_BA - 1), t, _brS[i]);
@@ -22225,8 +22241,28 @@ function surfBarrelBuild(F, sec, t) {
       S.c.fill(0); S.c[1] = S.c[3] = S.c[5] = S.c[7] = hh; S.lo = hh; S.thr = 0; S.xr = 0;
     }
   }
+  let xs = 0, ws = 0;
   for (let i = 0; i < SURF_BA; i++) {
     const S = _brS[i], um = S.thr;
+    if (S.ok) { xs += S.xt * S.thr; ws += S.thr; }
+    // where it lands, white water thrown up in a mound, bursting as it hits and settling as the tube comes down
+    const sp = S.ok ? swellSm(0.6, 1.0, S.thr) : 0, rag = 0.75 + 0.25 * Math.sin(i * 2.3 + t * 3.1) + 0.12 * Math.sin(i * 5.1 - t * 4.7);
+    const hh = S.ok ? S.H * sp * (0.36 - 0.2 * S.col) * rag : 0, hw = S.ok ? sp * (1.5 + 0.8 * S.col) : 0, xc = S.ok ? S.xt + 0.35 : 0;
+    for (let k = 0; k < SURF_BS; k++) {
+      const ph = Math.PI * k / (SURF_BS - 1), cph = Math.cos(ph), sph = Math.sin(ph), x = xc - hw * cph, j = (i * SURF_BS + k) * 3;
+      let y;
+      if (S.ok) {
+        const jf = Math.min(SURF_BX - 1, Math.max(0, x + SURF_BX0)), j0 = Math.min(SURF_BX - 2, Math.floor(jf)), u = jf - j0;
+        y = S.h[j0] + (S.h[j0 + 1] - S.h[j0]) * u + 0.05 + hh * sph * (1 + 0.2 * Math.sin(ph * 3 + i * 1.7 + t * 5.3));
+      } else y = S.c[1];
+      _bsT[j] = S.qx + S.nx * x; _bsT[j + 1] = y; _bsT[j + 2] = S.qz + S.nz * x;
+      let nx = -hh * cph, ny = hw * sph; const l = Math.hypot(nx, ny); if (l > 1e-6) { nx /= l; ny /= l; } else { nx = 0; ny = 1; }
+      _bsNo[j] = S.nx * nx; _bsNo[j + 1] = ny; _bsNo[j + 2] = S.nz * nx;
+      // matte and churned (lit a little past white so its shade stays light, as foam's does), a little blue-grey at
+      // its foot in the water
+      const w = 1.12 + 0.12 * sph - 0.16 * (1 - sph) + 0.09 * Math.sin(i * 3.7 + k * 2.3 + t * 4.1);
+      _bsC[j] = w * 0.96; _bsC[j + 1] = w; _bsC[j + 2] = w * 1.01;
+    }
     for (let k = 0; k < SURF_BC; k++) {
       const u = um * k / (SURF_BC - 1), j = (i * SURF_BC + k) * 3;
       surfLipPt(S, u, _bp);
@@ -22244,7 +22280,7 @@ function surfBarrelBuild(F, sec, t) {
       _brCi[j] = 2.5 + r1 + (0.88 - r1) * foam; _brCi[j + 1] = 2.5 + g1 + (0.92 - g1) * foam; _brCi[j + 2] = 2.5 + b1 + (0.92 - b1) * foam;
     }
   }
-  return true;
+  return ws > 0 ? Math.max(0.5, xs / ws) : 0.5;      // (how far ahead of the crest it's landing, on average: never 0, that's none)
 }
 
 /* ── The view from astern ──
@@ -22489,7 +22525,7 @@ const BEACH_HOLE_FRAG = [
   'uniform float uDepth; uniform float uKind; uniform float uComic; uniform float uGround; uniform vec4 uBld;',
   'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms; uniform vec4 uCrabG; uniform vec4 uCrSh[ 48 ]; uniform vec4 uCrShB; uniform vec4 uCrShC[ 16 ];',
   'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
-  'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ];',
+  'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ]; uniform vec2 uBrlX;',
   'uniform vec3 uStone; uniform vec3 uInk;',
   'varying vec3 vWorld; varying vec3 vC; varying vec3 vN; varying vec3 vT; varying vec3 vB;',
   ATMO_GLSL,
@@ -22715,6 +22751,11 @@ const BEACH_HOLE_FRAG = [
   'float swPb( float m ) { return 0.415 * smoothstep( -66.0, 4.0, m ) - 0.98 * smoothstep( -160.0, -90.0, m ); }',
   'float swPbD( float m ) { float a = clamp( ( m + 66.0 ) / 70.0, 0.0, 1.0 ), b = clamp( ( m + 160.0 ) / 70.0, 0.0, 1.0 ); return ( 2.49 * a * ( 1.0 - a ) - 5.88 * b * ( 1.0 - b ) ) / 70.0; }',
   'float swPbF( float r, float rw ) { return 1.0 - smoothstep( rw + 20.0, rw + 80.0, r ); }',
+  // (how much it barrels at m: through the middle of each of those stretches; surfBrlK in JS)
+  'float swBrl( float m ) {',
+  '  float a = ( m + 66.0 ) / 70.0, b = ( m + 160.0 ) / 70.0, k = a > 0.0 && a < 1.0 ? a : ( b > 0.0 && b < 1.0 ? b : 0.0 );',
+  '  return min( 1.0, 6.0 * k * ( 1.0 - k ) );',
+  '}',
   // the ray-march's schedule: where its j-th sample falls (nS steps from tA to tB, short close by, stretching out)
   'float swT( float j, float tA, float tB, float nS ) { return mix( tA, tB, pow( min( j / nS, 1.0 ), 1.6 ) ); }',
   'float swPsi( float r, float rw ) {',
@@ -23276,6 +23317,15 @@ const BEACH_HOLE_FRAG = [
   // (all of it dies away before the edge of this stretch: cut off there, the old foam trailing a broken wave out to sea ended in a straight line)
   '        float fade = 1.0 - smoothstep( rw + 12.0, rw + 25.0, rR );',
   '        float wf = ( crest * ( 0.3 + 0.7 * brkd ) + trl * ( 0.4 + 0.6 * tex ) ) * life * fade;',
+  // where a barrel's lip lands, ahead of the face: a burst of white water on the instant it hits, spreading as the curl
+  // closes, then filling in back to the crest as the whole tube comes down (the lip itself is drawn by surfBarrels)
+  '        float bk = swBrl( m );',
+  '        if ( bk > 0.0 ) {',
+  '          float k = Rc - rw, xl = m > -78.0 ? uBrlX.x : uBrlX.y, sw = max( 1.0 + 0.4 * max( 4.5 - k, 0.0 ), fw * 0.6 );',
+  '          float hit = bk * smoothstep( 5.6, 4.3, k ) * ( 1.0 - smoothstep( -3.0, -9.0, k ) ), xh = ( x + xl ) / sw;',
+  '          float fill = smoothstep( 1.0, -1.0, k ) * step( x, 0.0 ) * step( -xl - sw, x );',
+  '          wf = max( wf, hit * ( exp( -xh * xh ) * ( 0.6 + 0.4 * tex ) + fill * ( 0.35 + 0.55 * tex ) ) * fade );',
+  '        }',
   '        wf = max( wf, rflat * 0.32 * smoothstep( 0.45, 0.72, fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ) ) );',
   '        wf *= 1.0 - chan;',
   '        c *= 1.0 - 0.3 * face * fade * ( 1.0 - chan ) * dk;',
@@ -23697,7 +23747,7 @@ function blowBeachHole(h, kind) {
   if (hasBack) maxRFit = Math.min(maxRFit, backCap);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
       uBirth: { value: _beachTime.value }, uDepth: { value: kind === 'wall' ? WALL_THICKNESS + 0.02 : 0.5 },
       uKind: { value: kind === 'wall' ? 0 : 1 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() },
