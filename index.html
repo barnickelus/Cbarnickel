@@ -713,7 +713,7 @@ body { overscroll-behavior: none; }
 .crab-row label { font-size: 10px; line-height: 1.25; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
 .crab-row input[type=range] { width: 100%; height: 30px; margin: 0; accent-color: #e45a3e; touch-action: pan-y; }
 .crab-ends { grid-column: 2; display: flex; justify-content: space-between; margin-top: -5px; font-size: 9px; letter-spacing: 0.08em; color: var(--ink-dim); }
-.crab-row label b { display: block; font-weight: 600; color: #ffc6b4; letter-spacing: 0.06em; margin-top: 2px; }
+.crab-row label b { display: block; font-weight: 600; color: #ffc6b4; letter-spacing: 0.06em; margin-top: 2px; text-transform: none; white-space: nowrap; }
 .crab-wind-box { display: flex; align-items: center; gap: 10px; }
 .crab-dial { width: 112px; height: 112px; flex: none; cursor: grab; touch-action: none; border-radius: 50%; -webkit-tap-highlight-color: transparent; outline: none; }
 .crab-dial:focus-visible { box-shadow: 0 0 0 2px #f08a6c; }
@@ -1694,10 +1694,12 @@ body { overscroll-behavior: none; }
 <div class="crab-panel" id="crab-panel" aria-hidden="true" role="dialog" aria-label="The weather crab">
   <div class="sea-head"><span>&#10022; The weather crab <small id="crab-sub">while you hold it, the sky is yours</small></span><button class="sk-btn" id="crab-close" aria-label="Put the crab down">&#10005;</button></div>
   <div class="crab-presets" id="crab-presets"></div>
-  <div class="crab-row"><label for="crab-sun">Sun</label><input type="range" id="crab-sun" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>High</span><span>Low &amp; golden</span></div></div>
+  <div class="crab-row"><label for="crab-time">Time <b id="crab-time-v">15:45</b></label><input type="range" id="crab-time" min="0" max="24" step="0.25" value="15.75"><div class="crab-ends"><span>Midnight</span><span>Noon</span><span>Midnight</span></div></div>
   <div class="crab-row"><label for="crab-cloud">Cloud</label><input type="range" id="crab-cloud" min="0" max="1" step="0.01" value="0.3"><div class="crab-ends"><span>Clear</span><span>Overcast</span></div></div>
   <div class="crab-row"><label for="crab-haze">Haze</label><input type="range" id="crab-haze" min="0.5" max="3" step="0.01" value="1"><div class="crab-ends"><span>Crisp</span><span>Sea mist</span></div></div>
-  <div class="crab-row"><label for="crab-wind">Wind <b id="crab-wind-kn">15 kn</b></label><input type="range" id="crab-wind" min="0.2" max="2" step="0.01" value="1"><div class="crab-ends"><span>Calm</span><span>Gale &amp; big swell</span></div></div>
+  <div class="crab-row"><label for="crab-rain">Rain <b id="crab-rain-v">dry</b></label><input type="range" id="crab-rain" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>Dry</span><span>Downpour</span></div></div>
+  <div class="crab-row"><label for="crab-temp">Temp <b id="crab-temp-v">24°C · 75°F</b></label><input type="range" id="crab-temp" min="-12" max="46" step="1" value="24"><div class="crab-ends"><span>Snow</span><span>Steam</span></div></div>
+  <div class="crab-row"><label for="crab-wind">Wind <b id="crab-wind-kn">15 kn</b></label><input type="range" id="crab-wind" min="0.2" max="2" step="0.01" value="1"><div class="crab-ends"><span>Calm</span><span>Gale</span></div></div>
   <div class="crab-row crab-wrow"><label>Wind from</label>
     <div class="crab-wind-box">
       <div class="crab-dial" id="crab-dial" role="slider" tabindex="0" aria-label="Wind direction: the bearing it blows from" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
@@ -1712,6 +1714,7 @@ body { overscroll-behavior: none; }
       <div class="crab-dial-txt"><span id="crab-dial-txt">from 090° E</span><span id="crab-sail" class="crab-sail"></span></div>
     </div>
   </div>
+  <div class="crab-row"><label for="crab-swell">Swell <b id="crab-swell-v">4.4 m</b></label><input type="range" id="crab-swell" min="0.3" max="1.5" step="0.01" value="1"><div class="crab-ends"><span>Flat</span><span>Huge</span></div></div>
   <div class="crab-row"><label for="crab-squall">Squall</label><input type="range" id="crab-squall" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>None</span><span>On the horizon</span></div></div>
   <div class="crab-btns"><button class="sk-btn sk-txt crab-keep" id="crab-keep">&#10022; Keep it with you</button><button class="sk-btn sk-txt crab-drop" id="crab-drop">Put the crab down</button></div>
 </div>
@@ -13680,15 +13683,25 @@ const _beachFish = { value: Array.from({ length: 6 }, _far4) };
 // state), golden (a low warm sun); and the cloud deck's drift in metres, a squall's bearing and how strong it is
 const _beachAtmo = { value: new THREE.Vector4(1, 0.3, 1, 0) };
 const _beachAtmoB = { value: new THREE.Vector4(0, 0, 0, 0) };
+// ... the light the shading takes (the sun by day, the full moon by night, never lower than 4° up: xyz, and 1 when
+// it is the moon); the sun where it truly stands (xyz, below the horizon at night) and how dark the night is (the
+// stars); the moon (xyz, and how plainly its disc shows); the swell's size, the rain, the snow lying on the sand and
+// the steam off the sea; and the exposure (rgb: how much light there is, its tint) and how wet the sand is
+const _beachSunL = { value: new THREE.Vector4(0.348, 0.497, -0.795, 0) };
+const _beachSunT = { value: new THREE.Vector4(0.348, 0.497, -0.795, 0) };
+const _beachMoon = { value: new THREE.Vector4(0, -1, 0, 0) };
+const _beachAtmoC = { value: new THREE.Vector4(1, 0, 0, 0) };
+const _beachExpo = { value: new THREE.Vector4(1, 1, 1, 0) };
 // ... and what follows from them, worked out once a frame here rather than in every pixel (updateAtmo):
 // the air colour and how much the sun is veiled; the zenith colour and the sun glow's strength; the sun's colour
 // and how much of it an overcast lets through
-const ATMO_U = { uAtmo: _beachAtmo, uAtmoB: _beachAtmoB, uAirV: { value: new THREE.Vector4(0.68, 0.79, 0.89, 1) },
+const ATMO_U = { uAtmo: _beachAtmo, uAtmoB: _beachAtmoB, uSunL: _beachSunL, uSunT: _beachSunT, uMoon: _beachMoon, uAtmoC: _beachAtmoC, uExpo: _beachExpo, uAirV: { value: new THREE.Vector4(0.68, 0.79, 0.89, 1) },
   uZenG: { value: new THREE.Vector4(0.16, 0.38, 0.74, 0.28) }, uSunCK: { value: new THREE.Vector4(1, 0.93, 0.8, 1) } };
 // One block of GLSL both shaders share, so the sand, the sea, the sky and the stone all sit in the same air.
 // (They each declare uComic; plain ASCII and no apostrophes, it is also spliced into the beach shader.)
 const ATMO_GLSL = [
   'uniform vec4 uAtmo; uniform vec4 uAtmoB; uniform vec4 uAirV; uniform vec4 uZenG; uniform vec4 uSunCK;',
+  'uniform vec4 uSunL; uniform vec4 uSunT; uniform vec4 uMoon; uniform vec4 uAtmoC; uniform vec4 uExpo;',
   'float atH( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }',
   'float atN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );',
   '  return mix( mix( atH( i ), atH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( atH( i + vec2( 0.0, 1.0 ) ), atH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }',
@@ -13729,7 +13742,9 @@ const ATMO_GLSL = [
   '  return ( 1.0 - exp( -tau * 0.55 ) ) * smoothstep( -0.02, 0.0, rd.y );',
   '}',
   // the grade: golden light warms everything, cloud and mist lay the colours flatter, clear air is a touch crisper
+  // (first how much light there is: all of it by day, less at dusk, moonlight at night)
   'vec3 atmoGrade( vec3 c ) {',
+  '  c *= uExpo.rgb;',
   '  if ( uComic > 0.5 ) return c;',
   '  float l = dot( c, vec3( 0.299, 0.587, 0.114 ) );',
   '  c *= mix( vec3( 1.0 ), vec3( 1.10, 0.97, 0.84 ), uAtmo.w );',
@@ -15748,7 +15763,7 @@ ${ATMO_GLSL}
       }
       vec3 tl = uLamp - vWp; float dl = length( tl );
       lit = mix( vec3( 0.44, 0.35, 0.27 ), vec3( 0.58, 0.62, 0.68 ), 0.5 + 0.5 * n.y ) * 0.66
-          + vec3( 1.0, 0.7, 0.4 ) * ( 0.35 + 0.65 * max( dot( n, tl / max( dl, 0.001 ) ), 0.0 ) ) * 0.6 / ( 1.0 + dl * dl * 1.4 )
+          + vec3( 1.0, 0.7, 0.4 ) * ( 0.35 + 0.65 * max( dot( n, tl / max( dl, 0.001 ) ), 0.0 ) ) * 0.6 / ( 1.0 + dl * dl * 1.4 ) / max( uExpo.rgb, vec3( 0.25 ) )
           + sunC * ndl * min( sun, 1.0 ) * 0.95 * sk;
     }
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
@@ -15757,12 +15772,16 @@ ${ATMO_GLSL}
     vec3 vc = vCol; bool em = vc.r > 4.0, gl = !em && vc.r > 2.0;
     if ( em ) vc -= 5.0; else if ( gl ) vc -= 2.5;
     vec3 c = diffuse * tx.rgb * vc * lit;
-    if ( em ) c = vc * ( 0.8 + 0.45 * uGlow );
+    // (a light keeps its brightness in the dusk and the dark, when the grade takes the daylight down)
+    if ( em ) c = vc * ( 0.8 + 0.45 * uGlow ) / max( uExpo.rgb, vec3( 0.2 ) );
     if ( gl ) {
       vec3 vd = normalize( cameraPosition - vWp ), hv = normalize( vd + uSun );
       float sp = pow( max( dot( n, hv ), 0.0 ), 70.0 ), fr = pow( 1.0 - max( dot( n, vd ), 0.0 ), 3.0 );
       c += sunC * sp * 1.8 * sk + atmoAir() * fr * 0.3 + vc * ( 0.12 + 0.16 * uGlow );
     }
+    // snow lying on whatever faces the sky out of doors (not on the wet and glossy, nor on a light)
+    if ( uAtmoC.z > 0.0 && uInside < 0.5 && !em && !gl )
+      c = mix( c, vec3( 0.9, 0.92, 0.95 ) * lit, uAtmoC.z * smoothstep( 0.55, 0.85, n.y ) * smoothstep( 0.3, 0.6, uAtmoC.z + 0.35 * vn2( vWp.xz * 3.0 ) - 0.1 ) );
     if ( uWeather > 0.0 && uComic < 0.5 ) {
       // weathered by the sea air: damp and sandy grime at the foot, rain streaks run down from the ledges, pale salt bloom in patches
       float hz = vWp.x + vWp.z;
@@ -16555,7 +16574,7 @@ function isleZone(s, l, cl) {
 // each crest arrives just as the surf there breaks; down the pass it runs on,
 // dying away into the lagoon. Its height above the still sea at (s, l), and how
 // big it runs today (the sea state).
-function swellAm() { return 1.9 * (0.55 + 0.45 * _beachAtmo.value.z); }
+function swellAm() { return 1.9 * _beachAtmoC.value.x; }   // (the swell's size: the wind's, or the crab's)
 function swellSm(a, b, x) { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }
 // Either side of the pass the reef runs out across the swell at an angle: each crest meets it first at the far end of
 // that stretch and breaks along it toward the pass, peeling at about the pace you ride it (the shader's swPb). Each
@@ -18926,7 +18945,10 @@ function setupSeaUI() {
    cloud deck's drift, a squall's bearing and strength). Left alone the weather changes by itself, over minutes:
    clear spells, haze, clouds building until a squall walks along the horizon, and clearing again. Or pick a sky
    (the button by the chart, or K): Clear, Golden hour (the sun sinks and every shadow lengthens), Sea mist, Squall.
-   Changes ease in over a few seconds. Nothing here costs a frame: one vector eased toward its target. */
+   The weather crab's holder sets it all by hand, and more: the time of day (the sun goes round the sky, sets out
+   to sea, and the night comes on with the stars and a full moon), rain (or snow, if it's cold enough; steam off the
+   sea if it's hot), and the size of the swell. Changes ease in over a few seconds. Nothing here costs a frame:
+   a few numbers eased toward their targets. */
 const SKY_MODES = [
   { id: 'auto', name: 'Changing weather', icon: '⛅' },
   { id: 'clear', name: 'Clear', icon: '☀︎', a: [0.55, 0.12, 0.8, 0], sq: 0 },
@@ -18934,13 +18956,23 @@ const SKY_MODES = [
   { id: 'mist', name: 'Sea mist', icon: '≈', a: [2.8, 0.5, 0.45, 0], sq: 0 },
   { id: 'squall', name: 'Squall', icon: '☂︎', a: [1.35, 0.9, 1.7, 0], sq: 1 },
   // the weather crab's: whatever its holder sets (kept on this device); the sky button passes it by
-  { id: 'crab', name: 'Crab’s weather', icon: '✦', a: [1.0, 0.3, 1.0, 0], sq: 0 },
+  { id: 'crab', name: 'Crab’s weather', icon: '✦', a: [1.0, 0.3, 1.0, 0], sq: 0, h: 15.75, rain: 0, temp: 24 },
 ];
+// (the time of day each of the others stands nearest: the hour the crab's clock starts from when you take it over)
+const SKY_H0 = 15.75, SKY_HG = 17;
 try { const v = JSON.parse(localStorage.getItem('tiki-sky-crab-v1') || 'null'); const m = SKY_MODES[SKY_MODES.length - 1];
-  if (v && Array.isArray(v.a) && v.a.length === 4 && v.a.every(Number.isFinite)) { m.a = v.a; m.sq = Math.max(0, Math.min(1, +v.sq || 0)); }
-  if (v && Number.isFinite(v.dir)) m.dir = v.dir; } catch (e) {}
+  if (v && Array.isArray(v.a) && v.a.length === 4 && v.a.every(Number.isFinite)) { m.a = v.a; m.sq = Math.max(0, Math.min(1, +v.sq || 0)); if (m.a[3] > 0.5) m.h = SKY_HG; }
+  if (v && Number.isFinite(v.dir)) m.dir = v.dir;
+  if (v && Number.isFinite(v.h)) m.h = ((v.h % 24) + 24) % 24;
+  if (v && Number.isFinite(v.rain)) m.rain = Math.max(0, Math.min(1, v.rain));
+  if (v && Number.isFinite(v.temp)) m.temp = Math.max(-12, Math.min(46, v.temp));
+  if (v && Number.isFinite(v.sw)) m.sw = Math.max(0.3, Math.min(1.5, v.sw)); } catch (e) {}
 // (t0: each visit starts in a fair spell, a little different each time, and the clouds build from there)
-const SKY = { mode: 0, t0: -140 + Math.random() * 120, sunW: -1, sq: 0, tgt: new THREE.Vector4(), shown: '' };
+const SKY = { mode: 0, t0: -140 + Math.random() * 120, sunW: -1, sq: 0, tgt: new THREE.Vector4(), shown: '',
+  // the rest of the crab's weather, set (tx) and as it is now: the hour (null: the sky's own sun), rain, the
+  // temperature (°C), the swell (1: a fair day's); the sun and the moon; snow lying, wet sand, steam
+  tx: { h: null, rain: 0, temp: 24, sw: null }, sun: new THREE.Vector3(), moon: new THREE.Vector3(0, -1, 0), sunOn: false,
+  rain: 0, temp: 24, sw: 1, snow: 0, wet: 0, steam: 0, init: false, el: 30 };
 try { const i = SKY_MODES.findIndex(m => m.id === localStorage.getItem('tiki-sky-v1')); if (i >= 0) SKY.mode = i; } catch (e) {}
 // The wind's direction: the bearing it blows from (radians: 0 from the north, pi/2 from the east; world). Left alone
 // it blows along the shore and a little off the sea, and wanders a few degrees either way over the minutes; the
@@ -18958,18 +18990,50 @@ function windFromText(b) {
   const d = ((b * 180 / Math.PI) % 360 + 360) % 360;
   return Math.round(d).toString().padStart(3, '0') + '° ' + COMPASS16[Math.round(d / 22.5) % 16];
 }
-// Where the sun stands for the meshes (the beach shader works it out the same way): low at golden hour
-function setExtSun() {
+// Where the sun stands, left to itself: along the shore from the breach and a little out to sea, low at golden hour
+function skySunOwn(w, out) {
   const F = arsenal.sunF;
-  if (!F) return;
-  const w = _beachAtmo.value.w;
-  EXT_SUN.value.copy(F.O).multiplyScalar(0.35).addScaledVector(F.L, 0.8).add(_arsV3.set(0, 0.5 - 0.32 * w, 0)).normalize();
-  SKY.sunW = w;
+  if (!F) return out.copy(_beachSunT.value);
+  return out.copy(F.O).multiplyScalar(0.35).addScaledVector(F.L, 0.8).add(_arsV3.set(0, 0.5 - 0.32 * w, 0)).normalize();
 }
+// (a new breach to look out of: the sun goes straight to its place there)
+function setExtSun() { SKY.sunOn = false; }
+// ... and on the crab's clock: a tropical island's sky, a little south of the line, so the sun passes to the north at
+// noon, 66° up; it comes up out of the hills a little north of east, and goes down a little north of west, out to sea
+// (the beach looks west). The moon is full: it rises as the sun sets and stands where the sun stood at noon. The
+// directions are the chart's (east, north), turned into the world's (the world beyond the mirror runs the other way).
+const SUN_LAT = -17.5 * Math.PI / 180, SUN_DEC = 6 * Math.PI / 180;
+function skyPath(hr, dec, out) {
+  const h = (hr - 12) * Math.PI / 12, cd = Math.cos(dec), sl = Math.sin(SUN_LAT), cl = Math.cos(SUN_LAT), sd = Math.sin(dec);
+  const q = cd * Math.cos(h), w = cd * Math.sin(h);
+  const n = -sl * q + cl * sd, u = cl * q + sl * sd, e = -w;
+  return out.set(e * (worldRoot && worldRoot.scale.x < 0 ? -1 : 1), u, -n);
+}
+const skyElev = (hr) => Math.asin(Math.max(-1, Math.min(1, skyPath(hr, SUN_DEC, _arsV3).y))) * 180 / Math.PI;
+// how golden the light is with the sun that high (degrees): all of it low down and through the dusk, none by day
+const skyGolden = (el) => (1 - THREE.MathUtils.smoothstep(el, 10, 28)) * THREE.MathUtils.smoothstep(el, -10, -3);
+// how cold or hot it has to be: snow below about freezing (sleet about it), steam off the sea past 35°
+const skySnowF = (T) => 1 - THREE.MathUtils.smoothstep(T, -1, 1.5);
+const skySteamF = (T, rain) => THREE.MathUtils.smoothstep(T, 33, 45) * (0.45 + 0.55 * rain);
+function skyHourText(h) { h = ((h % 24) + 24) % 24; const m = Math.round(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
 function skyTarget(t) {
-  const m = SKY_MODES[SKY.mode], T = SKY.tgt;
+  const m = SKY_MODES[SKY.mode], T = SKY.tgt, X = SKY.tx;
   WIND.tgt = m.a ? (m.dir !== undefined ? m.dir : windDefault()) : windDefault(t);
-  if (m.a) { T.fromArray(m.a); return m.sq; }
+  const crab = m.id === 'crab';
+  X.h = crab ? (Number.isFinite(m.h) ? m.h : SKY_H0) : null;
+  X.rain = crab ? m.rain || 0 : 0; X.temp = crab && Number.isFinite(m.temp) ? m.temp : 24; X.sw = crab && Number.isFinite(m.sw) ? m.sw : null;
+  if (m.a) {
+    T.fromArray(m.a);
+    if (crab) {
+      // the crab's: the hour sets the sun, and how golden it is; rain greys the sky over and thickens the air (snow
+      // more so), and steam off the sea lies on it in a haze
+      T.w = skyGolden(skyElev(X.h));
+      const r = X.rain, sn = skySnowF(X.temp);
+      T.y += (1 - T.y) * 0.55 * r;
+      T.x = Math.min(3.6, T.x + r * (0.7 + 0.6 * sn) + 1.3 * skySteamF(X.temp, r));
+    }
+    return m.sq;
+  }
   // changing by itself: slow, incommensurate swells in the haze, the cloud and the wind; a squall at the cloudiest
   const u = t + SKY.t0;
   const cover = 0.38 + 0.26 * Math.sin(u / 211 - 1.2) + 0.1 * Math.sin(u / 83 + 0.5);
@@ -18997,8 +19061,42 @@ function updateAtmo(dt, t) {
     B.z = Math.atan2(dz, dx) + 0.25 * Math.sin((t + SKY.t0) / 300);
   }
   B.w = SKY.sq;
+  // the rest of the crab's weather eases in the same way: the rain, the temperature, the swell
+  const X = SKY.tx, ss = THREE.MathUtils.smoothstep, cl = (v) => Math.min(1, Math.max(0, v)), dtc = Math.min(dt, 0.25);
+  SKY.rain += (X.rain - SKY.rain) * k; SKY.temp += (X.temp - SKY.temp) * k;
+  SKY.sw += ((X.sw !== null ? X.sw : 0.55 + 0.45 * SKY.tgt.z) - SKY.sw) * k;
+  // snow settles on the sand while it snows (and lies there till it's warm enough to melt); rain wets it, and it
+  // dries slowly; steam comes off the sea when it's hot, more as the rain falls on it
+  const snowF = skySnowF(SKY.temp), wetT = SKY.rain * (1 - snowF) * (1 - 0.6 * ss(SKY.temp, 36, 46));
+  if (!SKY.init) { SKY.init = true; SKY.snow = X.rain > 0.05 && skySnowF(X.temp) > 0.5 ? 1 : 0; SKY.wet = wetT; }
+  if (SKY.rain * snowF > 0.02) SKY.snow = Math.min(1, SKY.snow + dtc * SKY.rain * snowF / 22);
+  else if (SKY.temp > 1) SKY.snow = Math.max(0, SKY.snow - dtc * (0.012 + 0.004 * (SKY.temp - 1) + 0.04 * SKY.rain));
+  SKY.wet += (wetT - SKY.wet) * Math.min(1, dtc / (wetT > SKY.wet ? 3 : 45));
+  SKY.steam = skySteamF(SKY.temp, SKY.rain);
+  // the sun: on the crab's clock, or where it stands by itself; it moves round to a new place rather than jumping
+  const sT = X.h !== null ? skyPath(X.h, SUN_DEC, _skyV) : skySunOwn(A.w, _skyV), S = SKY.sun;
+  if (!SKY.sunOn || S.dot(sT) < -0.98) { S.copy(sT); SKY.sunOn = true; } else S.lerp(sT, k).normalize();
+  const el = Math.asin(Math.max(-1, Math.min(1, S.y))) * 180 / Math.PI;
+  SKY.el = el;
+  skyPath((X.h !== null ? X.h : SKY_H0) + 12, -SUN_DEC, SKY.moon);
+  const mel = Math.asin(Math.max(-1, Math.min(1, SKY.moon.y))) * 180 / Math.PI;
+  // day and night: the sun's light goes as it sets, the dusk deepens to night, the full moon's light comes up
+  const sunI = ss(el, -1.5, 5), moonI = (1 - ss(el, -12, -5)) * ss(mel, -2, 8) * 0.9, isMoon = el < -3.5;
+  const night = 1 - ss(el, -14, -4), dusk = (1 - ss(el, -6, 3)) * (1 - night), low = 1 - ss(el, -1, 7);
+  const Ld = _skyL.copy(isMoon ? SKY.moon : S);
+  if (Ld.y < 0.07) { const hl = Math.hypot(Ld.x, Ld.z) || 1, kk = Math.sqrt(1 - 0.0049) / hl; Ld.x *= kk; Ld.z *= kk; Ld.y = 0.07; }
+  _beachSunL.value.set(Ld.x, Ld.y, Ld.z, isMoon ? 1 : 0);
+  EXT_SUN.value.copy(Ld);
+  _beachSunT.value.set(S.x, S.y, S.z, night);
+  _beachMoon.value.set(SKY.moon.x, SKY.moon.y, SKY.moon.z, (1 - ss(el, -7, -1)) * ss(mel, -1, 2));
+  _beachAtmoC.value.set(SKY.sw, SKY.rain * (1 - snowF), SKY.snow, SKY.steam);   // (the rain on the water: what falls as rain)
+  // how much light there is (all of it with the sun up, less at dusk, moonlight at night: bluer, and dimmer again
+  // under rain), and its tint with the cold (a touch blue) or the heat (a touch warm)
+  const ex = (0.24 + 0.76 * ss(el, -14, 10)) * (1 - 0.15 * SKY.rain), cold = 1 - ss(SKY.temp, -6, 10), hot = ss(SKY.temp, 30, 44);
+  _beachExpo.value.set(ex * (1 - 0.4 * night - 0.08 * dusk) * (1 - 0.04 * cold + 0.05 * hot),
+    ex * (1 - 0.22 * night - 0.04 * dusk) * (1 - 0.01 * cold),
+    ex * (1 + 0.15 * night + 0.06 * dusk) * (1 + 0.05 * cold - 0.07 * hot), SKY.wet);
   // (the GLSL these stand for: atmoAir, atmoVeil, the zenith and glow in skyCol, atmoSunC, atmoSunK)
-  const ss = THREE.MathUtils.smoothstep, cl = (v) => Math.min(1, Math.max(0, v));
   const air = ATMO_U.uAirV.value, zen = ATMO_U.uZenG.value, sc = ATMO_U.uSunCK.value;
   const hk = Math.min(0.65, Math.max(0, (A.x - 1) * 0.4)), ck = ss(A.y, 0.55, 1) * 0.6, gk = A.w * 0.55;
   air.set(0.68 + (0.80 - 0.68) * hk, 0.79 + (0.84 - 0.79) * hk, 0.89 + (0.87 - 0.89) * hk, 1);
@@ -19009,8 +19107,127 @@ function updateAtmo(dt, t) {
   const zx = 0.16 + 0.01 * A.w, zy = 0.38 - 0.08 * A.w, zz = 0.74 - 0.14 * A.w;
   zen.set(zx + (air.x - zx) * zk, zy + (air.y - zy) * zk, zz + (air.z - zz) * zk, 0.28 + 0.2 * A.w + 0.1 * cl(A.x - 1));
   sc.set(1, 0.93 - 0.23 * A.w, 0.8 - 0.38 * A.w, 1 - 0.6 * ss(A.y, 0.6, 1));
-  if (Math.abs(A.w - SKY.sunW) > 1e-4) setExtSun();
+  // (the sun right down on the sea goes red; the dusk sky deepens, violet at the horizon, and the night's is dark
+  // blue; the moon's light is a cold silver)
+  if (low > 0) sc.set(1, sc.y * (1 - 0.32 * low), sc.z * (1 - 0.55 * low), sc.w);
+  if (isMoon) sc.set(0.62, 0.72, 0.95, sc.w);
+  sc.w *= isMoon ? moonI : sunI;
+  if (dusk > 0 || night > 0) {
+    const mx = (v, x, y, z, f) => v.set(v.x + (x - v.x) * f, v.y + (y - v.y) * f, v.z + (z - v.z) * f, v.w);
+    mx(air, 0.66, 0.52, 0.6, dusk * 0.55); mx(air, 0.3, 0.36, 0.5, night);
+    mx(zen, 0.13, 0.2, 0.44, dusk * 0.8); mx(zen, 0.07, 0.11, 0.26, night);
+    zen.w *= (1 + 0.6 * dusk) * (1 - night);
+  }
   skyUI();
+  updatePrecip(dt);
+}
+const _skyV = new THREE.Vector3(), _skyL = new THREE.Vector3();
+
+/* Rain, snow and steam round you, out of doors. The rain and the snow: a box of streaks (or flakes) some twenty
+   metres across that goes where you go, each falling through it on its own slant with the wind, from its seed and
+   the time alone (the vertex shader works out where it is: a frame costs one draw and no uploads), and fading in and
+   out at the box's edges rather than popping. The steam: puffs that come up off the sea and the sand round you,
+   swelling and thinning as they climb. All of it made the first time any of it is wanted. */
+const PRECIP = { fall: null, steam: null, u: null };
+const PRECIP_N = 2400, STEAM_N = 80;
+const PRECIP_VERT = `
+  attribute vec2 aC; attribute vec4 aS;
+  uniform vec3 uCam; uniform vec3 uCamR; uniform vec3 uCamU; uniform float uTime; uniform float uAmt; uniform float uSnow;
+  uniform vec2 uWind; uniform float uKind; uniform float uSteam;
+  varying vec2 vUv; varying float vA; varying float vK; varying float vS;
+  void main() {
+    vUv = aC; vS = aS.w * 37.0;
+    vec3 P; float a;
+    if ( uKind < 0.5 ) {
+      // a drop or a flake (which, and whether it falls at all, by its seed)
+      float sn = step( fract( aS.w * 7.13 ), uSnow ), on = step( aS.w, uAmt );
+      vec3 sz = mix( vec3( 22.0, 13.0, 22.0 ), vec3( 16.0, 9.0, 16.0 ), sn );
+      vec3 vel = vec3( uWind.x, 0.0, uWind.y ) * mix( 0.55, 0.75, sn ) - vec3( 0.0, mix( 8.5, 1.1 + 0.4 * fract( aS.w * 3.1 ), sn ), 0.0 );
+      vec3 lo = uCam - sz * vec3( 0.5, 0.4, 0.5 );
+      vec3 q = mod( aS.xyz * sz + vel * uTime - lo, sz );
+      P = lo + q;
+      P.xz += sn * 0.3 * vec2( sin( uTime * 1.3 + aS.w * 40.0 ), cos( uTime * 1.1 + aS.w * 31.0 ) );
+      vec3 e = abs( q / sz - 0.5 ) * 2.0;
+      float d = length( P - uCam );
+      a = on * ( 1.0 - smoothstep( 0.75, 1.0, max( max( e.x, e.y ), e.z ) ) ) * smoothstep( 0.4, 1.2, d );
+      if ( sn > 0.5 ) {
+        float s = max( 0.022 + 0.02 * fract( aS.w * 13.7 ), d * 0.0012 );
+        P += ( uCamR * aC.x + uCamU * aC.y ) * s;
+        a *= 0.95 * min( 1.0, 0.03 / s );
+        vK = 1.0;
+      } else {
+        vec3 ax = normalize( vel ), sd = normalize( cross( ax, P - uCam ) + 1e-5 );
+        float w = max( 0.005, d * 0.0011 );
+        P += sd * aC.x * w + ax * aC.y * 0.42;
+        a *= 0.3 * min( 1.0, 0.007 / w );
+        vK = 0.0;
+      }
+    } else {
+      // a puff of steam, up off the sea or the sand round you, drifting downwind
+      float life = fract( uTime * 0.06 + aS.w );
+      vec2 sz = vec2( 38.0 ), lo = uCam.xz - sz * 0.5;
+      vec2 q = mod( aS.xz * sz + uWind * 0.3 * uTime - lo, sz );
+      P = vec3( lo.x + q.x, -0.3 + life * 5.5 + aS.y * 0.8, lo.y + q.y );
+      P += ( uCamR * aC.x + uCamU * aC.y * 1.5 ) * ( 1.4 + 3.2 * life );
+      vec2 e = abs( q / sz - 0.5 ) * 2.0;
+      a = sin( 3.1416 * life ) * step( fract( aS.w * 3.7 ), uSteam ) * ( 1.0 - smoothstep( 0.7, 1.0, max( e.x, e.y ) ) ) * 0.32 * smoothstep( 1.0, 3.0, length( P - uCam ) );
+      vK = 2.0;
+    }
+    vA = a;
+    gl_Position = projectionMatrix * viewMatrix * vec4( P, 1.0 );
+  }`;
+const PRECIP_FRAG = `
+  uniform vec3 uTint;
+  varying vec2 vUv; varying float vA; varying float vK; varying float vS;
+  void main() {
+    float r = dot( vUv, vUv ), a;
+    vec3 c;
+    if ( vK < 0.5 ) { a = ( 1.0 - vUv.x * vUv.x ) * ( 1.0 - vUv.y * vUv.y ); c = vec3( 0.8, 0.84, 0.9 ); }
+    else if ( vK < 1.5 ) { a = 1.0 - smoothstep( 0.3, 1.0, r ); c = vec3( 0.97, 0.98, 1.0 ); }
+    else { a = ( 1.0 - smoothstep( 0.0, 1.0, r ) ) * ( 0.7 + 0.3 * sin( vUv.x * 4.0 + vS ) * sin( vUv.y * 3.5 - vS * 1.3 ) ); c = vec3( 1.0 ); }
+    a *= vA;
+    if ( a < 0.003 ) discard;
+    gl_FragColor = vec4( c * uTint, a );
+  }`;
+function precipBuild() {
+  const U = PRECIP.u = { uCam: { value: new THREE.Vector3() }, uCamR: { value: new THREE.Vector3(1, 0, 0) }, uCamU: { value: new THREE.Vector3(0, 1, 0) },
+    uTime: { value: 0 }, uAmt: { value: 0 }, uSnow: { value: 0 }, uWind: { value: new THREE.Vector2() }, uSteam: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
+  const mk = (n, kind) => {
+    const g = new THREE.BufferGeometry(), C = new Float32Array(n * 8), Sd = new Float32Array(n * 16), I = new Uint16Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const sx = Math.random(), sy = Math.random(), sz = Math.random(), sw = Math.random();
+      C.set([-1, -1, 1, -1, 1, 1, -1, 1], i * 8);
+      for (let v = 0; v < 4; v++) Sd.set([sx, sy, sz, sw], (i * 4 + v) * 4);
+      I.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3));
+    g.setAttribute('aC', new THREE.BufferAttribute(C, 2)); g.setAttribute('aS', new THREE.BufferAttribute(Sd, 4));
+    g.setIndex(new THREE.BufferAttribute(I, 1));
+    const m = new THREE.ShaderMaterial({ uniforms: { ...U, uKind: { value: kind } }, vertexShader: PRECIP_VERT, fragmentShader: PRECIP_FRAG,
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });   // (it goes into the world, which beyond the mirror is turned inside out)
+    const o = new THREE.Mesh(g, m);
+    o.frustumCulled = false; o.renderOrder = 6; o.visible = false; o.name = kind ? 'steam' : 'precip';
+    scene.add(o);
+    return o;
+  };
+  PRECIP.fall = mk(PRECIP_N, 0); PRECIP.steam = mk(STEAM_N, 1);
+}
+function updatePrecip() {
+  const fa = SKY.rain, st = SKY.steam;
+  if (!PRECIP.fall) { if (fa < 0.005 && st < 0.005) return; precipBuild(); }
+  const BT = arsenal.boat, out = !!arsenal.outside && !(BT && BT.inside);
+  PRECIP.fall.visible = out && fa > 0.005; PRECIP.steam.visible = out && st > 0.005;
+  if (!PRECIP.fall.visible && !PRECIP.steam.visible) return;
+  const U = PRECIP.u, e = _beachExpo.value, sx = worldRoot && worldRoot.scale.x < 0 ? -1 : 1, v = windKnots() * 0.514;
+  camera.updateMatrixWorld();
+  U.uCam.value.copy(camera.position);
+  U.uCamR.value.setFromMatrixColumn(camera.matrixWorld, 0); U.uCamU.value.setFromMatrixColumn(camera.matrixWorld, 1);
+  U.uTime.value = _beachTime.value;
+  U.uAmt.value = Math.min(1, fa * 1.1); U.uSnow.value = skySnowF(SKY.temp); U.uSteam.value = st;
+  // (the way the wind blows: from its bearing toward the opposite one, in the chart's frame, turned into the world's)
+  U.uWind.value.set(-Math.sin(WIND.dir) * sx * v, Math.cos(WIND.dir) * v);
+  const lt = 0.72 + 0.28 * ATMO_U.uSunCK.value.w;
+  U.uTint.value.set(e.x * lt, e.y * lt, e.z * lt);
 }
 function skyUI() {
   const b = document.getElementById('sky-btn');
@@ -20346,7 +20563,7 @@ const _crC = Array.from({ length: 32 }, () => ({ x0: 0, z0: 0, x1: 0, z1: 0, n: 
 function crShadows(B, F, near) {
   const Bd = _beachCrShB.value;
   // the sun, as the beach shader has it
-  _crSun.set(0, 0.5 - 0.32 * _beachAtmo.value.w, 0).addScaledVector(F.O, 0.35).addScaledVector(F.L, 0.8).normalize();
+  _crSun.set(_beachSunL.value.x, _beachSunL.value.y, _beachSunL.value.z);
   const sy = Math.max(_crSun.y, 0.2), kx = _crSun.x / sy, kz = _crSun.z / sy;
   const cx = camera.position.x, cz = camera.position.z;
   let n = 0;
@@ -20849,10 +21066,38 @@ function crabButtons() {
   if (s) s.textContent = kept ? 'it’s with you: the sky and the wind are yours' : 'while you hold it, the sky is yours';
 }
 
-/* The panel the crab brings: the five presets the sky button steps through, and the weather by hand. Moving a
-   slider (or the wind's dial) makes it the crab's own weather (kept for next time); the sky eases toward it as it
-   does any other. The wind is the boat's: how hard it blows and where from set how fast she sails on each heading. */
-const CRAB_SLIDERS = [['crab-sun', 3], ['crab-cloud', 1], ['crab-haze', 0], ['crab-wind', 2]];
+/* The panel the crab brings: the five presets the sky button steps through, and the weather by hand: the time of
+   day (where the sun stands), cloud, haze, rain (snow when it's cold, steam off the sea when it's hot), the
+   temperature, the wind and the swell. Moving a slider (or the wind's dial) makes it the crab's own weather (kept
+   for next time); the sky eases toward it as it does any other. The wind is the boat's: how hard it blows and where
+   from set how fast she sails on each heading. */
+const CRAB_SLIDERS = [['crab-cloud', 1], ['crab-haze', 0], ['crab-wind', 2]];
+const CRAB_MORE = [['crab-time', 'h'], ['crab-rain', 'rain'], ['crab-temp', 'temp'], ['crab-swell', 'sw']];
+// what the crab's other sliders stand at for a sky that isn't its own (the nearest hour, dry, mild, the wind's swell)
+function crabMore(m) {
+  const A = m.a || [_beachAtmo.value.x, _beachAtmo.value.y, _beachAtmo.value.z, 0];
+  return { h: Number.isFinite(m.h) ? m.h : (m.id === 'golden' ? SKY_HG : SKY_H0), rain: m.rain || 0, temp: Number.isFinite(m.temp) ? m.temp : 24,
+    sw: Number.isFinite(m.sw) ? m.sw : 0.55 + 0.45 * A[2] };
+}
+// ... and how they read
+function crabRainText(r, T) {
+  if (r < 0.03) return 'dry';
+  const sn = skySnowF(T), w = r < 0.3 ? 0 : r < 0.7 ? 1 : 2;
+  const t = sn > 0.7 ? ['flurries', 'snow', 'blizzard'][w] : sn > 0.2 ? 'sleet' : ['drizzle', 'rain', 'downpour'][w];
+  return t + (skySteamF(T, r) > 0.3 ? ' · steam' : '');
+}
+function crabLabels() {
+  const v = (id) => { const s = document.getElementById(id); return s ? parseFloat(s.value) : 0; }, put = (id, t) => { const e = document.getElementById(id); if (e && e.textContent !== t) e.textContent = t; };
+  const h = v('crab-time'), r = v('crab-rain'), T = v('crab-temp'), sw = v('crab-swell');
+  put('crab-time-v', skyHourText(h));
+  put('crab-rain-v', crabRainText(r, T));
+  put('crab-temp-v', Math.round(T) + '°C · ' + Math.round(T * 1.8 + 32) + '°F');
+  const H = 2.6 * 1.9 * sw * 0.9;
+  put('crab-swell-v', H.toFixed(1) + ' m');
+  const ts = document.getElementById('crab-time'); if (ts) ts.setAttribute('aria-valuetext', skyHourText(h));
+  const ws = document.getElementById('crab-swell'); if (ws) ws.setAttribute('aria-valuetext', H.toFixed(1) + ' metre faces on the reef, ' + surfSizeWord(H));
+  const tt = document.getElementById('crab-temp'); if (tt) tt.setAttribute('aria-valuetext', Math.round(T) + ' degrees Celsius');
+}
 let _crabPanelOn = false, _crabSyncT = 0;
 function crabPanel(on) {
   _crabPanelOn = on;
@@ -20864,19 +21109,24 @@ function crabPanel(on) {
 function crabSkyIndex() { return SKY_MODES.findIndex(m => m.id === 'crab'); }
 // the sliders and the dial show the sky it's heading for (changing by itself: the sky as it is)
 function crabSync(force) {
-  const m = SKY_MODES[SKY.mode], A = m.a ? SKY.tgt : _beachAtmo.value, v = [A.x, A.y, A.z, A.w];
+  const m = SKY_MODES[SKY.mode], A = _beachAtmo.value, v = m.a || [A.x, A.y, A.z, A.w], X = crabMore(m);
   for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s && (force || document.activeElement !== s)) s.value = String(v[k]); }
+  for (const [id, k] of CRAB_MORE) { const s = document.getElementById(id); if (s && (force || document.activeElement !== s)) s.value = String(X[k]); }
+  crabLabels();
   const q = document.getElementById('crab-squall'); if (q && (force || document.activeElement !== q)) q.value = String(m.a ? m.sq : SKY.sq);
   for (const b of document.querySelectorAll('#crab-presets button')) b.classList.toggle('on', b.dataset.sky === m.id);
   if (!_crabDrag) crabDial(m.a ? (m.dir !== undefined ? m.dir : WIND.tgt) : WIND.dir);
 }
 function crabSave() {
   const m = SKY_MODES[crabSkyIndex()];
-  try { localStorage.setItem('tiki-sky-v1', 'crab'); localStorage.setItem('tiki-sky-crab-v1', JSON.stringify({ a: m.a, sq: m.sq, dir: m.dir })); } catch (e) {}
+  try { localStorage.setItem('tiki-sky-v1', 'crab'); localStorage.setItem('tiki-sky-crab-v1', JSON.stringify({ a: m.a, sq: m.sq, dir: m.dir, h: m.h, rain: m.rain, temp: m.temp, sw: m.sw })); } catch (e) {}
 }
 function crabSkyInput() {
   const i = crabSkyIndex(), m = SKY_MODES[i], a = [1, 0.3, 1, 0];
   for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s) a[k] = parseFloat(s.value); }
+  const was = { rain: m.rain || 0, temp: Number.isFinite(m.temp) ? m.temp : 24 };
+  for (const [id, k] of CRAB_MORE) { const s = document.getElementById(id); if (s) m[k] = parseFloat(s.value); }
+  crabLabels();
   const q = document.getElementById('crab-squall');
   // (the wind holds where it blows from now, until the dial turns it)
   if (SKY.mode !== i || m.dir === undefined) m.dir = WIND.tgt;
@@ -20887,6 +21137,11 @@ function crabSkyInput() {
   crabDial(m.dir);
   skyUI();
   if (m.sq > 0.6) toonReact(arsenal.birds, 'squall');
+  // (Tony and Vinny have something to say about it)
+  const snowNow = m.rain > 0.3 && skySnowF(m.temp) > 0.5, steamNow = skySteamF(m.temp, m.rain) > 0.4;
+  if (snowNow && !(was.rain > 0.3 && skySnowF(was.temp) > 0.5)) toonReact(arsenal.birds, 'snow');
+  else if (steamNow && !(skySteamF(was.temp, was.rain) > 0.4)) toonReact(arsenal.birds, 'steam');
+  else if (m.rain > 0.5 && was.rain <= 0.5 && !snowNow) toonReact(arsenal.birds, 'squall');
 }
 // the dial: where the wind blows from (the knob), and the way it blows (the arrow)
 let _crabDrag = false;
@@ -20948,7 +21203,7 @@ function setupCrabUI() {
       ps.appendChild(b);
     }
   }
-  for (const id of ['crab-sun', 'crab-cloud', 'crab-haze', 'crab-wind', 'crab-squall']) {
+  for (const id of ['crab-time', 'crab-cloud', 'crab-haze', 'crab-rain', 'crab-temp', 'crab-wind', 'crab-swell', 'crab-squall']) {
     const s = document.getElementById(id);
     if (!s) continue;
     s.addEventListener('input', (e) => { e.stopPropagation(); crabSkyInput(); });
@@ -21001,11 +21256,13 @@ const TOON_DEF = {
   tony: { sc: 1.25, neck: [0.04, 0.33], sh: [0.0, 0.29, 0.128], hip: [-0.005, 0.104, 0.055], home: -2.4, speed: 0.75, head: 0.32, name: 'Tony',
     greet: ['Ayy! How you doin’?', 'Nice day for it, huh?', 'Tony Gabbiano. Pleasure.', 'You like the hair? Takes an hour.'],
     self: ['Hey Vin, check out the beach!', 'Fries at twelve o’clock!', 'This island’s got class, Vinny.', 'Nice view, huh?', 'Now this is living.', 'Smell that? Coconut.'],
-    flee: ['Ayy, watch the hair!', 'Easy, easy!', 'BADA-WING!'], crab: ['Ayy, a lucky crab!', 'That crab’s got the glow, Vin!'], squall: ['Ayy, the hair! The hair!', 'Who ordered the rain?'] },
+    flee: ['Ayy, watch the hair!', 'Easy, easy!', 'BADA-WING!'], crab: ['Ayy, a lucky crab!', 'That crab’s got the glow, Vin!'], squall: ['Ayy, the hair! The hair!', 'Who ordered the rain?'],
+    snow: ['Snow? On the beach? Fuhgeddaboudit!', 'My feet, Vin! My feet!'], steam: ['It’s a sauna out here!', 'Ayy, the hair’s gonna frizz!'] },
   vinny: { sc: 1.2, neck: [0.03, 0.31], sh: [-0.005, 0.27, 0.117], hip: [0.0, 0.095, 0.05], home: 2.0, speed: 1.0, head: 0.3, name: 'Vinny',
     greet: ['Finders keepers.', 'You got anything shiny?', 'Watch it, wise guy.', 'Vinny Corvo. Don’t touch the token.'],
     self: ['I could get used to this.', 'Shiny stuff everywhere, Tony!', 'Keep your eyes peeled.', 'Watch it, wise guy.'],
-    flee: ['CAW-POW!', 'MY TOKEN!', 'Hands off!'], crab: ['Ooh, shiny! Finders keepers!', 'Gimme that crab!'], squall: ['Told ya. Crow weather.'] },
+    flee: ['CAW-POW!', 'MY TOKEN!', 'Hands off!'], crab: ['Ooh, shiny! Finders keepers!', 'Gimme that crab!'], squall: ['Told ya. Crow weather.'],
+    snow: ['Who turned off the boardwalk?', 'Fluffin’ up. Don’t look.'], steam: ['I’m cookin’ here!', 'Steam bath. Very classy.'] },
 };
 function makeToon(B, who) {
   const tony = who === 'tony', D = TOON_DEF[who];
@@ -22549,11 +22806,33 @@ const BEACH_HOLE_FRAG = [
   '  vec3 hor = atmoAir();',
   '  vec3 zen = uZenG.rgb;',
   '  vec3 c = y > 0.0 ? mix( hor, zen, pow( y, 0.5 ) ) : hor * 0.96;',
-  '  float sd = max( dot( rd, sun ), 0.0 );',
+  '  float sd = max( dot( rd, uSunT.xyz ), 0.0 );',
   '  c += ( vec3( 1.0, 0.72, 0.42 ) * pow( sd, 6.0 ) * uZenG.w + mix( vec3( 1.0, 0.9, 0.7 ), vec3( 1.0, 0.62, 0.3 ), gw ) * pow( sd, 90.0 ) * 0.6 ) * veil;',
   '  vec3 over = max( c - 0.82, 0.0 );',
   '  c = min( c, 0.82 ) + 0.15 * ( 1.0 - exp( -over / 0.15 ) );',
   '  c += mix( vec3( 1.0, 0.96, 0.88 ), vec3( 1.0, 0.78, 0.5 ), gw ) * smoothstep( 0.9988, 0.9995, sd ) * 1.6 * veil * veil;',
+  // at night the stars come out, and the full moon with a faint ring of light round it (put out of reach of the
+  // darkness the grade lays on everything, so they shine as they should)
+  '  if ( uSunT.w > 0.01 && y > 0.02 ) {',
+  '    vec2 sq = rd.xz / ( 1.0 + y ) * 260.0, si = floor( sq );',
+  '    float h = atH( si );',
+  '    if ( h > 0.982 ) {',
+  '      vec2 so = 0.2 + 0.6 * vec2( atH( si + 7.13 ), atH( si + 3.71 ) );',
+  '      float st = smoothstep( 0.17, 0.02, length( fract( sq ) - so ) ) * ( h - 0.982 ) / 0.018 * ( 0.7 + 0.3 * sin( uTime * 2.7 + h * 517.0 ) );',
+  '      c += vec3( 0.85, 0.9, 1.0 ) * st * smoothstep( 0.02, 0.25, y ) * uSunT.w * 1.4 / max( uExpo.rgb, vec3( 0.05 ) );',
+  '    }',
+  '  }',
+  '  if ( uMoon.w > 0.01 ) {',
+  '    float md = dot( rd, uMoon.xyz );',
+  '    if ( md > 0.99 ) {',
+  '      vec3 mt = normalize( cross( uMoon.xyz, vec3( 0.0, 1.0, 0.0 ) ) + 1e-4 ), mb = cross( mt, uMoon.xyz );',
+  '      vec2 mq = vec2( dot( rd, mt ), dot( rd, mb ) ) / 0.021;',
+  '      float mare = 0.82 + 0.18 * atN( mq * 2.2 + 3.0 ) - 0.12 * smoothstep( 0.45, 0.7, atN( mq * 1.3 + 9.0 ) );',
+  '      vec3 iex = uMoon.w / max( uExpo.rgb, vec3( 0.05 ) );',
+  '      c = mix( c, vec3( 0.97, 0.95, 0.88 ) * mare * 1.2 * iex, smoothstep( 1.0, 0.92, length( mq ) ) * uMoon.w );',
+  '      c += vec3( 0.55, 0.62, 0.75 ) * pow( md, 900.0 ) * 0.3 * iex;',
+  '    }',
+  '  }',
   // (no clouds within half a degree of the horizon, where they would not show: the air colour sampled there,
   // for every pixel of sand and sea, then skips the noise)
   '  if ( y > 0.008 ) {',
@@ -22562,7 +22841,7 @@ const BEACH_HOLE_FRAG = [
   '    float cov = smoothstep( lo, lo + 0.3, cl ) * smoothstep( 0.0, 0.12, y ) * ( 1.0 - 0.6 * clamp( ( uAtmo.x - 1.2 ) / 1.5, 0.0, 1.0 ) );',
   '    vec3 cc = mix( vec3( 0.64, 0.68, 0.74 ) * ( 1.0 - 0.32 * smoothstep( 0.5, 1.0, cv ) ), vec3( 1.0, 0.98, 0.95 ) * ( 1.0 - 0.2 * smoothstep( 0.6, 1.0, cv ) ), smoothstep( lo + 0.05, lo + 0.4, cl ) );',
   '    cc += vec3( 1.0, 0.8, 0.55 ) * pow( sd, 8.0 ) * ( 0.4 + 0.5 * gw ) * veil;',
-  '    cc = mix( cc, cc * vec3( 1.06, 0.84, 0.72 ), gw * 0.6 );',
+  '    cc = mix( cc, cc * vec3( 1.06, 0.84, 0.72 ), gw * 0.6 ) * ( 1.0 - 0.55 * uSunT.w );',
   '    c = mix( c, cc, cov * 0.9 );',
   '  }',
   // (far off: the rain fades into the haze before it reaches the sea, so the air colour taken just above the
@@ -22834,8 +23113,8 @@ const BEACH_HOLE_FRAG = [
   '  tHit = 1e6;',
   '  if ( uKind > 0.5 ) return atmoGrade( skyUp( rd ) );',
   '  vec3 L = normalize( cross( up, O ) );',
-  // (at golden hour the sun stands lower: every shadow below follows it)
-  '  vec3 sun = normalize( O * 0.35 + L * 0.8 + up * ( 0.5 - 0.32 * uAtmo.w ) );',
+  // (the sun, or at night the moon, where the page puts it: lower at golden hour, every shadow below following it)
+  '  vec3 sun = uSunL.xyz;',
   '  vec3 col = skyCol( rd, sun );',
   '  vec3 hor = skyCol( normalize( vec3( rd.x, 0.004, rd.z ) ), sun );',
   '  // the coast behind the beach: bluffs in the haze, a nearer ridge of scrub and ochre cliff before a far blue one',
@@ -22870,7 +23149,7 @@ const BEACH_HOLE_FRAG = [
   // it); the slowly varying terms are taken at the ends and blended between.
   // Far off the swell lies down (beyond 400 m it is a few pixels high), its slope left to the light.
   '  float tW = -1.0;',
-  '  float swA = 1.9 * ( 0.55 + 0.45 * uAtmo.z );',
+  '  float swA = 1.9 * uAtmoC.x;',
   '  {',
   '    float yT = gY + 3.15 * swA, yB = gY - 2.05 * swA;',
   '    float ta = 0.0, tb = -1.0;',
@@ -22949,10 +23228,18 @@ const BEACH_HOLE_FRAG = [
   // (comic: a darker cream that posterizes cleanly, not into a pink stripe)
   '      vec3 wet = mix( vec3( 0.50, 0.42, 0.31 ), vec3( 0.66, 0.62, 0.45 ), uComic );',
   // wet where this wave reached, drying back toward the high-water mark
-  '      float wetK = max( smoothstep( hiw - 0.9, hiw + 0.5, sE ) * 0.85, smoothstep( wl - 1.2, wl - 0.1, sE ) );',
+  // (rain darkens the sand all over, but only the swash leaves it glassy enough to mirror the sky)
+  '      float wetW = max( smoothstep( hiw - 0.9, hiw + 0.5, sE ) * 0.85, smoothstep( wl - 1.2, wl - 0.1, sE ) ), wetK = max( wetW, uExpo.w * 0.75 );',
   '      vec3 sand = mix( dry * ( 1.0 - 0.07 * dk + 0.07 * dk * rip ), wet, wetK );',
   '      vec3 shTint = mix( vec3( 0.5, 0.55, 0.68 ), vec3( 0.74 ), uComic );',
   '      sand *= 1.0 + dk * ( 0.12 * fbm( sp * 2.5 ) - 0.1 + 0.06 * ( hash( floor( sp * 90.0 ) ) - 0.5 ) * ( 1.0 - min( 1.0, fogK * 5.0 ) ) );',
+  // snow lying on the sand, in drifts as it starts to settle and then all over; none where the waves still run up
+  // (and the shade on it a cool grey, not the blue the warm sand takes)
+  '      if ( uAtmoC.z > 0.0 ) {',
+  '        float snw = ( 1.0 - smoothstep( hiw - 1.6, hiw + 0.2, sE ) ) * smoothstep( 0.25, 0.5, uAtmoC.z * 1.15 + 0.3 * fbm( sp * 0.6 ) - 0.15 );',
+  '        sand = mix( sand, vec3( 0.9, 0.92, 0.95 ) * ( 0.95 + 0.05 * rip ), snw );',
+  '        shTint = mix( shTint, vec3( 0.78, 0.81, 0.88 ), snw );',
+  '      }',
   '      // fine wind ripples on the dry sand, crests along the shore, lit on their sunward faces; only up close (beyond, they would shimmer)',
   '      float nearS = 1.0 - smoothstep( 5.0, 16.0, tG );',
   '      if ( nearS > 0.0 ) {',
@@ -22984,7 +23271,7 @@ const BEACH_HOLE_FRAG = [
   '      }',
   '      vec3 rr = reflect( rd, up );',
   '      float fr = pow( 1.0 - max( -rd.y, 0.0 ), 4.0 );',
-  '      sand = mix( sand, mirrorCol( p, rr, sun ), wetK * 0.4 * fr * dk );',
+  '      sand = mix( sand, mirrorCol( p, rr, sun ), max( wetW, uExpo.w * 0.2 ) * 0.4 * fr * dk );',
   '      sand += sunC * wetK * dk * pow( max( dot( rr, sun ), 0.0 ), 60.0 ) * 0.6 * sunK;',
   '      // the reef: a rock shelf down the beach, matted with surfgrass and rockweed, red with coralline, holding still pools that mirror the sky',
   '      float reefK = 1.0 - smoothstep( 11.0, 21.0, abs( l - cl - 26.0 ) + 3.0 * sin( s * 0.31 ) );',
@@ -23135,7 +23422,7 @@ const BEACH_HOLE_FRAG = [
   '        float ts = ( 1.0 - smoothstep( 2.1, 2.4, bv ) ) * ( 1.0 - smoothstep( 4.6, 5.0, abs( bu + 0.3 ) ) ) * 0.7;',
   '        sand *= 1.0 - 0.42 * max( hs, ts ) * sunK; }',
   // the weather crab lights the sand round it, a warm red glow that breathes with it
-  '      if ( uCrabG.w > 0.0 ) { vec2 cq = p.xz - uCrabG.xy; float cd = dot( cq, cq ); if ( cd * uCrabG.z < 9.0 ) sand += vec3( 0.72, 0.16, 0.09 ) * uCrabG.w * exp( -cd * uCrabG.z ) * ( 0.55 + 0.45 * ( 1.0 - sunK ) + 0.3 * dk ); }',
+  '      if ( uCrabG.w > 0.0 ) { vec2 cq = p.xz - uCrabG.xy; float cd = dot( cq, cq ); if ( cd * uCrabG.z < 9.0 ) sand += vec3( 0.72, 0.16, 0.09 ) * uCrabG.w * exp( -cd * uCrabG.z ) * ( 0.55 + 0.45 * ( 1.0 - sunK ) + 0.3 * dk ) / max( uExpo.rgb, vec3( 0.3 ) ); }',
   '      col = sand;',
   '    } else {',
   '      float d = sE - wl;',
@@ -23261,6 +23548,14 @@ const BEACH_HOLE_FRAG = [
   '        glint *= 1.0 - 0.7 * oceanK * ( 1.0 - min( spark * 3.0, 1.0 ) );',
   '      }',
   '      c += sunC * glint;',
+  // rain on the water: rings spreading from the drops round you
+  '      if ( uAtmoC.y > 0.02 && tG < 26.0 ) {',
+  '        vec2 rq = p.xz * 2.4, ri = floor( rq );',
+  '        float rh = atH( ri ), rp = fract( uTime * 1.6 + rh * 9.0 );',
+  '        float rr = length( fract( rq ) - 0.3 - 0.4 * vec2( atH( ri + 1.7 ), atH( ri + 4.3 ) ) );',
+  '        float ring = smoothstep( 0.06, 0.0, abs( rr - rp * 0.42 ) ) * ( 1.0 - rp ) * step( rh, uAtmoC.y );',
+  '        c += atmoAir() * ring * 0.3 * ( 1.0 - smoothstep( 6.0, 26.0, tG ) );',
+  '      }',
   '      if ( d < 11.0 ) {',
   '        float band = fract( d * 0.11 + uTime * 0.09 + 0.12 * sin( l * 0.05 ) );',
   '        float brk = smoothstep( 0.90, 0.985, band ) * ( 1.0 - smoothstep( 2.0, 11.0, d ) ) * ( 0.45 + 0.55 * fbm( sp * 1.5 + uTime * 0.2 ) ) * 0.55;',
