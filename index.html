@@ -372,6 +372,11 @@ body { overscroll-behavior: none; }
 }
 .toggle-switch.on { background: rgba(201, 169, 110, 0.4); }
 .toggle-switch.on::after { transform: translateX(18px); background: var(--gold); }
+.toggle-switch:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+.style-shift-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; }
+.style-shift-txt { flex: 1; font-size: 12px; opacity: 0.85; }
+.style-shift-txt small { display: block; font-size: 10px; opacity: 0.7; margin-top: 2px; line-height: 1.35; }
+.style-shift-row .toggle-switch { flex: none; }
 
 .nav-grid {
   display: grid;
@@ -1567,6 +1572,10 @@ body { overscroll-behavior: none; }
       <button class="nav-btn" data-theme="spotlight">Spotlight</button>
       <button class="nav-btn" data-theme="duomo">Duomo</button>
     </div>
+    <div class="style-shift-row">
+      <span class="style-shift-txt">Shifting styles<small>a new style as you leave a room, and now and then a glimpse of another</small></span>
+      <div class="toggle-switch" id="style-shift-toggle" role="switch" aria-checked="false" tabindex="0" aria-label="Shifting styles"></div>
+    </div>
   </div>
   <div class="row" style="display: flex; justify-content: space-between; align-items: center;">
     <label style="margin-bottom: 0; flex: 1;">Neon sign</label>
@@ -1996,6 +2005,24 @@ let lobbyTitleMesh = null;
 const seriesLabels = [];
 
 let theme = 'dark';
+// Shifting styles (the gear panel): while it's on, every style once built is kept — its textures stay on the GPU,
+// its mirror surround, vault and beams stay made, only hidden — so changing style is a swap, not a rebuild. Off,
+// each switch frees the last style's pieces as it always has (the lean default for a visitor who never shifts).
+let styleWarm = false;
+const _styleTex = new Map();   // key → texture made while warm (comic tiles, trim wood, labels, the title)
+function styleTexMemo(key, make) {
+  if (!styleWarm) return make();
+  let t = _styleTex.get(key);
+  if (!t) { t = make(); (t.userData || (t.userData = {})).styleKey = key; _styleTex.set(key, t); }
+  return t;
+}
+// Let a texture go: a kept one stays while warm (and is forgotten, then freed, once it isn't)
+function styleTexFree(tex) {
+  if (!tex) return;
+  const k = tex.userData && tex.userData.styleKey;
+  if (k !== undefined) { if (styleWarm) return; _styleTex.delete(k); }
+  tex.dispose();
+}
 let lightingMul = 1.0;
 // ── Default page settings ──────────────────────────────────────────────
 // What a fresh visitor (no saved choices) loads with. Arrange everything in the
@@ -3233,10 +3260,9 @@ const trimMeshes = [];
 // honed pale stone jambs in the carved-stone material (plain — no mouldings or
 // anything added over the doorways).
 function styleTrimMaterial(mat, t) {
-  if (mat.map) mat.map.dispose();
+  const old = mat.map;
   if (theme === 'duomo') {
-    mat.map = makeCarvedStoneTexture();
-    mat.map.repeat.set(1, 3);
+    mat.map = styleTexMemo('trim|duomo', () => { const m = makeCarvedStoneTexture(); m.repeat.set(1, 3); return m; });
     mat.color.setHex(0xc8c0b1);
     // The casings sit outside the art spots, so the dim cool fill alone left
     // them darker than the ashlar. A faint self-lit lift of the same stone map
@@ -3245,12 +3271,13 @@ function styleTrimMaterial(mat, t) {
     mat.emissiveMap = mat.map;
     mat.roughness = 0.72; mat.metalness = 0.0;
   } else {
-    mat.map = makeWoodTexture(t.trim, t.trimDark);
+    mat.map = styleTexMemo('trim|' + t.trim + '|' + t.trimDark, () => makeWoodTexture(t.trim, t.trimDark));
     mat.color.setHex(0xffffff);
     mat.emissive.setHex(0x000000);
     mat.emissiveMap = null;
     mat.roughness = 0.55; mat.metalness = 0.05;
   }
+  if (old && old !== mat.map) styleTexFree(old);
   mat.needsUpdate = true;
 }
 function buildArchitecturalTrim(t) {
@@ -4718,17 +4745,17 @@ function floorTextureFor(hex) {
   if (theme === 'duomo') return makeDuomoFloorTexture();
   if (!isComicTheme()) return makeWoodFloorTexture();
   const c = T().comic;
-  return makeComicTileFloorTexture(c.floorBg, c.floorLine);
+  return styleTexMemo('cf|' + c.floorBg + c.floorLine, () => makeComicTileFloorTexture(c.floorBg, c.floorLine));
 }
 function lobbyWallTextureFor(t) {
   if (theme === 'duomo') return makeStoneWallTexture();
-  if (isComicTheme()) return makeComicWallTexture(t.comic.wallBg, t.comic.wallLine);
+  if (isComicTheme()) return styleTexMemo('cw|' + t.comic.wallBg + t.comic.wallLine, () => makeComicWallTexture(t.comic.wallBg, t.comic.wallLine));
   return t.wallpaperBase ? makeDamaskWallpaperTexture(t) : null;
 }
 function seriesWallTextureFor(t) {
   if (theme === 'duomo') return makeStoneWallTexture();
   if (theme === 'dark') return getHonedStoneMaps().map;
-  if (isComicTheme()) return makeComicWallTexture(t.comic.wallBg, t.comic.wallLine);
+  if (isComicTheme()) return styleTexMemo('cw|' + t.comic.wallBg + t.comic.wallLine, () => makeComicWallTexture(t.comic.wallBg, t.comic.wallLine));
   return null;
 }
 
@@ -4746,6 +4773,8 @@ function buildLobbyTitle() {
   lobbyTitleMesh = mesh;
 }
 
+// (the neon sign is the same in every style; the painted one takes the style's colour)
+function lobbyTitleTexture() { return styleTexMemo('title|' + (neonTitle ? 'neon' : T().title), makeLobbyTitleTexture); }
 function makeLobbyTitleTexture() {
   const c = document.createElement('canvas');
   c.width = 2048; c.height = 512;
@@ -5488,7 +5517,7 @@ function buildMirror() {
 
 /* ─── Mirror surround ─── */
 // hits: the solid carved meshes (weapon raycast targets; no shadow plane or outline children)
-const mirrorSurround = { group: null, theme: null, parts: [], owned: [], hits: [] };
+const mirrorSurround = { group: null, theme: null, parts: [], owned: [], hits: [], kept: {} };   // kept: other styles' surrounds (shifting styles)
 let _mirrorStoneTex = null;         // cached carved-stone map (Duomo)
 const _mirrorShadowTex = {};        // cached soft contact-shadow maps by style
 function mirrorGlassKind() { return theme === 'duomo' ? 'lancet' : 'rect'; }
@@ -5545,8 +5574,13 @@ function syncMirrorGlass() {
   if (!mirrorMesh) return;
   const kind = mirrorGlassKind();
   if (mirrorMesh.userData.glassKind !== kind) {
-    mirrorMesh.geometry.dispose();
-    mirrorMesh.geometry = makeMirrorGlassGeometry(kind);
+    // (shifting styles keeps the other outline for its style's return)
+    const G = mirrorMesh.userData.glassKept || (mirrorMesh.userData.glassKept = {}), was = mirrorMesh.userData.glassKind;
+    if (styleWarm && was) G[was] = mirrorMesh.geometry; else mirrorMesh.geometry.dispose();
+    if (!styleWarm) { for (const k in G) G[k].dispose(); mirrorMesh.userData.glassKept = {}; }
+    const kept = styleWarm && G[kind];
+    if (kept) delete G[kind];
+    mirrorMesh.geometry = kept || makeMirrorGlassGeometry(kind);
     mirrorMesh.userData.glassKind = kind;
   }
   const U = mirrorMesh.material && mirrorMesh.material.uniforms;
@@ -5564,15 +5598,24 @@ function syncMirrorSurround() {
   if (!g) return;
   syncMirrorGlass();
   if (mirrorSurround.theme === theme) return;
-  for (const o of mirrorSurround.parts) {
-    g.remove(o);
-    o.traverse(c => { if (c.geometry) c.geometry.dispose(); });
+  const S = mirrorSurround, park = styleWarm && S.theme;
+  const drop = (set) => { for (const o of set.parts) o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); for (const r of set.owned) r.dispose(); };
+  for (const o of S.parts) g.remove(o);
+  // (shifting styles sets this one aside, made, for the next time its style comes round)
+  if (park) S.kept[S.theme] = { parts: S.parts.slice(), hits: S.hits.slice(), owned: S.owned.slice() };
+  else drop(S);                                          // per-build materials + wood maps
+  if (!styleWarm) { for (const k in S.kept) drop(S.kept[k]); S.kept = {}; }
+  S.parts.length = 0;
+  S.hits.length = 0;
+  S.owned.length = 0;
+  S.theme = theme;
+  const back = S.kept[theme];
+  if (back) {
+    delete S.kept[theme];
+    for (const o of back.parts) g.add(o);
+    S.parts.push(...back.parts); S.hits.push(...back.hits); S.owned.push(...back.owned);
+    return;
   }
-  mirrorSurround.parts.length = 0;
-  mirrorSurround.hits.length = 0;
-  for (const r of mirrorSurround.owned) r.dispose();     // per-build materials + wood maps
-  mirrorSurround.owned.length = 0;
-  mirrorSurround.theme = theme;
   if (theme === 'duomo') buildDuomoMirrorSurround(g);
   else buildPierMirrorSurround(g, isComicTheme());
 }
@@ -7319,7 +7362,17 @@ function syncVaultRibHoles() {
   }
   _ribHoleU.uRibHoleN.value = n;
 }
+let _parkedVault = null;   // the vault, made and set aside while another style shows (shifting styles)
 function syncDuomoVaultRibs() {
+  if (_parkedVault && (theme === 'duomo' || !styleWarm)) {
+    const back = theme === 'duomo';
+    for (const m of _parkedVault) {
+      if (back) { scene.add(m); duomoVaultRibs.push(m); if (m.userData.isVault) ceilingMeshes.push(m); }
+      else m.geometry.dispose();
+    }
+    if (!back) { if (_duomoWebMat && _duomoWebMat.map) _duomoWebMat.map.dispose(); if (_duomoRibMat && _duomoRibMat.map) _duomoRibMat.map.dispose(); }
+    _parkedVault = null;
+  }
   if (theme === 'duomo' && duomoVaultRibs.length === 0 && scene) {
     if (!_duomoRibMat) {
       _duomoRibMat = new THREE.MeshLambertMaterial({ color: 0xc6beae, map: getVaultRibMap(), vertexColors: true });
@@ -7339,13 +7392,15 @@ function syncDuomoVaultRibs() {
     ceilingMeshes.push(webMesh);                 // gunshots hit the vault
   } else if (theme !== 'duomo' && duomoVaultRibs.length > 0) {
     for (const m of duomoVaultRibs) {
-      scene.remove(m); m.geometry.dispose();
+      scene.remove(m);
+      if (!styleWarm) m.geometry.dispose();
       const ci = ceilingMeshes.indexOf(m);
       if (ci >= 0) ceilingMeshes.splice(ci, 1);
     }
+    if (styleWarm) _parkedVault = duomoVaultRibs.slice();
     duomoVaultRibs.length = 0;
-    if (_duomoWebMat && _duomoWebMat.map) _duomoWebMat.map.dispose();   // re-uploads on return
-    if (_duomoRibMat && _duomoRibMat.map) _duomoRibMat.map.dispose();
+    if (!styleWarm && _duomoWebMat && _duomoWebMat.map) _duomoWebMat.map.dispose();   // re-uploads on return
+    if (!styleWarm && _duomoRibMat && _duomoRibMat.map) _duomoRibMat.map.dispose();
   }
   // The vault replaces the flat ceiling and its track bars in the Duomo
   const vaulted = duomoVaultRibs.length > 0;
@@ -7548,13 +7603,13 @@ function syncDuomoSurfaces() {
     const nm = dark ? _darkCeilNormal : null;
     if (mat.normalMap !== nm) { mat.normalMap = nm; mat.needsUpdate = true; }
   }
-  // Free the GPU copies of the other themes' maps (the cached canvases re-upload on return)
-  if (!duomo) {
+  // Free the GPU copies of the other themes' maps (the cached canvases re-upload on return); shifting styles keeps them
+  if (!duomo && !styleWarm) {
     if (stone) { stone.normalMap.dispose(); stone.roughnessMap.dispose(); }
     if (fl) { fl.normalMap.dispose(); fl.roughnessMap.dispose(); }
   }
-  if (!duomo && !dark && honed) { honed.map.dispose(); honed.normalMap.dispose(); }
-  if (!dark) {
+  if (!duomo && !dark && honed && !styleWarm) { honed.map.dispose(); honed.normalMap.dispose(); }
+  if (!dark && !styleWarm) {
     if (paper) { paper.normalMap.dispose(); paper.roughnessMap.dispose(); }
     if (wood) { wood.normalMap.dispose(); wood.roughnessMap.dispose(); }
     if (_darkCeilNormal) _darkCeilNormal.dispose();
@@ -7825,8 +7880,10 @@ function _teardownDuomoAtmosphere(disposeMats) {
 }
 function syncDuomoAtmosphere() {
   const spots = lightingRefs.spots ? lightingRefs.spots.length : 0;
-  if (theme !== 'duomo') _teardownDuomoAtmosphere(true);
+  // (shifting styles only hides it while another style shows: the pool re-seats keep refreshing it in place)
+  if (theme !== 'duomo') { if (styleWarm && _atmo.beams) { _atmo.beams.visible = _atmo.dust.visible = false; } else _teardownDuomoAtmosphere(true); }
   else if (spots !== _atmo.spots) _teardownDuomoAtmosphere();
+  if (theme === 'duomo' && _atmo.beams) _atmo.beams.visible = _atmo.dust.visible = true;
   if (theme === 'duomo' && !_atmo.beams && spots > 0 && scene) _buildDuomoAtmosphere();
   syncDuomoLightingGain();
 }
@@ -10510,7 +10567,7 @@ function updatePaintNavVis() {
 // global frame, and every per-painting frame override.
 function currentSettingsObject() {
   return {
-    theme: theme,
+    theme: pickedTheme(),
     lighting: Math.round(lightingMul * 100) / 100,
     neonTitle: neonTitle,
     neonPlants: neonPlants,
@@ -10884,13 +10941,223 @@ function updateIntro(now) {
 }
 
 /* ─── 10. Theme application ─── */
+// (a style picked by hand is the visitor's own: kept for next time; a glimpse or a dissolve under way gives way to it)
 function setTheme(newTheme) {
-  if (theme === newTheme) return;
+  styleShiftCancel();
+  try { localStorage.setItem('theme', newTheme); } catch (e) {}
+  SHIFT.own = newTheme;
+  if (theme === newTheme) return syncStyleButtons();
   theme = newTheme;
-  try { localStorage.setItem('theme', theme); } catch (e) {}
   applyTheme();
+  syncStyleButtons();
+}
+function syncStyleButtons() {
   document.querySelectorAll('.nav-btn[data-theme]').forEach(b =>
     b.classList.toggle('active', b.dataset.theme === theme));
+}
+
+/* ─── Shifting styles ───
+   A setting in the gear panel. While it's on, the gallery doesn't keep to one style: step out of a room into the
+   next and the whole place eases into another, and now and then, while you stand looking, it slips into another
+   style for a second or two and back. Every change dissolves from the frame you were looking at (a copy of it laid
+   over the new one and faded out), so it never cuts. Each style is made once, unseen, at a quiet moment (the
+   first time is the dear part: the Duomo's vault and stone), and then kept, so a change is a swap that costs
+   nothing. The style you picked by hand stays yours: it's the one the gallery opens in next time. It rests
+   outside, through the mirror, in a crossing or the intro, with a painting open, and in the middle of mayhem. */
+const STYLE_IDS = ['dark', 'white', 'ink', 'spotlight', 'duomo'];
+const STYLE_WARM_ORDER = ['white', 'ink', 'spotlight', 'dark', 'duomo'];   // the cheapest to make first
+const SHIFT = { on: false, own: null, ready: new Set(), warmAt: 0, urgent: false, prev: null,
+  room: null, roomT: 0, stepT: 0, clock: 0, lastT: -1e9, nextGlimpse: 0, glimpse: null, want: null, wantFade: 0 };
+const DISSOLVE = { tex: null, scene: null, cam: null, mat: null, a: 0, rate: 1, w: 0, h: 0 };
+function setStyleShift(on, byHand) {
+  SHIFT.on = !!on;
+  try { localStorage.setItem('styleShift', SHIFT.on ? '1' : '0'); } catch (e) {}
+  const tg = document.getElementById('style-shift-toggle');
+  if (tg) { tg.classList.toggle('on', SHIFT.on); tg.setAttribute('aria-checked', SHIFT.on ? 'true' : 'false'); }
+  if (SHIFT.on) {
+    styleWarm = true;
+    if (!SHIFT.own) SHIFT.own = theme;
+    SHIFT.ready.add(theme);
+    SHIFT.urgent = !!byHand;          // turned on just now: make the others straight away, a few frames apart
+    SHIFT.room = currentRoomId; SHIFT.roomT = 0; SHIFT.stepT = 0;
+    SHIFT.nextGlimpse = SHIFT.clock + (byHand ? 12 : 30) + Math.random() * 25;
+  } else {
+    styleShiftCancel();
+    // back to the visitor's own style (it's still made: the frames never left it)
+    if (SHIFT.own && theme !== SHIFT.own) { theme = SHIFT.own; applyTheme(true); syncStyleButtons(); }
+    styleWarm = false;
+    SHIFT.ready.clear();
+    styleRelease();
+  }
+}
+// The visitor's own style (what's showing may be a shift of it)
+function pickedTheme() { return (SHIFT.on && SHIFT.own) || theme; }
+// Shifting off: let the other styles' pieces go (what a single style keeps, as before)
+function styleRelease() {
+  if (DISSOLVE.tex) { DISSOLVE.tex.dispose(); DISSOLVE.tex = null; DISSOLVE.w = DISSOLVE.h = 0; }
+  const S = mirrorSurround;
+  for (const k in S.kept) { for (const o of S.kept[k].parts) o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); for (const r of S.kept[k].owned) r.dispose(); }
+  S.kept = {};
+  if (mirrorMesh && mirrorMesh.userData.glassKept) { for (const k in mirrorMesh.userData.glassKept) mirrorMesh.userData.glassKept[k].dispose(); mirrorMesh.userData.glassKept = {}; }
+  syncDuomoVaultRibs();
+  syncDuomoSurfaces();
+  if (window.FX && FX.prepare) FX.prepare(performance.now());
+  const inUse = new Set();
+  for (const o of styleProbeObjects()) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) for (const k of STYLE_TEX_SLOTS) if (m[k]) inUse.add(m[k]);
+  for (const [k, t] of _styleTex) if (!inUse.has(t)) { _styleTex.delete(k); t.dispose(); }
+}
+// Busy: nothing shifts (a glimpse showing goes straight back)
+function shiftBusy() {
+  if (!entered || intro.active || mirrorCross || paintingCross || mirrorWorld || destruction.active) return true;
+  if (arsenal.outside || (arsenal.boat && arsenal.boat.aboard)) return true;
+  const md = document.getElementById('modal');
+  return !!(md && md.classList.contains('show'));
+}
+// The pieces whose look a style sets (one object per material), for making a style unseen and for letting go
+const STYLE_TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'bumpMap', 'aoMap', 'alphaMap', 'metalnessMap'];
+let _trimObjs = null;
+function styleProbeObjects() {
+  const out = [], seen = new Set();
+  const add = (o) => { if (!o || !o.isMesh || !o.material || seen.has(o.material)) return; seen.add(o.material); out.push(o); };
+  for (const arr of [wallMeshes, floorMeshes, ceilingMeshes, duomoVaultRibs]) for (const o of arr) add(o);
+  for (const o of mirrorSurround.parts) o.traverse(add);
+  add(lobbyTitleMesh);
+  for (const l of seriesLabels) add(l.mesh);
+  if (!_trimObjs) { _trimObjs = []; const tm = new Set(trimMeshes); scene.traverse(o => { if (o.isMesh && tm.has(o.material)) _trimObjs.push(o); }); }
+  for (const o of _trimObjs) add(o);
+  return out;
+}
+// Make style B without showing it: build it, draw it once (this frame's own render paints over it), compile and
+// upload what's out of view, and go back. The first time is the only time it costs.
+function styleMake(B, now) {
+  const A = theme;
+  theme = B; applyTheme(true);
+  if (window.FX && FX.prepare) FX.prepare(now);
+  renderer.render(scene, camera);
+  const objs = styleProbeObjects();
+  const probe = _cq.probe || (_cq.probe = new THREE.Scene());
+  probe.fog = scene.fog; probe.environment = scene.environment;
+  const kids = [];
+  scene.traverseVisible(x => { if (x.isLight) kids.push(x); });
+  probe.children = kids.concat(objs);
+  try { renderer.compile(probe, camera); } catch (e) {} finally { probe.children = []; }
+  for (const o of objs) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) for (const k of STYLE_TEX_SLOTS) {
+    const t = m[k];
+    if (t && t.isTexture && !t.isCubeTexture && t.version > 0 && t.image) renderer.initTexture(t);
+  }
+  theme = A; applyTheme(true);
+}
+// Somewhere else to go: any made style but this one (and not straight back to the last, if there's a choice)
+function stylePick() {
+  const c = [...SHIFT.ready].filter(s => s !== theme);
+  const d = c.length > 1 ? c.filter(s => s !== SHIFT.prev) : c;
+  return d.length ? d[Math.floor(Math.random() * d.length)] : null;
+}
+function styleShiftTo(B, fade) {
+  if (!B || B === theme) return;
+  SHIFT.want = B; SHIFT.wantFade = fade; SHIFT.lastT = SHIFT.clock;
+}
+// A glimpse or a dissolve gives way (to a style picked by hand, or to something that wants the view)
+function styleShiftCancel() {
+  if (SHIFT.glimpse) { const g = SHIFT.glimpse; SHIFT.glimpse = null; if (theme !== g.from) { theme = g.from; applyTheme(true); syncStyleButtons(); } }
+  SHIFT.want = null;
+  DISSOLVE.a = 0;
+}
+// Each frame, before the render
+function updateShift(dt, now) {
+  if (!SHIFT.on) return;
+  const busy = shiftBusy();
+  if (busy) {
+    if (SHIFT.glimpse || DISSOLVE.a > 0) styleShiftCancel();
+    SHIFT.room = currentRoomId; SHIFT.stepT = 0;
+    return;
+  }
+  SHIFT.clock += dt;
+  // make the next style at a quiet moment (or at once, a few frames apart, just after it was turned on)
+  if (SHIFT.ready.size < STYLE_IDS.length && !SHIFT.glimpse && !SHIFT.want && DISSOLVE.a <= 0) {
+    const still = timeSinceInput > 1.5 && !snapTween && !tapWalkTarget && wheelImpulse === 0;
+    if ((SHIFT.urgent || _viewCovered || still) && now - SHIFT.warmAt > (SHIFT.urgent ? 250 : 1500)) {
+      SHIFT.warmAt = now;
+      const B = STYLE_WARM_ORDER.find(st => !SHIFT.ready.has(st));
+      if (B) { styleMake(B, now); SHIFT.ready.add(B); }
+      if (SHIFT.ready.size >= STYLE_IDS.length) SHIFT.urgent = false;
+      return;
+    }
+  }
+  // out of one room and well into the next: the style moves on (not in a doorway's dither, nor too often)
+  if (currentRoomId !== SHIFT.room) {
+    SHIFT.stepT += dt;
+    if (SHIFT.stepT > 0.35) {
+      const was = SHIFT.room;
+      SHIFT.room = currentRoomId; SHIFT.stepT = 0;
+      if (was && SHIFT.roomT > 4 && SHIFT.clock - SHIFT.lastT > 10 && !SHIFT.want) {
+        if (SHIFT.glimpse) SHIFT.glimpse = null;    // (the glimpse becomes the move: no way back to wait for)
+        SHIFT.prev = theme;
+        styleShiftTo(stylePick(), 0.9);
+      }
+      SHIFT.roomT = 0;
+    }
+  } else { SHIFT.stepT = 0; SHIFT.roomT += dt; }
+  // a glimpse: while you stand looking, now and then another style for a second or two, and back
+  if (SHIFT.glimpse) {
+    const g = SHIFT.glimpse;
+    g.t += dt;
+    if (g.t > g.hold && !SHIFT.want) { SHIFT.glimpse = null; SHIFT.prev = g.to; styleShiftTo(g.from, 0.75); }
+  } else if (SHIFT.clock > SHIFT.nextGlimpse && timeSinceInput > 1.2 && !snapTween && !_viewCovered && !SHIFT.want && DISSOLVE.a <= 0) {
+    const to = stylePick();
+    if (to) { SHIFT.glimpse = { from: theme, to, t: 0, hold: 1.7 + Math.random() * 0.9 }; styleShiftTo(to, 0.5); }
+    SHIFT.nextGlimpse = SHIFT.clock + 40 + Math.random() * 60;
+  }
+}
+// After the render: lay the last frame over this one while it fades; take the frame and change style if asked
+function shiftAfterRender(drawn, dt) {
+  const D = DISSOLVE;
+  if (D.a > 0) {
+    D.a = Math.max(0, D.a - dt * D.rate);
+    if (drawn && D.a > 0) dissolveDraw();
+  }
+  if (!SHIFT.want) return;
+  const B = SHIFT.want, f = SHIFT.wantFade;
+  SHIFT.want = null;
+  if (drawn && f > 0 && dissolveCapture()) { D.a = 1; D.rate = 1 / f; }
+  theme = B; applyTheme(true); syncStyleButtons();
+}
+const _dsV = new THREE.Vector2(), _dsO = new THREE.Vector2();
+function dissolveCapture() {
+  const D = DISSOLVE, s = renderer.getDrawingBufferSize(_dsV), w = Math.floor(s.x), h = Math.floor(s.y);
+  if (!w || !h) return false;
+  if (!D.scene) {
+    D.mat = new THREE.ShaderMaterial({
+      uniforms: { tSnap: { value: null }, uA: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+      fragmentShader: 'uniform sampler2D tSnap; uniform float uA; varying vec2 vUv; void main() { gl_FragColor = vec4( texture2D( tSnap, vUv ).rgb, uA ); }',
+      transparent: true, depthTest: false, depthWrite: false });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), D.mat);
+    q.frustumCulled = false;
+    D.scene = new THREE.Scene(); D.scene.add(q);
+    D.cam = new THREE.Camera();
+  }
+  if (!D.tex || D.w !== w || D.h !== h) {
+    if (D.tex) D.tex.dispose();
+    // (the canvas has no alpha: the copy takes RGB)
+    D.tex = new THREE.DataTexture(null, w, h, THREE.RGBFormat);
+    D.tex.minFilter = D.tex.magFilter = THREE.LinearFilter;
+    D.w = w; D.h = h;
+    D.mat.uniforms.tSnap.value = D.tex;
+  }
+  renderer.setRenderTarget(null);
+  try { renderer.copyFramebufferToTexture(_dsO.set(0, 0), D.tex); } catch (e) { return false; }
+  return true;
+}
+function dissolveDraw() {
+  const D = DISSOLVE;
+  if (!D.scene) return;
+  D.mat.uniforms.uA.value = D.a * D.a * (3 - 2 * D.a);
+  const ac = renderer.autoClear;
+  renderer.autoClear = false;
+  renderer.setRenderTarget(null);
+  renderer.render(D.scene, D.cam);
+  renderer.autoClear = ac;
 }
 
 /* ─── Neon lobby sign toggle + flicker ─── */
@@ -10900,8 +11167,9 @@ function setNeonTitle(on) {
   const tg = document.getElementById('neon-toggle');
   if (tg) tg.classList.toggle('on', neonTitle);
   if (lobbyTitleMesh) {
-    if (lobbyTitleMesh.material.map) lobbyTitleMesh.material.map.dispose();
-    lobbyTitleMesh.material.map = makeLobbyTitleTexture();
+    const tex = lobbyTitleTexture(), old = lobbyTitleMesh.material.map;
+    if (old && old !== tex) styleTexFree(old);
+    lobbyTitleMesh.material.map = tex;
     lobbyTitleMesh.material.opacity = neonTitle ? 1 : T().titleAlpha;
     lobbyTitleMesh.material.needsUpdate = true;
   }
@@ -12206,11 +12474,13 @@ function updateNeonFlicker(now) {
 
 // Swap a material's map; the Duomo maps are shared cached textures, so re-
 // assigning the same one must not dispose (and re-upload) it.
+// (Shifting styles keeps them all: every map these get is cached or memoized then.)
 function _swapMap(mat, tex) {
-  if (mat.map && mat.map !== tex) mat.map.dispose();
+  if (mat.map && mat.map !== tex && !styleWarm) styleTexFree(mat.map);
   mat.map = tex;
 }
-function applyTheme() {
+// quiet: a shift of style (no rebuilding the frames, if any are set to follow the style: that's the dear part)
+function applyTheme(quiet) {
   const t = T();
   // Renderer background + fog
   renderer.setClearColor(t.rendererClear, 1);
@@ -12294,15 +12564,15 @@ function applyTheme() {
   }
   // Title and labels — regenerate textures with new color
   if (lobbyTitleMesh) {
-    const tex = makeLobbyTitleTexture();
-    if (lobbyTitleMesh.material.map) lobbyTitleMesh.material.map.dispose();
+    const tex = lobbyTitleTexture(), old = lobbyTitleMesh.material.map;
+    if (old && old !== tex) styleTexFree(old);
     lobbyTitleMesh.material.map = tex;
     lobbyTitleMesh.material.opacity = t.titleAlpha;
     lobbyTitleMesh.material.needsUpdate = true;
   }
   for (const lbl of seriesLabels) {
-    const tex = makeLabelTexture(lbl.name, lbl.subtitle);
-    if (lbl.mesh.material.map) lbl.mesh.material.map.dispose();
+    const tex = styleTexMemo('lbl|' + (theme === 'duomo' ? 'duomo' : t.label) + '|' + lbl.name + '|' + lbl.subtitle, () => makeLabelTexture(lbl.name, lbl.subtitle)), old = lbl.mesh.material.map;
+    if (old && old !== tex) styleTexFree(old);
     lbl.mesh.material.map = tex;
     lbl.mesh.material.opacity = t.labelAlpha;
     lbl.mesh.material.needsUpdate = true;
@@ -12314,7 +12584,7 @@ function applyTheme() {
   const anyAutoOverride = Object.keys(framePerPainting).some(
     k => framePerPainting[k] && framePerPainting[k].color === 'auto'
   );
-  if (frameSettings.color === 'auto' || anyAutoOverride) {
+  if ((frameSettings.color === 'auto' || anyAutoOverride) && !quiet) {
     rebuildAllFrames();
   }
 }
@@ -24787,6 +25057,15 @@ function wireUI() {
   document.querySelectorAll('.nav-btn[data-theme]').forEach(b => {
     b.addEventListener('click', () => setTheme(b.dataset.theme));
   });
+  // ... and shifting styles (kept for next time)
+  const shiftTg = document.getElementById('style-shift-toggle');
+  if (shiftTg) {
+    shiftTg.addEventListener('click', () => setStyleShift(!SHIFT.on, true));
+    shiftTg.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStyleShift(!SHIFT.on, true); } });
+    let on = false;
+    try { on = localStorage.getItem('styleShift') === '1'; } catch (e) {}
+    if (on) setStyleShift(true, false);
+  }
 
   // Neon sign toggle
   const neonTg = document.getElementById('neon-toggle');
@@ -26175,6 +26454,8 @@ function animate() {
   // Behind an opaque overlay (entry screen, Index, Slideshow) the frame is
   // invisible: spend it compiling shader programs instead and skip the render
   // except for the heartbeat (see the shader program queue).
+  // Shifting styles (the gear panel): rooms, glimpses, making the styles at quiet moments
+  updateShift(dt, now);
   let draw = true;
   if (!entered) draw = entryCompileFrame(now);
   else { idleCompileFrame(); draw = !_viewCovered || now - _cq.lastRender >= COVERED_RENDER_MS; }
@@ -26183,12 +26464,14 @@ function animate() {
     const chase = boatChaseBegin();
     if (window.FX) FX.render(dt, now); else renderer.render(scene, camera);
     if (chase) boatChaseEnd();
+    if (SHIFT.on || DISSOLVE.a > 0) shiftAfterRender(true, dt);
     _cq.lastRender = now;
     _cq.renders++;
   } else {
     // What renderer.render would have refreshed (input code reads the camera matrices)
     camera.updateMatrixWorld();
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    if (SHIFT.want || DISSOLVE.a > 0) shiftAfterRender(false, dt);
   }
   if (!_cq.ready) entryReadyCheck(now);
   perfGovernor(now);

@@ -677,7 +677,9 @@ const FX = (() => {
     if (!want) {
       // Only hidden for the mirror world (atmosMove keeps it current there);
       // switched off, or a theme without beams, frees the lot — programs too.
-      if (mirror) { if (atmos.group) atmos.group.visible = false; } else disposeAtmos(true);
+      // (Shifting styles in the gear panel keeps them too, hidden, for when a beamed style comes round again.)
+      const keep = mirror || (settings.atmos && typeof styleWarm !== 'undefined' && styleWarm);
+      if (keep) { if (atmos.group) atmos.group.visible = false; } else disposeAtmos(true);
       return;
     }
     if (atmos.group && atmos.spotCount !== lightingRefs.spots.length) disposeAtmos();
@@ -962,6 +964,16 @@ const FX = (() => {
     });
   }
 
+  // The theme-driven pieces brought in line without drawing: index.html makes a style unseen with this (shifting
+  // styles), then draws it once itself
+  function prepare(now) {
+    init();
+    syncReflector();
+    syncAtmos(now || performance.now());
+    syncContact();
+    syncSpill();
+  }
+
   function render(dt, now) {
     init();
     governor(now || performance.now());
@@ -1081,6 +1093,6 @@ const FX = (() => {
     resizeReflector();
     resizeBloom();
   }
-  return { settings, render, set, exportable, lowTier, setPixelRatio, atmosDirty, atmosMove, shed: gov.shed };
+  return { settings, render, prepare, set, exportable, lowTier, setPixelRatio, atmosDirty, atmosMove, shed: gov.shed };
 })();
 window.FX = FX;
