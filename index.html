@@ -22480,7 +22480,7 @@ function surfTick(B, dt, t) {
     S.kick = c < 0.2 - 0.17 * S.tk ? S.kick + dt : 0;      // too far round, up the face: over the back (in the tube you trim higher)
     // the barrel here: its lip out over you, as you angle along the face under it (not running straight in)
     const Tb = surfLipAt(F, I.m, t, _sfLip), xb = Rc - I.R;
-    const inT = R.green && Tb.ok && Tb.thr > 0.55 && Tb.col < 0.45 && xb > Math.max(Tb.xr + 0.5, Tb.xa) && xb < Tb.xt - 0.2 && c < 0.88;
+    const inT = R.green && Tb.ok && Tb.thr > 0.7 && Tb.col < 0.45 && xb > Math.max(Tb.xr + 0.5, Tb.xa) && xb < Tb.xt - 0.2 && c < 0.88;
     S.tk += ((inT ? 1 : 0) - S.tk) * (1 - Math.exp(-dt * 5));
     // which way the open face lies: along the reef toward the shoulder it hasn't broken on yet (it peels the other way)
     const dpm = surfPhase(I.m + 0.5, t) - surfPhase(I.m - 0.5, t), sg = dpm > 0 ? -1 : 1;
@@ -22497,7 +22497,7 @@ function surfTick(B, dt, t) {
     const pre = R.green && Tb.ok ? 0.7 * surfBrlK(I.m) * swellSm(4.2, 5.2, Tb.k) : 0, wA = Math.max(S.tk, pre);
     if (wA > 0.05) { const a = Math.max(-2.5, Math.min(2.5, 1.3 * (3.0 - Tb.k))) * wA * dt; surfMove(B, F, S, S.shx * a, S.shz * a); }
     // …and held on its face ahead of the crest: low on it heading straight in, high angling along it; deep in the tube
-    const fT = 0.8 + 2.3 * Math.max(0, c), fB = Tb.ok ? Tb.xa + 0.3 * (Tb.xt - Tb.xa) : fT;   // (in the tube: low in its hollow, where its roof is highest over you)
+    const fT = 0.8 + 2.3 * Math.max(0, c), fB = Tb.ok ? Tb.xa + 0.4 * (Tb.xt - Tb.xa) : fT;   // (in the tube: low in its hollow, where its roof is highest over you)
     S.f += (fT + (fB - fT) * S.tk - S.f) * (1 - Math.exp(-dt * 2));
     const I2 = surfIsle(F, S.x, S.z, _sfK), p2 = surfPhase(I2.m, t), w2 = Math.floor(p2), Rc2 = surfCrest(I2.rw, p2 - w2);
     const off = Math.max(-14 * dt, Math.min(14 * dt, I2.R - (Rc2 - S.f)));
@@ -22711,9 +22711,10 @@ function surfHudHide() { const el = document.getElementById('surf-hud'); if (el)
 
 /* ── The barrel ──
    Through the middle of each angled stretch either side of the pass the wave stands up so steep on the ledge that it
-   folds over on itself: the face runs on up past upright into the roof of a tube, and over the top the back runs on
-   out into a thick lip that pitches out, comes down ahead of the face and curls in at its tip. The tube runs along the
-   reef toward the pass as the break peels, at about the pace you can ride. It's drawn from the sea's own numbers: its
+   folds over on itself. First its crest pitches out ahead of the face as a thick nose, the face under it running up
+   concave into its underside; then it's thrown on out as a thick arm, curving over and down to a blunt tip, the face
+   and the arm's underside round one big open hollow; then the tip lands in the trough and the hollow is a tube. The
+   tube runs along the reef toward the pass as the break peels, at about the pace you can ride. It's drawn from the sea's own numbers: its
    crest where the surf's clock puts it, the face under it from seaSwell sampled across the break, and the lip grown
    from the two, glassy blue over the top, lit green through its underside, white along its edge and where it lands.
    Ride along the face under it, matching the peel, and you're in the barrel. */
@@ -22741,7 +22742,8 @@ function surfLipGeo() {
 const surfLipO = () => ({ h: new Float32Array(SURF_BX), px: new Float32Array(SURF_BC), py: new Float32Array(SURF_BC) });
 // One cross-section of the barrel at m, at time t: in the vertical plane across the reef there, x shoreward from the
 // crest and y up — the crest, the face under it, and round the lip (o.px, o.py). o.thr: how far the lip has thrown
-// (0 none, 1 all the way), o.col: how far it has landed and spent itself into white water; o.ok false where there's none.
+// (0 none, 1 all the way), o.ld: how far its tip's come down into the trough, o.col: how far it's spent itself into
+// white water; o.xa, o.xt: where its inside grows from the face, and its tip. o.ok false where there's none.
 function surfLipAt(F, m, t, o) {
   const rw = isleRW(m), p = surfPhase(m, t), q = p - Math.floor(p), Rc = surfCrest(rw, q), k = Rc - rw;
   o.m = m; o.k = k; o.Rc = Rc; o.wid = Math.floor(p);
@@ -22768,16 +22770,16 @@ function surfLipAt(F, m, t, o) {
   }
   const H = hr - lo;
   if (H < 0.7) return o;
-  // the foot of the face (where it's fallen to within a seventh of the trough): the lip throws out past it, over the
-  // flat water ahead, and lands half the wave's height beyond, so the tube under it stands open; but never more than a
-  // wave and a half ahead of the brink, where the face starts down from the crest, even where it's slumped long in front
-  let xf = SURF_BX - SURF_BX0 - 1;
-  for (let j = jr + 1; j < SURF_BX; j++) if (o.h[j] <= lo + 0.15 * H) { const h0 = o.h[j - 1], h1 = o.h[j]; xf = j - 1 - SURF_BX0 + Math.min(1, Math.max(0, (h0 - lo - 0.15 * H) / Math.max(1e-4, h0 - h1))); break; }
+  // the brink, where the face starts down from the crest (found between steps, so it moves on smoothly as the wave
+  // does), and how far on the face is half-way down: it only throws a lip off a face that's steep, none where it's
+  // slumped long and gentle
   o.xr = xr; o.yr = hr; o.H = H; o.lo = lo;
-  let xb = xr;
-  for (let x = xr; x < xr + 6; x += 0.1) { xb = x; if (surfFaceH(o, x) <= hr - 0.05 * H) break; }
+  const xb = surfFaceAt(o, xr, hr - 0.05 * H, 0.1, 6), xh = surfFaceAt(o, xb, lo + 0.5 * H, 0.1, 8);
   o.xb = xb;
-  o.xt = Math.min(SURF_BX - SURF_BX0 - 1.2, Math.max(xr + 0.8 * H, xf + 0.45 * H), xb + 1.6 * H);
+  o.thr *= swellSm(1.6, 1.0, (xh - xb) / H);
+  if (o.thr <= 0.001) return o;
+  // (how far its tip's come down into the trough: once it's thrown right out)
+  o.ld = swellSm(4.3, 3.0, k) * swellSm(0.6, 1.0, o.thr);
   o.ok = true;
   surfLipShape(o);
   return o;
@@ -22791,17 +22793,46 @@ function surfFaceH(o, x) {
   return p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)));
 }
 const surfFaceD = (o, x) => (surfFaceH(o, x + 0.05) - surfFaceH(o, x - 0.05)) * 10;
-const SURF_LS = 28, SURF_LB = 40;                  // points along the lip's midline; the curve it's laid along, sampled
-const _lsX = new Float32Array(SURF_LS), _lsY = new Float32Array(SURF_LS), _lsA = new Float32Array(SURF_LS), _lsT = new Float32Array(SURF_LS), _lsW = new Float32Array(SURF_LS);
-const _lsTc = new Float32Array(2 * SURF_LT);       // (round the tip: turned from its heading by these)
-for (let k = 0; k < SURF_LT; k++) { const al = -Math.PI / 2 + Math.PI * (k + 1) / (SURF_LT + 1); _lsTc[2 * k] = Math.cos(al); _lsTc[2 * k + 1] = Math.sin(al); }
-const _liX = new Float32Array(SURF_LS), _liY = new Float32Array(SURF_LS), _loX = new Float32Array(SURF_LS), _loY = new Float32Array(SURF_LS);
-const _lbX = new Float32Array(SURF_LB + 1), _lbY = new Float32Array(SURF_LB + 1), _lcL = new Float32Array(SURF_LB + 1);
+// where, on down the face from x0, it's first down to y (stepping st, no further than w; between the steps by a line)
+function surfFaceAt(o, x0, y, st, w) {
+  let hp = surfFaceH(o, x0);
+  if (hp <= y) return x0;
+  for (let x = x0 + st; x < x0 + w; x += st) {
+    const hh = surfFaceH(o, x);
+    if (hh <= y) return x - st * (1 - (hp - y) / Math.max(1e-6, hp - hh));
+    hp = hh;
+  }
+  return x0 + w;
+}
+// Its shape through the break, in keyframes: 0 none; 1 the crest pitching out as a thick nose, its underside level
+// over the face; 2 thrown out as a thick arm, over and down to a blunt tip high over the open hollow; 3 the tip down in
+// the trough. x from where the inside grows from the face, y up from the trough, both in wave heights: that root (ya),
+// the tip (tx, ty, which way it points th, its half-thickness wt, and how round its end cf), and the highest of the
+// roof under it (rx, ry)
+const SURF_KF = {
+  ya: [0.84, 0.55, 0.45, 0.40],
+  tx: [-0.02, 0.20, 0.50, 0.78], ty: [0.84, 0.85, 0.52, 0.03],
+  th: [-0.6, -0.3, -1.65, -1.8], wt: [0.02, 0.13, 0.07, 0.055], cf: [1, 1, 0.6, 0.6],
+  rx: [-0.02, 0.08, 0.22, 0.32], ry: [0.84, 0.72, 0.77, 0.72],
+};
+function surfKf(a, f) {   // (a smooth curve through them)
+  const i = Math.min(2, Math.max(0, Math.floor(f))), u = Math.min(1, Math.max(0, f - i));
+  const p0 = a[Math.max(0, i - 1)], p1 = a[i], p2 = a[i + 1], p3 = a[Math.min(3, i + 2)];
+  return p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)));
+}
+const SURF_LB = 16;                                 // points along each curve it's drawn with, before they're evened out
+const _lbX = new Float32Array(2 * SURF_LB + 1), _lbY = new Float32Array(2 * SURF_LB + 1), _lcL = new Float32Array(2 * SURF_LB + 1);
+function surfBez(ax, ay, bx, by, cx, cy, dx, dy, off, n, first) {
+  for (let i = first ? 0 : 1; i <= n; i++) {
+    const u = i / n, v = 1 - u, b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u;
+    _lbX[off + i] = b0 * ax + b1 * bx + b2 * cx + b3 * dx; _lbY[off + i] = b0 * ay + b1 * by + b2 * cy + b3 * dy;
+  }
+}
 // n points evenly along a line through n0 (read backward if rev), into ox, oy from off
 function surfResample(sx, sy, n0, rev, n, ox, oy, off) {
   const L = _lcL;
   L[0] = 0;
-  for (let i = 1; i < n0; i++) { const a = rev ? n0 - i : i - 1, b = rev ? n0 - 1 - i : i; const dx = sx[b] - sx[a], dy = sy[b] - sy[a]; L[i] = L[i - 1] + Math.sqrt(dx * dx + dy * dy); }
+  for (let i = 1; i < n0; i++) { const a = rev ? n0 - i : i - 1, b = rev ? n0 - 1 - i : i, dx = sx[b] - sx[a], dy = sy[b] - sy[a]; L[i] = L[i - 1] + Math.sqrt(dx * dx + dy * dy); }
   let j = 0;
   for (let k = 0; k < n; k++) {
     const s = L[n0 - 1] * k / (n - 1);
@@ -22812,76 +22843,55 @@ function surfResample(sx, sy, n0, rev, n, ox, oy, off) {
   }
   return L[n0 - 1];
 }
-// Round the lip as it is now, into o.px, o.py: from the root of its inside on the face, up into the roof of the tube,
-// down the inside of the curtain to its tip, round that, and back up its outside and over the top to where it grows
-// from the crest. It's laid along a midline out from the crest, over, and down ahead of the face, as far along it as
-// it's thrown, thick, thinning toward the tip, and the tip curling in on itself
+// Round the lip as it is now, into o.px, o.py: from the root of its inside on the face, up the hollow and over through
+// the roof, down the inside of the arm to its tip, round that, and back up its front and over its top to where it's
+// thrown from the crest
 function surfLipShape(o) {
-  const H = o.H, lo = o.lo, thr = o.thr, hr = o.yr, xb = o.xb, e1 = swellSm(0.05, 0.95, thr);
-  const xl = o.xt, yl = Math.max(lo, surfFaceH(o, xl)) + 0.02 * H;
-  // the inside's root, on the face: high while the lip's young, lower as the tube opens under it; running up the face
-  const ya = lo + (0.93 - 0.27 * e1) * H;
-  let xa = xb;
-  for (let x = xb; x < xb + 6; x += 0.05) { xa = x; if (surfFaceH(o, x) <= ya) break; }
-  const ya2 = surfFaceH(o, xa), sa = surfFaceD(o, xa), la = Math.sqrt(1 + sa * sa), tax = -1 / la, tay = -sa / la;
-  // the outside's root, on the crest just behind the brink, running with it
-  const xq = xb - 0.12 * H, yq = surfFaceH(o, xq), sq = surfFaceD(o, xq), lq = Math.sqrt(1 + sq * sq), tqx = 1 / lq, tqy = sq / lq;
+  const H = o.H, lo = o.lo, thr = o.thr, xb = o.xb, KF = SURF_KF, f = Math.min(3, 2 * thr + o.ld);
+  // the inside's root, up the face, and the way it runs on up from there (steeper than the face: it's curving up)
+  const ya = lo + surfKf(KF.ya, f) * H;
+  // (both roots tucked a little under the water, so no seam shows where the lip grows out of it)
+  const xa = surfFaceAt(o, xb, ya, 0.05, 6), sa = surfFaceD(o, xa), la = Math.sqrt(1 + sa * sa), e = 0.02 * H;
+  const ax = xa + e * sa / la, ay = surfFaceH(o, xa) - e / la;
+  let tax = -1 / la, tay = -sa / la + 0.5;
+  { const l = Math.sqrt(tax * tax + tay * tay); tax /= l; tay /= l; }
   o.xa = xa;
-  // the midline: out from between the two roots, up a little, over, and down ahead of the face to land; evenly along it
-  const p0x = 0.5 * (xa + xq), p0y = 0.5 * (ya2 + yq), p3x = xl - 0.1 * H, p3y = yl - 0.12 * H * e1, Dx = p3x - p0x;   // (its curled tip into the water)
-  const c1x = p0x + 0.45 * Dx, c1y = hr + 0.15 * H, c2x = p3x + 0.12 * Dx, c2y = p3y + 0.85 * H;
-  for (let i = 0; i <= SURF_LB; i++) {
-    const u = thr * i / SURF_LB, v = 1 - u, b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u;
-    _lbX[i] = b0 * p0x + b1 * c1x + b2 * c2x + b3 * p3x; _lbY[i] = b0 * p0y + b1 * c1y + b2 * c2y + b3 * p3y;
-  }
-  const NS = SURF_LS, X = _lsX, Y = _lsY, TX = _lsA, TY = _lsT, W = _lsW;
-  const sT = Math.max(1e-3, surfResample(_lbX, _lbY, SURF_LB + 1, false, NS, X, Y, 0)), ds = sT / (NS - 1);
-  for (let i = 0; i < NS; i++) {
-    const a = Math.max(0, i - 1), b = Math.min(NS - 1, i + 1), tx = X[b] - X[a], ty = Y[b] - Y[a], l = Math.sqrt(tx * tx + ty * ty);
-    if (l > 1e-9) { TX[i] = tx / l; TY[i] = ty / l; } else { TX[i] = 1; TY[i] = 0; }
-  }
-  // (the tip curling in, turning on round toward the face: laid out again from where it starts to)
-  const Phi = 1.45 * swellSm(0.1, 0.55, thr), lc = Math.max(1e-3, Math.min(0.5 * H, 0.65 * sT));
-  for (let i = 0; i < NS; i++) {
-    const r = (i * ds - (sT - lc)) / lc;
-    if (r <= 0) continue;
-    const an = Phi * Math.min(1, r * r), c = Math.cos(an), sn = Math.sin(an), tx = TX[i], ty = TY[i];
-    TX[i] = tx * c + ty * sn; TY[i] = ty * c - tx * sn;
-  }
-  for (let i = 1; i < NS; i++) {
-    const tx = TX[i - 1] + TX[i], ty = TY[i - 1] + TY[i], l = Math.sqrt(tx * tx + ty * ty), f = l > 1e-9 ? ds / l : 0;
-    X[i] = X[i - 1] + f * tx; Y[i] = Y[i - 1] + f * ty;
-  }
-  // its thickness: a quarter of the wave's height where it leaves the crest, thinning out along it to a rounded tip
-  const wT = 0.1 * H * (0.6 + 0.4 * e1);
-  for (let i = 0; i < NS; i++) { const s = i * ds, wb = H * (0.24 - 0.06 * s / sT); W[i] = wb + (wT - wb) * swellSm(sT - 1.3 * lc, sT + 1e-4, s); }
-  const IX = _liX, IY = _liY, OX = _loX, OY = _loY;
-  for (let i = 0; i < NS; i++) {
-    const lx = -TY[i], ly = TX[i], w2 = 0.5 * W[i];
-    IX[i] = X[i] - w2 * lx; IY[i] = Y[i] - w2 * ly; OX[i] = X[i] + w2 * lx; OY[i] = Y[i] + w2 * ly;
-  }
-  // (each side blended at its root into the water it grows from: the inside up off the face, the outside on from the crest)
-  const ib = Math.round(0.35 * (NS - 1));
+  // the outside's root, on the crest just behind the brink, running with it
+  // (rising back out a little, so its top comes level with the crest's as the crest falls away under it)
+  const xq0 = xb - 0.12 * H, sq = surfFaceD(o, xq0), lq = Math.sqrt(1 + sq * sq);
+  const xq = xq0 + e * sq / lq, yq = surfFaceH(o, xq0) - e / lq, lt = Math.sqrt(1 + (sq + 0.2) * (sq + 0.2)), tqx = 1 / lt, tqy = (sq + 0.2) / lt;
+  // the tip: where it is (come down, it's in the water there), which way it's pointing, how thick
+  const Tx = Math.min(SURF_BX - SURF_BX0 - 1.2, xa + surfKf(KF.tx, f) * H);
+  const Ty = lo + surfKf(KF.ty, f) * H + (Math.max(lo, surfFaceH(o, Tx)) - lo) * swellSm(2, 3, f);
+  const th = surfKf(KF.th, f), dx = Math.cos(th), dy = Math.sin(th), lx = -dy, ly = dx;
+  const wt = Math.max(0.005, surfKf(KF.wt, f)) * H, cf = surfKf(KF.cf, f);
+  const tix = Tx - wt * lx, tiy = Ty - wt * ly, tox = Tx + wt * lx, toy = Ty + wt * ly;
+  o.xt = Tx;
+  const px = o.px, py = o.py, NB = SURF_LB;
+  // the inside: up off the face, over through the top of the roof, and on down the arm to its tip
   {
-    const tix = IX[ib + 1] - IX[ib - 1], tiy = IY[ib + 1] - IY[ib - 1], tox = OX[ib + 1] - OX[ib - 1], toy = OY[ib + 1] - OY[ib - 1];
-    const ix = IX[ib], iy = IY[ib], ox = OX[ib], oy = OY[ib];
-    const li = 1.2 * Math.sqrt((ix - xa) ** 2 + (iy - ya2) ** 2), lO = Math.sqrt((ox - xq) ** 2 + (oy - yq) ** 2);
-    const si = li / Math.max(1e-4, Math.sqrt(tix * tix + tiy * tiy)), so = lO / Math.max(1e-4, Math.sqrt(tox * tox + toy * toy));
-    for (let i = 0; i < ib; i++) {
-      const u = i / ib, u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = 3 * u2 - 2 * u3, h11 = u3 - u2;
-      IX[i] = h00 * xa + h10 * tax * li + h01 * ix + h11 * tix * si; IY[i] = h00 * ya2 + h10 * tay * li + h01 * iy + h11 * tiy * si;
-      OX[i] = h00 * xq + h10 * tqx * lO + h01 * ox + h11 * tox * so; OY[i] = h00 * yq + h10 * tqy * lO + h01 * oy + h11 * toy * so;
-    }
+    const Rx = xa + surfKf(KF.rx, f) * H, Ry = lo + surfKf(KF.ry, f) * H;
+    const c1 = Math.sqrt((Rx - ax) * (Rx - ax) + (Ry - ay) * (Ry - ay)), c2 = Math.sqrt((tix - Rx) * (tix - Rx) + (tiy - Ry) * (tiy - Ry));
+    surfBez(ax, ay, ax + tax * 0.55 * c1, ay + tay * 0.55 * c1, Rx - 0.45 * c1, Ry, Rx, Ry, 0, NB, true);
+    surfBez(Rx, Ry, Rx + 0.45 * c2, Ry, tix - dx * 0.55 * c2, tiy - dy * 0.55 * c2, tix, tiy, NB, NB, false);
+    surfResample(_lbX, _lbY, 2 * NB + 1, false, SURF_LI, px, py, 0);
   }
-  // the round of it: up the inside, round the tip, back down the outside
-  const px = o.px, py = o.py;
-  surfResample(IX, IY, NS, false, SURF_LI, px, py, 0);
-  const tx = TX[NS - 1], ty = TY[NS - 1], r = 0.5 * W[NS - 1];
-  for (let k = 0; k < SURF_LT; k++) { const c = _lsTc[2 * k], sn = _lsTc[2 * k + 1]; px[SURF_LI + k] = X[NS - 1] + r * (tx * c - ty * sn); py[SURF_LI + k] = Y[NS - 1] + r * (ty * c + tx * sn); }
-  surfResample(OX, OY, NS, true, SURF_LO, px, py, SURF_LI + SURF_LT);
-  // landed, it falls: down onto the water and under, into the white water there
-  if (o.col > 0) {
-    const sk = 1 - o.col, dn = 0.12 * H * o.col;
+  // round the tip: a blunt end
+  for (let k = 0; k < SURF_LT; k++) {
+    const g = -Math.PI / 2 + Math.PI * (k + 1) / (SURF_LT + 1), sg = Math.sin(g), cg = Math.cos(g) * cf;
+    px[SURF_LI + k] = Tx + wt * (sg * lx + cg * dx); py[SURF_LI + k] = Ty + wt * (sg * ly + cg * dy);
+  }
+  // the outside: from the crest out over the top (no higher than the crest it's thrown from) and down its front to
+  // the tip, read back from the tip
+  {
+    const c = Math.sqrt((tox - xq) * (tox - xq) + (toy - yq) * (toy - yq));
+    surfBez(xq, yq, xq + tqx * 0.25 * c, yq + tqy * 0.25 * c, tox - dx * 0.62 * c, Math.min(toy - dy * 0.62 * c, yq + 0.06 * H), tox, toy, 0, 2 * NB, true);
+    surfResample(_lbX, _lbY, 2 * NB + 1, true, SURF_LO, px, py, SURF_LI + SURF_LT);
+  }
+  // just growing out of the face, and landed and spent: sunk down into the water there
+  const gr = swellSm(0.0, 0.2, thr), sk = (1 - o.col) * gr;
+  if (sk < 0.999) {
+    const dn = H * (0.12 * o.col + 0.06 * (1 - gr));
     for (let k = 0; k < SURF_BC; k++) { const b = surfFaceH(o, px[k]); py[k] = b + (py[k] - b) * sk - dn; }
   }
 }
@@ -23012,11 +23022,11 @@ function surfBarrelBuild(F, sec, t) {
   let xs = 0, ws = 0;
   for (let i = 0; i < SURF_BA; i++) {
     const S = _brS[i];
-    if (S.ok) { xs += S.xt * S.thr; ws += S.thr; }
-    // where it lands, white water thrown up in a pile, bursting as it hits and settling as the tube comes down: steep on
+    if (S.ok) { const w = S.thr * (0.1 + S.ld); xs += S.xt * w; ws += w; }   // (where it's come down, mostly)
+    // where its tip lands, white water thrown up in a pile, bursting as it hits and settling as the tube comes down: steep on
     // its side toward the tube, a long tail of churned foam running on ahead, and lumpy along the reef the way the
     // lip broke (lumps by where they are along it, not by section, so they don't march in step)
-    const sp = S.ok ? swellSm(0.6, 1.0, S.thr) : 0;
+    const sp = S.ok ? swellSm(0.35, 0.9, S.ld) : 0;
     const rag = 0.82 + 0.13 * Math.sin(S.m * 0.83 + t * 2.3) + 0.09 * Math.sin(S.m * 1.9 - t * 3.7) + 0.05 * Math.sin(S.m * 2.6 + t * 5.9);
     const hh = S.ok ? S.H * sp * (0.3 - 0.16 * S.col) * rag : 0, hw = S.ok ? sp * (1.4 + 0.9 * S.col) : 0;
     // (an end where there's none closes onto its neighbour's foot)
@@ -24144,8 +24154,8 @@ const BEACH_HOLE_FRAG = [
   // closes, then filling in back to the crest as the whole tube comes down (the lip itself is drawn by surfBarrels)
   '        float bk = swBrl( m );',
   '        if ( bk > 0.0 ) {',
-  '          float k = Rc - rw, xl = m > -78.0 ? uBrlX.x : uBrlX.y, sw = max( 1.0 + 0.4 * max( 4.5 - k, 0.0 ), fw * 0.6 );',
-  '          float hit = bk * smoothstep( 5.6, 4.3, k ) * ( 1.0 - smoothstep( -3.0, -9.0, k ) ), xh = ( x + xl ) / sw;',
+  '          float k = Rc - rw, xl = m > -78.0 ? uBrlX.x : uBrlX.y, sw = max( 1.0 + 0.4 * max( 3.4 - k, 0.0 ), fw * 0.6 );',
+  '          float hit = bk * smoothstep( 3.9, 3.1, k ) * ( 1.0 - smoothstep( -3.0, -9.0, k ) ), xh = ( x + xl ) / sw;',
   '          float fill = smoothstep( 1.0, -1.0, k ) * step( x, 0.0 ) * step( -xl - sw, x );',
   '          wf = max( wf, hit * ( exp( -xh * xh ) * ( 0.6 + 0.4 * tex ) + fill * ( 0.35 + 0.55 * tex ) ) * fade );',
   '        }',
