@@ -13948,6 +13948,7 @@ const _beachPalmB = { value: Array.from({ length: 8 }, () => new THREE.Vector4(1
 // …and all the palms' shadows as a mask over the island (in the beach frame: s0, m0, 1 / its length across and along;
 // none while the third is 0)
 const _beachPalmM = { value: null }, _beachPalmMF = { value: new THREE.Vector4(0, 0, 0, 0) };
+const _beachIsleG = { value: null };       // the island's ground (soil, cover, litter, rubble): see isleGround
 // …and how tall the five before the breach stand (they grow; set where they are planted, below)
 const _beachAnchH = { value: [3.4, 4.7, 5.5, 4.3, 5.1] };
 const _beachFeet = { value: Array.from({ length: 24 }, _far4) };
@@ -15685,7 +15686,7 @@ function ensureBeachWorld() {
   if (arsenal.beachWorld) return arsenal.beachWorld;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uPalmA: _beachPalmA, uPalmB: _beachPalmB, uPalmM: _beachPalmM, uPalmMF: _beachPalmMF, uAnchH: _beachAnchH, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uPalmA: _beachPalmA, uPalmB: _beachPalmB, uPalmM: _beachPalmM, uPalmMF: _beachPalmMF, uIsleG: _beachIsleG, uAnchH: _beachAnchH, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 0 }, uRadius: { value: 1 }, uSeed: { value: 0 }, uBirth: { value: 0 },
       uDepth: { value: 0 }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: 0 },
       uOrigin: { value: new THREE.Vector3() },
@@ -15759,7 +15760,7 @@ function warmBeachPrograms() {
   if (arsenal.beachWarm) return;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uPalmA: _beachPalmA, uPalmB: _beachPalmB, uPalmM: _beachPalmM, uPalmMF: _beachPalmMF, uAnchH: _beachAnchH, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uPalmA: _beachPalmA, uPalmB: _beachPalmB, uPalmM: _beachPalmM, uPalmMF: _beachPalmMF, uIsleG: _beachIsleG, uAnchH: _beachAnchH, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: 0.3 }, uSeed: { value: 1 }, uBirth: { value: 0 },
       uDepth: { value: WALL_THICKNESS }, uKind: { value: 0 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() }, uGround: { value: BEACH_GROUND_Y },
     },
@@ -16676,6 +16677,7 @@ function skullRayHit(p0, p1) {
 function buildCathedral() {
   teardownCathedral(false);
   if (!mirrorWorld || !arsenal.holes.some(h => h.breach && h.cut)) return;
+  isleFetch();                                    // (the island's history, for when you step out)
   const comic = arsenalStyle() !== 'stone';
   const t = T();
   const stoneMap = !comic && theme === 'duomo' && _stoneWallMaps ? _stoneWallMaps.map : null;
@@ -20035,10 +20037,13 @@ const pMix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 const P_UP = [0, 1, 0];
 const palmG = (p) => p.g || (p.g = palmGenome(p));
 
-// ── Where they stand (in the beach frame: s out from the breach, m along the shore), once per breach
-function palmPlanFor(h) {
-  if (h._palmPlan || !worldRoot) return h._palmPlan || null;
-  const F = h._frame || (h._frame = beachFrame(h)), cl = F.C.dot(F.L), R = palmRng(9137);
+// ── Where anything may stand on a breach's island (in the beach frame: s out from the breach, m along the shore):
+// how far from the coast (D, less than 0 ashore), and whether a nut (kind 0), a young palm (1) or a grown one (2) may
+// be there: up off the sand the sea washes, out of the cathedral, the open beach before the breach (a nut may wash up
+// there), the reef's rocks and the driftwood. The five before the breach stand on the grid lines (ln, lc)
+function palmSite(h) {
+  if (h._palmSite) return h._palmSite;
+  const F = h._frame || (h._frame = beachFrame(h)), cl = F.C.dot(F.L);
   // the building's footprint, in the same frame
   const bb = buildingBox(), v = new THREE.Vector3();
   let s0 = 1e9, s1 = -1e9, m0 = 1e9, m1 = -1e9;
@@ -20047,7 +20052,183 @@ function palmPlanFor(h) {
     const s = (v.x - F.C.x) * F.O.x + (v.z - F.C.z) * F.O.z, m = v.x * F.L.x + v.z * F.L.z - cl;
     s0 = Math.min(s0, s); s1 = Math.max(s1, s); m0 = Math.min(m0, m); m1 = Math.max(m1, m);
   }
-  const list = [], grid = new Map(), cell = 4;
+  const D = (s, m) => isleD(s, cl + m, cl);
+  const ok = (s, m, kind, d) => {
+    if (d > (kind === 2 ? -6 : kind === 1 ? -4.5 : -4)) return false;            // up off the sand the sea washes
+    if (s > s0 - 5 && s < s1 + 5 && m > m0 - 5 && m < m1 + 5) return false;      // the cathedral
+    if (kind !== 0 && s > s1 - 1.5 && Math.abs(m) < 30) return false;             // the open beach before the breach
+    if (Math.abs(m - REEF_L) < 26 && d > -16) return false;                       // the reef's rocks
+    for (const lr of [6.5, -30, -41]) if (Math.abs(m - lr) < 4 && d > -10) return false;   // the driftwood
+    return true;
+  };
+  const ln = Math.floor(cl / 9 + 0.5) * 9, lc = Math.floor(cl / 30 + 0.5) * 30;
+  const anch = PALM_ANCH.map(([s, mo, H0, lean, grid], i) => ({ i, s, m: (grid === 9 ? ln : lc) + mo - cl, H0, A0: palmTrunkA(H0), lean }));
+  // where groves do well (a slow noise: the fresh water under the island, the depth of the sand)
+  const groveN = (s, m) => 0.62 * vn3(s / 42 + 3.1, m / 42 - 7.3, 0.37) + 0.38 * vn3(s / 14 - 5.2, m / 14 + 1.9, 4.1);
+  return (h._palmSite = { F, cl, D, ok, anch, groveN, box: [s0, s1, m0, m1] });
+}
+// ── Where they stand, once per breach: as the island's history left them (isle.json), or, if that can't be had,
+// thrown at random as below. Each where it is in the world (for its shadow) and in the rooms' frame (to walk round)
+function palmPlanFor(h) {
+  if (h._palmPlan || !worldRoot) return h._palmPlan || null;
+  isleFetch();
+  if (ISLE_BAKE.st === 1) return null;                       // (on its way: none yet)
+  const SI = palmSite(h), F = SI.F, v = new THREE.Vector3(), BK = ISLE_BAKE.st === 2 ? ISLE_BAKE.d : null;
+  const list = BK ? isleBakeList(SI, BK) : palmRandomList(SI);
+  const col = [];
+  for (const p of list) {
+    p.wx = F.C.x + F.O.x * p.s + F.L.x * p.m; p.wz = F.C.z + F.O.z * p.s + F.L.z * p.m;
+    p.cx = p.wx + F.O.x * p.ls + F.L.x * p.lm; p.cz = p.wz + F.O.z * p.ls + F.L.z * p.lm;
+    // how near you may come: a trunk, a young one's fronds, a dead one standing, a stump or a root plate (a log
+    // you step over), into the scrub a little way
+    const r = p.kind === 2 ? 0.62 : p.kind === 1 ? 0.45 : p.kind === 3 ? 0.5 : p.kind === 5 ? 0.35 + 0.55 * p.r
+      : p.kind === 4 ? (p.plate && p.L ? 0.9 : p.stump > 0.25 ? 0.42 : 0) : 0;
+    if (!r) continue;
+    worldRoot.worldToLocal(v.set(p.wx, F.C.y, p.wz));
+    col.push({ x: v.x, z: v.z, r });
+  }
+  return (h._palmPlan = { list, col, cl: SI.cl, ground: BK ? isleGround(BK, list) : null });
+}
+
+/* ── The island as its history left it ──
+   Worked out once, offline (tools/isle-sim.js, run in the page by tools/isle-bake.cjs into isle.json): some four
+   hundred years of the island, from the first nuts washed up on a bare cay. The palms come up where the light
+   lets them, crowd and shade one another out, die on their feet and stand a few years grey before they fall, or
+   are snapped or thrown down roots and all by the storms (the great one forty-four years ago took nearly every
+   tree, and the oldest now came up the season after), and rot where they lie; nuts drift in on the tide and take
+   along the top of the beach. The scrub (naupaka and tree heliotrope) fills the gaps near the coast. The fallen
+   fronds and trunks, the scrub's leaves and the seabirds roosting in the tall trees by the shore make the soil,
+   dark under the old groves; creepers and grass mat the open ground; the storms throw coral rubble up along the
+   top of the beach. Asked for when a breach first opens (none of it at the page's opening), and drawn as it
+   stands on the day you come: the years since PALM_EPOCH run on in it, the young growing up, the dead falling
+   and rotting away. Each record (whole numbers): where (decimetres), when it came up, made its trunk, died
+   (tenths of a year from PALM_EPOCH; none: not by y1); with a trunk, its vigour, lean (which way, how far) and
+   flags (1 the seabirds roost in it, 2 the oldest, 4 × (1 + i) the i-th before the breach); if anything is left
+   of it, how it died (1 standing, 2 snapped, 3 thrown down), when its trunk fell, the stump's height, which way
+   it fell, and how long the stump and the trunk last (years). The scrub: where, came up, died, which, vigour.
+   The ground: today's soil, cover and rubble on a 4 m grid, a byte each. */
+const ISLE_BAKE = { st: 0, d: null };             // st: 0 not asked for, 1 on its way, 2 here, 3 not to be had
+function isleFetch() {
+  if (ISLE_BAKE.st) return;
+  ISLE_BAKE.st = 1;
+  fetch('isle.json').then(r => r.ok ? r.json() : Promise.reject(new Error('isle.json ' + r.status))).then(d => {
+    if (!d || d.v !== 1 || !Array.isArray(d.palms) || !d.ground) throw new Error('isle.json');
+    ISLE_BAKE.d = d; ISLE_BAKE.st = 2;
+  }).catch(() => { ISLE_BAKE.st = 3; });
+}
+const ISLE_OLDEST_SEED = 774554811;               // (the oldest as it was before it had a history: the same tree)
+function isleBakeList(SI, BK) {
+  const el = palmYears(), T = Math.min(BK.y1, Math.max(0, el)), D = SI.D, ok = SI.ok, list = [];
+  const put = (p, k) => { p.seed = (k * 2654435761 + 977) | 0; list.push(p); return p; };
+  // the five before the breach first (the beach shader paints them in the holes' views), as they always were
+  for (const a of SI.anch) {
+    const age = a.A0 + el, H = palmTrunkH(age);
+    _beachAnchH.value[a.i] = H;
+    put({ s: a.s, m: a.m, kind: 2, H, age, ls: 0, lm: a.lean * 0.22 * H, anchor: true }, a.i);
+  }
+  const clear = (s, m, r) => { for (const a of SI.anch) if ((a.s - s) * (a.s - s) + (a.m - m) * (a.m - m) < r * r) return false; return true; };
+  const P = BK.palms;
+  for (let k = 0; k < P.length; k++) {
+    const r = P[k], tr = r.length > 5, fl = tr ? r[8] : 0;
+    if (fl & 28) continue;                                    // (the five before the breach: planted above)
+    const s = r[0] / 10, m = r[1] / 10, b = r[2] / 10;
+    if (b > T) continue;
+    const tT = r[3] === null ? Infinity : r[3] / 10, dd = r[4] === null ? Infinity : r[4] / 10, d = D(s, m);
+    const vig = tr ? r[5] / 100 : 1, la = tr ? r[6] / 100 : 0, lf = tr ? r[7] / 100 : 0, cla = Math.cos(la) * lf, sla = Math.sin(la) * lf;
+    if (T < dd) {                                             // alive
+      const age = T - b;
+      if (fl & 2) {                                           // the oldest: PALM_OLDEST on PALM_EPOCH, and counting
+        const A = PALM_OLDEST + el, H = 1.08 * palmTrunkH(A);
+        put({ s, m, kind: 2, H, age: A, vig: 1.08, ls: cla * H, lm: sla * H, oldest: true, roost: !!(fl & 1) && d > -30 }, 0).seed = ISLE_OLDEST_SEED;
+      } else if (!clear(s, m, age < 1 ? 0.8 : 2)) continue;
+      else if (age < 1) { if (age > 0.08 && ok(s, m, 0, d)) put({ s, m, kind: 0, age, H: 0.2 + 0.6 * age, ls: 0, lm: 0 }, 5 + k); }
+      else if (T < tT) {                                      // young: from whole leaves to a stem a man's height
+        if (ok(s, m, 1, d)) put({ s, m, kind: 1, age, j: tT < Infinity ? Math.min(1, (T - b - 1) / (tT - b - 1)) : Math.min(0.8, (T - b - 1) / 6), H: 0, ls: 0, lm: 0 }, 5 + k);
+      } else if (ok(s, m, 2, d)) {
+        const A = 5 + T - tT, H = vig * palmTrunkH(A);
+        put({ s, m, kind: 2, H, age: A, vig, ls: cla * H, lm: sla * H, roost: !!(fl & 1) && H > 13 && d > -30 }, 5 + k);   // (the tall ones near the shore)
+      }
+      continue;
+    }
+    if (r.length < 15 || !clear(s, m, 2)) continue;           // (nothing left of it)
+    const mode = r[9], f = r[10] / 10, hs = r[11] / 10, fa = r[12] / 100, sdur = r[13], ldur = r[14];
+    const Ad = 5 + dd - tT, Hd = vig * palmTrunkH(Ad);
+    if (T < f) {                                              // dead on its feet: the crown gone, the top rotting away
+      if (ok(s, m, 2, d)) put({ s, m, kind: 3, H: Hd * (1 - 0.3 * (T - dd) / Math.max(0.1, f - dd)), Hd, age: Ad, vig, dead: T - dd, ls: cla * Hd, lm: sla * Hd }, 5 + k);
+      continue;
+    }
+    // fallen: its stump going soft and down, its trunk along the ground the way it fell (from its foot if it was
+    // thrown down, the root plate up on end; from just off the stump if not), rotting down into the sand. Kept off
+    // the swash, the cathedral and the rocks
+    const ks = sdur > 0 ? (T - f) / sdur : 1, kl = (T - f) / ldur;
+    const stump = hs > 0 && ks < 1 ? hs * (1 - 0.55 * ks) : 0, L = kl < 1 ? Math.max(0.5, Hd - hs) : 0, off = mode === 3 ? 0 : 0.35;
+    if ((!stump && !L) || !ok(s, m, 0, d)) continue;
+    if (L) {
+      const cs = Math.cos(fa), cm = Math.sin(fa), e = off + L, h = off + L * 0.5;
+      if (!ok(s + cs * e, m + cm * e, 0, D(s + cs * e, m + cm * e)) || !ok(s + cs * h, m + cm * h, 0, D(s + cs * h, m + cm * h))) continue;
+    }
+    put({ s, m, kind: 4, H: Hd, age: Ad, vig, stump, L, kl: Math.max(0, kl), fa, off, plate: mode === 3, fresh: T - f, ls: 0, lm: 0 }, 5 + k);
+  }
+  // the scrub: naupaka (0), low round mounds, and tree heliotrope (1), taller, on a crooked stem
+  const S = BK.shrubs || [];
+  for (let k = 0; k < S.length; k++) {
+    const q = S[k], s = q[0] / 10, m = q[1] / 10, b = q[2] / 10, dd = q[3] === null ? Infinity : q[3] / 10;
+    if (b > T || T >= dd) continue;
+    if (!ok(s, m, 1, D(s, m)) || !clear(s, m, 2.4)) continue;
+    const type = q[4], r = q[5] / 100 * (type ? 1.1 : 1) * (0.3 + 0.7 * (1 - Math.exp(-(T - b) / 5)));
+    put({ s, m, kind: 5, type, r, age: T - b, H: type ? 0.9 + 1.6 * r : 0.3 + 0.7 * r, ls: 0, lm: 0 }, 70001 + k);
+  }
+  return list;
+}
+// The ground for the beach shader, on the palms' shadow mask's reach at 2 m a texel: the soil (r), the cover (g)
+// and the rubble (a, as 1 − it: so none of it shows where there's no texture), from the history; and the litter
+// (b), stamped from what stands today: under every crown, along every fallen trunk, under the scrub
+function isleU8(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+function isleGround(BK, list) {
+  const M = PALM_MASK, W = M.W / 4, H = M.H / 4, G = BK.ground, out = new Uint8Array(W * H * 4), lit = new Float32Array(W * H);
+  const stamp = (s, m, R, amt) => {
+    const i0 = Math.max(0, Math.floor((s - R - M.s0) / 2)), i1 = Math.min(W - 1, Math.floor((s + R - M.s0) / 2));
+    const j0 = Math.max(0, Math.floor((m - R - M.m0) / 2)), j1 = Math.min(H - 1, Math.floor((m + R - M.m0) / 2));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const ds = M.s0 + (i + 0.5) * 2 - s, dm = M.m0 + (j + 0.5) * 2 - m, q = (ds * ds + dm * dm) / (R * R);
+      if (q < 1) lit[j * W + i] += amt * (1 - q);
+    }
+  };
+  for (const p of list) {
+    if (p.kind === 2) stamp(p.s + p.ls, p.m + p.lm, 1.8 + 1.9 * Math.min(1, Math.max(0, (p.age - 5) / 9)), 0.6);
+    else if (p.kind === 1) stamp(p.s, p.m, 0.7 + 1.2 * p.j, 0.3);
+    else if (p.kind === 3) stamp(p.s, p.m, 1.8, 0.45 * Math.max(0, 1 - p.dead / 6));
+    else if (p.kind === 4 && p.L) for (let t = 0; t <= p.L; t += 1.5) stamp(p.s + Math.cos(p.fa) * (p.off + t), p.m + Math.sin(p.fa) * (p.off + t), 1.4, 0.3 * (1 - 0.5 * p.kl));
+    else if (p.kind === 5) stamp(p.s, p.m, p.r * 1.2 + 0.5, 0.7);
+  }
+  const hu = isleU8(G.humus), cv = isleU8(G.cover), rb = isleU8(G.rubble), gw = G.w, gh = G.h;
+  const bil = (a, x, y) => {
+    x = Math.min(gw - 1, Math.max(0, x)); y = Math.min(gh - 1, Math.max(0, y));
+    const i = Math.min(gw - 2, Math.floor(x)), j = Math.min(gh - 2, Math.floor(y)), u = x - i, v = y - j, o = j * gw + i;
+    return (a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + gw] * (1 - u) + a[o + gw + 1] * u) * v;
+  };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = (M.s0 + (i + 0.5) * 2 - G.s0) / G.res - 0.5, y = (M.m0 + (j + 0.5) * 2 - G.m0) / G.res - 0.5, o = j * W + i;
+    out[o * 4] = Math.round(bil(hu, x, y)); out[o * 4 + 1] = Math.round(bil(cv, x, y));
+    // (the rubble the storms throw up lies mostly along the windward shore, out of the lagoon's shelter)
+    const sC = M.s0 + (i + 0.5) * 2, ww = 0.12 + 0.88 * Math.min(1, Math.max(0, (-40 - sC) / 70));
+    out[o * 4 + 2] = Math.round(255 * Math.min(1, lit[o])); out[o * 4 + 3] = 255 - Math.round(bil(rb, x, y) * ww);
+  }
+  // softened a little, so that no square of the grid shows
+  const src = out.slice();
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) for (const c of [0, 1, 3]) {
+    let a = 0, n = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue;
+      const w = (di ? 1 : 2) * (dj ? 1 : 2); a += src[(jj * W + ii) * 4 + c] * w; n += w;
+    }
+    out[(j * W + i) * 4 + c] = Math.round(a / n);
+  }
+  return out;
+}
+// ── …or, without it, thrown at random
+function palmRandomList(SI) {
+  const R = palmRng(9137), list = [], grid = new Map(), cell = 4;
   const near = (s, m, r) => {
     const n = Math.ceil(r / cell), ci = Math.floor(s / cell), cj = Math.floor(m / cell);
     for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
@@ -20062,24 +20243,15 @@ function palmPlanFor(h) {
     a.push(p); p.seed = (list.length * 2654435761 + 977 + (p.gen || 0) * 40503) | 0; list.push(p);   // (each in its place a new one)
   };
   // the five that have always stood before the breach (where the beach shader plants them in the holes' views)
-  const el = palmYears(), ln = Math.floor(cl / 9 + 0.5) * 9, lc = Math.floor(cl / 30 + 0.5) * 30;
-  PALM_ANCH.forEach(([s, mo, H0, lean, grid], i) => {
-    const age = palmTrunkA(H0) + el, H = palmTrunkH(age);
-    _beachAnchH.value[i] = H;
-    put({ s, m: (grid === 9 ? ln : lc) + mo - cl, kind: 2, H, age, ls: 0, lm: lean * 0.22 * H, anchor: true });
-  });
-  const D = (s, m) => isleD(s, cl + m, cl);
-  const ok = (s, m, kind, d) => {
-    if (d > (kind === 2 ? -6 : kind === 1 ? -4.5 : -4)) return false;            // up off the sand the sea washes
-    if (s > s0 - 5 && s < s1 + 5 && m > m0 - 5 && m < m1 + 5) return false;      // the cathedral
-    if (kind !== 0 && s > s1 - 1.5 && Math.abs(m) < 30) return false;             // the open beach before the breach
-    if (Math.abs(m - REEF_L) < 26 && d > -16) return false;                       // the reef's rocks
-    for (const lr of [6.5, -30, -41]) if (Math.abs(m - lr) < 4 && d > -10) return false;   // the driftwood
-    return true;
-  };
+  const el = palmYears(), D = SI.D, ok = SI.ok;
+  for (const a of SI.anch) {
+    const age = a.A0 + el, H = palmTrunkH(age);
+    _beachAnchH.value[a.i] = H;
+    put({ s: a.s, m: a.m, kind: 2, H, age, ls: 0, lm: a.lean * 0.22 * H, anchor: true });
+  }
   // the grown trees: thrown at random, first along the top of the beach all round (a gap where the noise is low),
   // then inland where the groves are; kept where they land if none stands too close
-  const grove = (s, m) => 0.62 * vn3(s / 42 + 3.1, m / 42 - 7.3, 0.37) + 0.38 * vn3(s / 14 - 5.2, m / 14 + 1.9, 4.1);
+  const grove = SI.groveN;
   const grown = [];
   const tree = (s, m, d, n, r) => {
     if (!ok(s, m, 2, d) || near(s, m, r)) return;
@@ -20128,20 +20300,12 @@ function palmPlanFor(h) {
     if (R() < 0.25) { const a = R() * 6.28, r = 0.9 + 2.4 * R(); young(p.s + Math.cos(a) * r, p.m + Math.sin(a) * r, 0, 0.9); }
   }
   for (const p of list.slice(0, 5)) if (R() < 0.6) { const a = R() * 6.28, r = 1.2 + 2 * R(); young(p.s + Math.cos(a) * r, p.m + Math.sin(a) * r, 0, 0.9); }
-  // where each stands in the world (for its shadow) and in the rooms' frame (to walk round it)
-  const col = [];
-  for (const p of list) {
-    p.wx = F.C.x + F.O.x * p.s + F.L.x * p.m; p.wz = F.C.z + F.O.z * p.s + F.L.z * p.m;
-    p.cx = p.wx + F.O.x * p.ls + F.L.x * p.lm; p.cz = p.wz + F.O.z * p.ls + F.L.z * p.lm;
-    if (p.kind === 0) continue;
-    worldRoot.worldToLocal(v.set(p.wx, F.C.y, p.wz));
-    col.push({ x: v.x, z: v.z, r: p.kind === 2 ? 0.62 : 0.45 });
-  }
-  return (h._palmPlan = { list, col, cl });
+  return list;
 }
 
 // ── A palm's genome: everything about its shape, so that near and far it is the same tree
 function palmGenome(p) {
+  if (p.kind > 2) return isleGenome(p);
   const R = palmRng(p.seed), H = p.H, g = { fr: [], dead: [], nuts: [], hue: 0.85 + 0.3 * R() };
   if (p.kind === 0) {             // a sprouting nut: the husk, and two to four first leaves
     g.nut = { yaw: R() * 6.28, r: 0.12 + 0.03 * R() };
@@ -20395,35 +20559,10 @@ function* palmGrow(p, lod, b) {
     for (const f of g.fr) palmBlade(b, [bx + Math.cos(f.az) * 0.03, 0.1, bz + Math.sin(f.az) * 0.03], f, cA, cB, 4);
     return;
   }
+  if (p.kind > 2) { isleGrow(p, lod, b, R); return; }
   let top;
   if (p.kind === 2) {
-    // the trunk: bowed from the foot or run in an S as it leans, a little wander across, tapering from a swollen
-    // foot, ringed with leaf scars, damp and sandy at the foot, green-brown up under the crown, lichen in patches
-    const H = p.H, dx = p.ls, dz = -p.lm, ll = Math.hypot(dx, dz), px = ll > 1e-3 ? -dz / ll : 1, pz = ll > 1e-3 ? dx / ll : 0;
-    const ctr = (k) => {
-      const f = (1 - g.sweep) * k * k * (3 - 2 * k) + g.sweep * (2 * k - k * k), w = g.wob * Math.sin(Math.PI * k * g.wobF + g.wobP) * k;
-      return [bx + dx * f + px * w, -0.1 + k * (H + 0.1), bz + dz * f + pz * w];
-    };
-    const rad = (k) => g.r1 + (g.r0 - g.r1) * Math.pow(1 - k, 1.3) + g.bole * Math.exp(-k * H / 0.35);
-    const RS = [9, 5, 4][lod], RN = lod === 0 ? Math.max(8, Math.min(44, Math.round(H / g.scar))) : lod === 1 ? Math.max(3, Math.round(H / 1.4) + 2) : 3, rings = [];
-    for (let i = 0; i <= RN; i++) {
-      const k = i / RN, c = ctr(k), T = pNrm(pSub(ctr(Math.min(1, k + 0.02)), ctr(Math.max(0, k - 0.02))));
-      const e1 = pNrm(pCross(T, [0, 0, 1])), e2 = pCross(e1, T), y = k * H, scar = lod === 0 && (i & 1) === 1, r = rad(k) * (scar ? 1.035 : 1);
-      let tc = pMul(g.bark, (scar ? 0.72 : 1) * (0.92 + 0.16 * _h3(i, p.seed & 1023, 5)));
-      if (y < 0.5) tc = pMul(tc, 0.62 + 0.76 * y);
-      if (y > H - 0.45) tc = pMix(tc, [0.28, 0.25, 0.13], 0.6);
-      const ring = [];
-      for (let j = 0; j < RS; j++) {
-        const a = j / RS * 6.2832 + (lod ? (i & 1) * 0.63 : 0), n = pAdd(pMul(e1, Math.cos(a)), pMul(e2, Math.sin(a))), q = pAdd(c, pMul(n, r));
-        const lc = lod === 0 && g.lichen > 0 && vn3(q[0] * 2.5, q[1] * 1.2, q[2] * 2.5) > 1 - g.lichen * 0.55;
-        ring.push(pbV(b, q, n, lc ? pMix(tc, [0.6, 0.62, 0.55], 0.45) : tc, 1));
-      }
-      rings.push(ring);
-    }
-    for (let i = 0; i < RN; i++) for (let j = 0; j < RS; j++) {
-      const a = rings[i][j], c = rings[i + 1][(j + 1) % RS], n = [b.N[a * 3], b.N[a * 3 + 1], b.N[a * 3 + 2]];
-      pbTri(b, a, rings[i][(j + 1) % RS], c, n); pbTri(b, a, c, rings[i + 1][j], n);
-    }
+    const H = p.H, { ctr, rad } = palmTrunk(b, p, g, lod, H, R);
     // an old one's foot: a mass of thin roots out of the swollen bole, arching down into the sand round it
     if (lod === 0 && g.roots > 0) {
       const nr = 14 + Math.round(22 * g.roots);
@@ -20502,6 +20641,183 @@ function* palmGrow(p, lod, b) {
   }
 }
 function palmBuild(p, lod) { const b = palmBuf(), it = palmGrow(p, lod, b); while (!it.next().done); return b; }
+// A grown palm's trunk, H tall: bowed from the foot or run in an S as it leans, a little wander across, tapering from
+// a swollen foot, ringed with leaf scars, damp and sandy at the foot, green-brown up under the crown, lichen in
+// patches, streaked white down from the crown where the seabirds roost in it. Dead (kind 3), weathered grey all the
+// way up and broken off ragged at the top, the rotten core showing
+function palmTrunk(b, p, g, lod, H, R) {
+  const bx = p.s, bz = -p.m, dx = p.ls, dz = -p.lm, ll = Math.hypot(dx, dz), px = ll > 1e-3 ? -dz / ll : 1, pz = ll > 1e-3 ? dx / ll : 0;
+  const dead = p.kind === 3;
+  const ctr = (k) => {
+    const f = (1 - g.sweep) * k * k * (3 - 2 * k) + g.sweep * (2 * k - k * k), w = g.wob * Math.sin(Math.PI * k * g.wobF + g.wobP) * k;
+    return [bx + dx * f + px * w, -0.1 + k * (H + 0.1), bz + dz * f + pz * w];
+  };
+  const rad = (k) => g.r1 + (g.r0 - g.r1) * Math.pow(1 - k, 1.3) + g.bole * Math.exp(-k * H / 0.35);
+  const RS = [9, 5, 4][lod], RN = lod === 0 ? Math.max(8, Math.min(44, Math.round(H / g.scar))) : lod === 1 ? Math.max(3, Math.round(H / 1.4) + 2) : 3, rings = [];
+  for (let i = 0; i <= RN; i++) {
+    const k = i / RN, c = ctr(k), T = pNrm(pSub(ctr(Math.min(1, k + 0.02)), ctr(Math.max(0, k - 0.02))));
+    const e1 = pNrm(pCross(T, [0, 0, 1])), e2 = pCross(e1, T), y = k * H, scar = lod === 0 && (i & 1) === 1, r = rad(k) * (scar ? 1.035 : 1);
+    let tc = pMul(g.bark, (scar ? 0.72 : 1) * (0.92 + 0.16 * _h3(i, p.seed & 1023, 5)));
+    if (dead) tc = pMix(tc, [0.6, 0.58, 0.54], 0.45 + 0.3 * k);
+    if (y < 0.5) tc = pMul(tc, 0.62 + 0.76 * y);
+    if (y > H - 0.45 && !dead) tc = pMix(tc, [0.28, 0.25, 0.13], 0.6);
+    const ring = [];
+    for (let j = 0; j < RS; j++) {
+      const a = j / RS * 6.2832 + (lod ? (i & 1) * 0.63 : 0), n = pAdd(pMul(e1, Math.cos(a)), pMul(e2, Math.sin(a))), q = pAdd(c, pMul(n, r));
+      const lc = lod === 0 && g.lichen > 0 && vn3(q[0] * 2.5, q[1] * 1.2, q[2] * 2.5) > 1 - g.lichen * 0.55;
+      let vc = lc ? pMix(tc, [0.6, 0.62, 0.55], 0.45) : tc;
+      if (p.roost && y > 0.3 * H && vn3(j * 0.9 + (p.seed & 63), y * 0.35, 1.7) > 0.62 - 0.25 * k) vc = pMix(vc, [0.9, 0.89, 0.84], 0.7);
+      if (dead && i === RN) q[1] -= (0.05 + 0.45 * R() * R()) * Math.min(1, H / 3);       // (broken off ragged)
+      ring.push(pbV(b, q, n, vc, 1));
+    }
+    rings.push(ring);
+  }
+  for (let i = 0; i < RN; i++) for (let j = 0; j < RS; j++) {
+    const a = rings[i][j], c = rings[i + 1][(j + 1) % RS], n = [b.N[a * 3], b.N[a * 3 + 1], b.N[a * 3 + 2]];
+    pbTri(b, a, rings[i][(j + 1) % RS], c, n); pbTri(b, a, c, rings[i + 1][j], n);
+  }
+  if (dead) {                                     // the broken top: the fibrous core, sunk in a little
+    const top = rings[RN], c0 = ctr(1), ci = pbV(b, [c0[0], c0[1] - 0.12, c0[2]], P_UP, [0.42, 0.34, 0.24], 1);
+    for (let j = 0; j < RS; j++) pbTri(b, top[j], top[(j + 1) % RS], ci, P_UP);
+  }
+  return { ctr, rad };
+}
+
+// ── The island's dead and its scrub. Its genome: a dead palm's from the tree it was (as it stood when it died)
+function isleGenome(p) {
+  if (p.kind === 5) {
+    const R = palmRng(p.seed), g = { ch: p.H * 0.75, reach: p.r * (p.type ? 1.1 : 0.95), rT: 0, fr: [], dead: [], nuts: [], k: [] };
+    // the scrub: its mounds of leaves (naupaka: one big and the rest round it, low; heliotrope: up on its stems)
+    const n = (p.type ? 6 : 5) + Math.min(4, Math.floor(p.r * 3));
+    for (let i = 0; i < n; i++) {
+      const a = R() * 6.2832, d = i === 0 ? 0.1 * p.r : p.r * (p.type ? 0.35 + 0.55 * R() : 0.3 + 0.5 * R()), kr = p.r * (i === 0 ? 0.72 : p.type ? 0.45 + 0.3 * R() : 0.4 + 0.22 * R());
+      g.k.push({ a, d, kr, yaw: R() * 6.28, t: R(), y: p.type ? p.H * (0.5 + 0.3 * R()) - d * 0.25 : Math.max(kr * 0.45, p.H - kr * 0.7 - d * 0.45) });
+    }
+    // its leaves, in rosettes at the twigs' ends all over the mounds: which mound, where on it, how big, how light
+    // (all of them near; the first so many in the strips)
+    g.ro = []; for (let i = 0, nr = Math.round(p.type ? 40 + 55 * p.r : 30 + 40 * p.r); i < nr; i++) g.ro.push({ q: Math.floor(R() * n), a: R() * 6.2832, el: p.type ? -0.6 + 2.0 * R() : 0.05 + 1.35 * R(), L: (p.type ? 0.24 : 0.17) + 0.1 * R(), t: R(), spin: R() * 6.2832 });
+    g.st = []; if (p.type) for (let i = 0; i < 4; i++) g.st.push([R() * 6.28, 0.3 + 0.5 * R(), R()]);
+    return g;
+  }
+  const g = palmGenome({ kind: 2, s: p.s, m: p.m, H: p.kind === 3 ? p.Hd : p.H, age: p.age, seed: p.seed, ls: 0, lm: 0 });
+  g.ch = p.kind === 3 ? p.H : 0.3; g.reach = p.kind === 3 ? 0.3 : 0; g.fr = []; g.nuts = [];
+  return g;
+}
+// A tube along pts (radii rs; its height fy of its width), each end capped (colour cc), its colour col(i, normal)
+function pbTube(b, pts, rs, fy, RS, col, cc) {
+  const n = pts.length, rings = [];
+  for (let i = 0; i < n; i++) {
+    const T = pNrm(pSub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]));
+    const e1 = pNrm(pCross(T, Math.abs(T[1]) > 0.9 ? [1, 0, 0] : P_UP)), e2 = pCross(e1, T), ring = [];
+    for (let j = 0; j < RS; j++) {
+      const a = j / RS * 6.2832, ca = Math.cos(a), sa = Math.sin(a), nn = pNrm(pAdd(pMul(e1, ca * fy), pMul(e2, sa)));
+      ring.push(pbV(b, pAdd(pts[i], pAdd(pMul(e1, ca * rs[i]), pMul(e2, sa * rs[i] * fy))), nn, col(i, nn), 1));
+    }
+    rings.push(ring);
+  }
+  for (let i = 0; i + 1 < n; i++) for (let j = 0; j < RS; j++) {
+    const a = rings[i][j], c = rings[i + 1][(j + 1) % RS], nn = [b.N[a * 3], b.N[a * 3 + 1], b.N[a * 3 + 2]];
+    pbTri(b, a, rings[i][(j + 1) % RS], c, nn); pbTri(b, a, c, rings[i + 1][j], nn);
+  }
+  if (cc) for (const [i, sg] of [[0, -1], [n - 1, 1]]) {
+    const T = pMul(pNrm(pSub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)])), sg), ids = [];
+    for (let j = 0; j < RS; j++) { const q = rings[i][j]; ids.push(pbV(b, [b.P[q * 3], b.P[q * 3 + 1], b.P[q * 3 + 2]], T, cc, 1)); }
+    const ci = pbV(b, pAdd(pts[i], pMul(T, -0.02)), T, pMul(cc, 0.8), 1);
+    for (let j = 0; j < RS; j++) pbTri(b, ids[j], ids[(j + 1) % RS], ci, T);
+  }
+}
+// A palm dead on its feet (drawn near too, as the living are): grey, bare and broken off, its last fronds hanging
+// brown the year it died. One fallen (only ever in its strip, at lod 1 or 2): its stump going soft
+// and its trunk on the ground the way it fell, rotting down into the sand, greened with moss and broken in lengths
+// as it goes; thrown down roots and all, the root plate standing up on end; the crown that came down with it a
+// heap of browning fronds the first year or so. And the scrub (the nearest few drawn near, every leaf): naupaka
+// in low round mounds of glossy bright leaves, tree heliotrope silver-grey on a few crooked stems
+function isleGrow(p, lod, b, R) {
+  const g = palmG(p), bx = p.s, bz = -p.m;
+  if (p.kind === 3) {
+    const { ctr } = palmTrunk(b, p, g, lod, p.H, R), top = ctr(1);
+    if (p.dead < 0.9 && lod < 2) for (const f of g.dead) palmFrond(b, top, f, g, lod, R, 1);
+    return;
+  }
+  if (p.kind === 4) {
+    const k = p.kl, cs = Math.cos(p.fa), cz = -Math.sin(p.fa), RS = lod === 2 ? 4 : 6;
+    const bark = pMix(pMix(g.bark, [0.47, 0.44, 0.39], 0.45), [0.27, 0.23, 0.18], k * 0.85), moss = [0.27, 0.33, 0.14];
+    const core = pMix([0.56, 0.46, 0.33], [0.3, 0.25, 0.18], k);
+    if (p.stump > 0) {
+      const r0 = (g.r0 + g.bole) * (1 - 0.15 * k), r1 = (g.r0 + g.bole * Math.exp(-p.stump / 0.35)) * (1 - 0.2 * k);
+      pbTube(b, [[bx, -0.06, bz], [bx, p.stump, bz]], [r0, r1], 1, RS + 1, (i, nn) => pMul(pMix(g.bark, [0.56, 0.53, 0.48], 0.6), (0.7 + 0.3 * i) * (0.85 + 0.15 * nn[0])), lod < 2 ? core : null);
+    }
+    if (p.L > 0) {
+      // a fresh one whole; past halfway rotted, in lengths, a little apart and askew, sinking
+      const nP = k < 0.45 ? 1 : 2 + Math.min(2, Math.floor((k - 0.45) * 6)), Lp = p.L / nP, ra = p.plate ? g.r0 + g.bole * 0.6 : g.r0, rb = g.r1 * 1.05;
+      for (let q = 0; q < nP; q++) {
+        const t0 = q * Lp + (q ? 0.12 + 0.2 * R() : 0), t1 = (q + 1) * Lp - (q < nP - 1 ? 0.12 + 0.2 * R() : 0), tw = q ? (R() - 0.5) * 0.25 : 0;
+        const ux = cs * Math.cos(tw) - cz * Math.sin(tw), uz = cs * Math.sin(tw) + cz * Math.cos(tw);
+        const sx = bx + cs * (p.off + t0), sz = bz + cz * (p.off + t0), ns = lod === 2 ? 1 : Math.max(2, Math.round((t1 - t0) / 0.7)), pts = [], rs = [];
+        for (let i = 0; i <= ns; i++) {
+          // (not quite straight, nor quite even: it lay where it fell, on what was there)
+          const t = t0 + (t1 - t0) * i / ns, r = (ra + (rb - ra) * t / p.L) * (1 - 0.2 * k) * (lod ? 1 : 1), sink = r * (0.08 + 0.55 * k);
+          const wv = lod === 2 || i === 0 || i === ns ? 0 : 0.035 * (_h3(i, q, p.seed & 4095) - 0.5) * 2, wl = lod === 2 ? 0 : 0.05 * Math.sin(t * 0.9 + (p.seed & 7));
+          pts.push([sx + ux * (t - t0) - uz * wl, r * (1 - 0.3 * k) - sink + wv, sz + uz * (t - t0) + ux * wl]); rs.push(r * (0.94 + 0.12 * _h3(i, q + 7, p.seed & 4095)));
+        }
+        // weathered grey-brown, ringed with the old leaf scars, darker where it lies on the sand, mossed on top as it rots
+        pbTube(b, pts, rs, 1 - 0.3 * k, RS, (i, nn) => {
+          const c = pMul(bark, (0.72 + 0.26 * Math.max(0, nn[1] + 0.3)) * ((i & 1) ? 0.84 : 1.04) * (0.9 + 0.2 * _h3(i, q, p.seed & 1023)));
+          return nn[1] > 0.3 && k > 0.25 ? pMix(c, moss, Math.min(0.75, (k - 0.25) * 1.6) * nn[1]) : c;
+        }, lod < 2 ? core : null);
+      }
+      // thrown down: the root plate, a disc of roots and sand stood up on end, a few roots out of it
+      if (p.plate) {
+        const rp = (0.5 + 0.25 * (g.r0 - 0.15) / 0.05 + 0.15 * g.roots) * (1 - 0.35 * k), yaw = Math.atan2(cz, cs);
+        const c = [bx - cs * 0.12, rp * 0.72 * (1 - 0.3 * k), bz - cz * 0.12];
+        pbKnob(b, c, [0.2 + 0.06 * (1 - k), rp * 0.8, rp], pMix([0.4, 0.32, 0.24], [0.62, 0.55, 0.43], 0.35 + 0.3 * k), lod === 2 ? 0 : 1, yaw);
+        if (lod < 2) for (let i = 0; i < 7; i++) {
+          const a = R() * 6.2832, o = [c[0] - cs * 0.15, c[1] + Math.sin(a) * rp * 0.7, c[2] - cz * 0.15];
+          const side = [-cz * Math.cos(a) * rp * 0.9, 0, cs * Math.cos(a) * rp * 0.9];
+          pbRod(b, o, [o[0] + side[0] - cs * (0.2 + 0.3 * R()), Math.max(0.02, o[1] + Math.sin(a) * rp * 0.3), o[2] + side[2] - cz * (0.2 + 0.3 * R())], 0.03, 0.012, [0.38, 0.3, 0.22]);
+        }
+      }
+      // its crown, the first year or so, a heap of fronds where the top came down, browning
+      if (p.fresh < 1.6 && lod < 2) {
+        const e = p.off + p.L + 0.2, ex = bx + cs * e, ez = bz + cz * e, br = Math.min(1, p.fresh / 1.2), az0 = Math.atan2(cz, cs);
+        for (let i = 0; i < 5 + Math.floor(3 * R()); i++) {
+          const c0 = pMix([0.3, 0.34, 0.12], [0.48, 0.36, 0.18], br), c1 = pMix([0.45, 0.46, 0.18], [0.62, 0.5, 0.3], br);
+          palmFrond(b, [ex + (R() - 0.5) * 0.6, 0.05 + 0.03 * i, ez + (R() - 0.5) * 0.6], { az: az0 + (R() - 0.5) * 3.2, el: 0, len: (1.8 + 1.2 * R()) * g.sc, droop: 0, cut: 0.8 + 0.2 * R(), brown: 2, c0, c1, r0c: c0, r1c: c1, spr: 0.6, shr: 1, gone: 0.1 * br }, g, lod, R, 2);
+        }
+      }
+    }
+    return;
+  }
+  // the scrub: dark within, its leaves in rosettes over it (far off, the mounds alone, their own colour)
+  const r = p.r, h = p.H, hel = p.type === 1, fy = hel ? 0.68 : 0.72;
+  const kc = (q) => [bx + Math.cos(q.a) * q.d, q.y, bz + Math.sin(q.a) * q.d];
+  if (hel) for (const [a, o, t] of g.st) {        // the stems: crooked, grey-brown, out from one foot to the mounds
+    const m1 = [bx + Math.cos(a) * o * r * 0.45, h * (0.22 + 0.12 * t), bz + Math.sin(a) * o * r * 0.45], m2 = [bx + Math.cos(a + 0.5) * o * r * 0.9, h * 0.55, bz + Math.sin(a + 0.5) * o * r * 0.9];
+    pbRod(b, [bx, -0.05, bz], m1, 0.06 + 0.04 * r, 0.05, [0.36, 0.32, 0.27]);
+    if (lod < 2) pbRod(b, m1, m2, 0.05, 0.03, [0.4, 0.36, 0.3]);
+  }
+  const ks = lod === 2 ? g.k.slice(0, 3) : g.k;
+  for (const q of ks) {
+    const c = hel ? pMix([0.42, 0.48, 0.38], [0.58, 0.63, 0.53], q.t) : pMix([0.17, 0.3, 0.08], [0.28, 0.43, 0.12], q.t);
+    const kr = (lod === 2 && q === ks[0] ? q.kr * 1.25 : q.kr) * (lod === 2 ? 1 : 0.86);
+    pbKnob(b, kc(q), [kr, kr * fy, kr], lod === 2 ? c : pMul(c, 0.5), lod === 0 || q === ks[0] ? 1 : 0, q.yaw);
+  }
+  const nRo = lod === 2 ? 0 : lod === 0 ? g.ro.length : Math.min(g.ro.length, Math.round((hel ? 16 : 10) + 14 * r));
+  for (let i = 0; i < nRo; i++) {
+    const o = g.ro[i];
+    // a rosette: five leaves out from the twig's end, splayed over the surface and tipped out, lighter at the tips
+    const q = g.k[o.q], ce = Math.cos(o.el), n = [Math.cos(o.a) * ce, Math.sin(o.el), Math.sin(o.a) * ce], C = kc(q);
+    const c = [C[0] + n[0] * q.kr * 0.92, C[1] + n[1] * q.kr * fy * 0.92, C[2] + n[2] * q.kr * 0.92];
+    const t1 = pNrm(pCross(n, [Math.sin(o.spin), 0.3, Math.cos(o.spin)])), t2 = pCross(n, t1), nl = upN(n), k = 0.85 + 0.3 * o.t;
+    const c0 = pMul(hel ? [0.36, 0.42, 0.33] : [0.18, 0.33, 0.08], k), c1 = pMul(hel ? [0.58, 0.63, 0.52] : [0.4, 0.57, 0.17], k);
+    for (let j = 0; j < 5; j++) {
+      const an = j * 1.2566 + o.spin, d = pAdd(pMul(t1, Math.cos(an)), pMul(t2, Math.sin(an))), w = pMul(pNrm(pCross(d, n)), o.L * 0.22);
+      const tip = pAdd(c, pAdd(pMul(d, o.L), pMul(n, o.L * 0.3))), mid = pAdd(c, pAdd(pMul(d, o.L * 0.55), pMul(n, o.L * 0.12)));
+      if (lod === 0) pb2(b, [c, pAdd(mid, w), tip, pSub(mid, w)], nl, [pMul(c0, 0.8), c0, c1, c0]);    // (near, each leaf whole)
+      else pb2f(b, [pAdd(mid, w), pSub(mid, w), tip], nl, [c0, c0, c1]);
+    }
+  }
+}
 
 // Packed small: positions as floats, normals and colours as bytes
 function palmPack(b) {
@@ -20552,13 +20868,13 @@ function* palmMaskDraw(PS, sun, a) {
   const sl = Math.hypot(ss, sm) || 1, ds = ss / sl, dm = sm / sl;
   const put = (i, j, v) => { const o = j * W + i, q = v * 255 | 0; if (q > a[o]) a[o] = q; };
   for (const p of PS.list) {
-    if (p.kind === 0) continue;
-    const g = palmG(p), Hh = g.ch, Rc = g.reach;
+    if (p.kind === 0 || p.kind === 4) continue;      // (a nut, a fallen trunk: as good as none)
+    const g = palmG(p), Hh = g.ch, Rc = g.reach, lobe = p.kind === 5 ? 0 : 0.28;
     const cs = p.s + p.ls + ss * (Hh - 0.35), cm = p.m + p.lm + sm * (Hh - 0.35);
     const bs = cs - p.s, bm = cm - p.m, bl = bs * bs + bm * bm || 1e-4, ph = p.s * 0.7;
     // the trunk, along from its foot to its crown's shadow: stepped along it, the texels about each step (a tall
     // one's shadow runs long with the sun low)
-    if (p.kind === 2) {
+    if (p.kind === 2 || p.kind === 3) {
       const nS = Math.max(1, Math.ceil(Math.sqrt(bl) / 0.6));
       for (let st = 0; st <= nS; st++) {
         const qs = p.s + bs * st / nS, qm = p.m + bm * st / nS;
@@ -20572,7 +20888,8 @@ function* palmMaskDraw(PS, sun, a) {
         }
       }
     }
-    // the crown: stretched along the sun, lobed by its fronds
+    // the crown: stretched along the sun, lobed by its fronds (the scrub's round; a dead one's, none)
+    if (p.kind === 3) { if (++k % 12 === 0) yield; continue; }
     const ext = 1.4 * Rc * 1.3;
     const i0 = Math.max(0, Math.floor((cs - ext - M.s0) / M.res)), i1 = Math.min(W - 1, Math.ceil((cs + ext - M.s0) / M.res));
     const j0 = Math.max(0, Math.floor((cm - ext - M.m0) / M.res)), j1 = Math.min(Hm - 1, Math.ceil((cm + ext - M.m0) / M.res));
@@ -20581,7 +20898,7 @@ function* palmMaskDraw(PS, sun, a) {
       for (let i = i0; i <= i1; i++) {
         const s = M.s0 + (i + 0.5) * M.res;
         const qs = s - cs, qm = m - cm, u = (qs * ds + qm * dm) / 1.3, w = -qs * dm + qm * ds, r = Math.hypot(u, w) / Rc;
-        if (r < 1.1) put(i, j, (1 - swellSm(0.55, 1.05, r)) * (0.62 + 0.28 * Math.cos(9 * Math.atan2(w, u) + ph) * swellSm(0.2, 0.5, r)) * 0.92);
+        if (r < 1.1) put(i, j, (1 - swellSm(0.55, 1.05, r)) * (0.9 - lobe + lobe * Math.cos(9 * Math.atan2(w, u) + ph) * swellSm(0.2, 0.5, r)) * 0.92);
       }
     }
     if (++k % 12 === 0) yield;
@@ -20598,7 +20915,17 @@ function palmsReset(B, h, mtx) {
     B.palms = null;
   }
   const PL = palmPlanFor(h);
+  B.palmsWait = PL ? null : { h, mtx: mtx.clone() };      // (the island's history still on its way: planted when it comes)
   if (!PL) return;
+  // the ground its history made, for the beach shader (none: the bare sand, as without it)
+  const GT = _beachIsleG.value;
+  if (!PL.ground) _beachIsleG.value = null;
+  else if (GT && GT.isDataTexture) { GT.image.data = PL.ground; GT.needsUpdate = true; }
+  else {
+    const t = new THREE.DataTexture(PL.ground, PALM_MASK.W / 4, PALM_MASK.H / 4, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+    _beachIsleG.value = t;
+  }
   const n = PL.list.length, tiles = new Map(), tileOf = new Array(n);
   PL.list.forEach((p, i) => {
     if (p.kind === 0) return;
@@ -20630,19 +20957,21 @@ function palmMesh(PS, geo, mat) {
 // Each frame, with the eye at (ps, pm) in the beach frame
 function updatePalms(B, ps, pm) {
   const PS = B.palms;
-  if (!PS) return;
+  if (!PS) { const w = B.palmsWait; if (w && ISLE_BAKE.st > 1) palmsReset(B, w.h, w.mtx); return; }
   const L = PS.list, n = L.length, d2 = PS.d2, t0 = performance.now();
   for (let i = 0; i < n; i++) { const a = L[i].s - ps, c = L[i].m - pm; d2[i] = a * a + c * c; }
   // which are to be drawn leaf by leaf: chosen again whenever the eye has moved half a metre
   if ((ps - PS.ps) * (ps - PS.ps) + (pm - PS.pm) * (pm - PS.pm) > 0.25) {
     PS.ps = ps; PS.pm = pm;
-    const was = PS.wantSet, trees = [], nuts = [];
+    const was = PS.wantSet, trees = [], nuts = [], scrub = [];
     for (let i = 0; i < n; i++) {
-      const r = (L[i].kind === 0 ? PALM_SPROUT : PALM_NEAR) + (was.has(i) ? 4 : 0);
-      if (d2[i] < r * r) (L[i].kind === 0 ? nuts : trees).push(i);
+      const kd = L[i].kind;
+      if (kd === 4) continue;                          // (a fallen trunk: in its strip, never on its own)
+      const r = (kd === 0 ? PALM_SPROUT : kd === 5 ? 12 : PALM_NEAR) + (was.has(i) ? 4 : 0);
+      if (d2[i] < r * r) (kd === 0 ? nuts : kd === 5 ? scrub : trees).push(i);
     }
     const by = (a, b) => d2[a] - d2[b];
-    PS.want = trees.sort(by).slice(0, PALM_NEAR_N).concat(nuts.sort(by).slice(0, 8));
+    PS.want = trees.sort(by).slice(0, PALM_NEAR_N).concat(nuts.sort(by).slice(0, 8), scrub.sort(by).slice(0, 6));
     PS.wantSet = new Set(PS.want);
     // and how each strip is to be drawn: feathers within PALM_MID of the eye, blades beyond (a little slack between)
     for (const T of PS.tiles) {
@@ -20655,7 +20984,7 @@ function updatePalms(B, ps, pm) {
   const want = PS.wantSet;
   // grow the near ones wanted and not grown yet, nearest first, a few fronds at a time
   // (the packing a step of its own)
-  while (performance.now() - t0 < 1.5) {
+  while (performance.now() - t0 < 1.0) {
     if (!PS.grow) {
       const i = PS.want.find(i => !PS.hi[i]);
       if (i === undefined) break;
@@ -20676,11 +21005,11 @@ function updatePalms(B, ps, pm) {
   // then draw it again
   const need = (T) => T.shown < 0 ? 2 : T.lod;
   for (const T of PS.tiles) {
-    if (performance.now() - t0 > 3) break;
+    if (performance.now() - t0 > 2) break;
     const lv = need(T), A = PS.lo[lv - 1];
     for (const i of T.members) {
       if (A[i]) continue;
-      if (performance.now() - t0 > 3) break;
+      if (performance.now() - t0 > 2) break;
       A[i] = palmPack(palmBuild(L[i], lv));
     }
   }
@@ -20691,7 +21020,7 @@ function updatePalms(B, ps, pm) {
   const nowT = performance.now();
   let built = 0;
   for (const T of PS.tiles) {
-    if (built >= 2 || (built && performance.now() - t0 > 3.5)) break;
+    if (built >= 2 || (built && performance.now() - t0 > 2.5)) break;
     let swap = false, waiting = false;
     for (const i of T.members) {
       const w = want.has(i);
@@ -20731,13 +21060,13 @@ function updatePalms(B, ps, pm) {
       T.image.data = PS.maskBuf; PS.maskBuf = a; T.needsUpdate = true;
       PS.maskJob = null; PS.maskOk = true;
     }
-    if (performance.now() - t0 > 3.5) break;
+    if (performance.now() - t0 > 2.5) break;
   }
   const MF = _beachPalmMF.value;
   if (PS.maskOk) MF.set(PALM_MASK.s0, PALM_MASK.m0, 1 / (PALM_MASK.W * PALM_MASK.res), 1 / (PALM_MASK.H * PALM_MASK.res));
   const sel = PS.sel; let ns = 0;
   for (let i = 0; i < n; i++) {
-    if (L[i].kind === 0) continue;
+    if (L[i].kind === 0 || L[i].kind > 3) continue;
     let j = ns;
     if (ns === PALM_SH + 1) { if (d2[i] >= d2[sel[PALM_SH]]) continue; j = PALM_SH; } else ns++;
     while (j > 0 && d2[sel[j - 1]] > d2[i]) { sel[j] = sel[j - 1]; j--; }
@@ -20749,7 +21078,7 @@ function updatePalms(B, ps, pm) {
     const p = L[sel[j]], d = Math.sqrt(d2[sel[j]]);
     const fade = Math.min(1, Math.max(0, (d9 - d) / (0.25 * d9 + 2)));
     A[j].set(p.wx, p.wz, p.cx, p.cz);
-    const g = palmG(p); Bv[j].set(g.ch, g.reach, g.rT, fade);
+    const g = palmG(p); Bv[j].set(g.ch, g.reach, g.rT, fade + (p.roost ? 2 : 0));   // (2 more: the seabirds roost in it)
   }
 }
 
@@ -24009,7 +24338,7 @@ const BEACH_HOLE_FRAG = [
   'uniform float uTime; uniform float uRadius; uniform float uSeed; uniform float uBirth;',
   'uniform float uDepth; uniform float uKind; uniform float uComic; uniform float uGround; uniform vec4 uBld;',
   'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms; uniform vec4 uCrabG; uniform vec4 uCrSh[ 48 ]; uniform vec4 uCrShB; uniform vec4 uCrShC[ 16 ];',
-  'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uPalmA[ 8 ]; uniform vec4 uPalmB[ 8 ]; uniform sampler2D uPalmM; uniform vec4 uPalmMF; uniform float uAnchH[ 5 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
+  'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uPalmA[ 8 ]; uniform vec4 uPalmB[ 8 ]; uniform sampler2D uPalmM; uniform vec4 uPalmMF; uniform sampler2D uIsleG; uniform float uAnchH[ 5 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
   'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ]; uniform vec2 uBrlX;',
   'uniform vec3 uStone; uniform vec3 uInk;',
   'varying vec3 vWorld; varying vec3 vC; varying vec3 vN; varying vec3 vT; varying vec3 vB;',
@@ -24473,6 +24802,61 @@ const BEACH_HOLE_FRAG = [
   '      vec3 sand = mix( dry * ( 1.0 - 0.07 * dk + 0.07 * dk * rip ), wet, wetK );',
   '      vec3 shTint = mix( vec3( 0.5, 0.55, 0.68 ), vec3( 0.74 ), uComic );',
   '      sand *= 1.0 + dk * ( 0.12 * fbm( sp * 2.5 ) - 0.1 + 0.06 * ( hash( floor( sp * 90.0 ) ) - 0.5 ) * ( 1.0 - min( 1.0, fogK * 5.0 ) ) );',
+  // The island's own ground, up from the beach, as its history left it (isle.json, by isleGround: the soil r, the
+  // cover g, the litter b, the rubble 1 − a): the soil its palms, scrub and seabirds made, dark under the old groves;
+  // fallen fronds and husks under the crowns; a mat of creepers and grass where the light gets in; coral rubble the
+  // storms threw up along the top of the beach; whitewash under the trees the seabirds roost in; the land crabs'
+  // burrows. Its fine pattern only near; far off, its colours
+  '      float gnd = 0.0;',
+  '      if ( D < -2.5 ) {',
+  // (looked up a little askew, so that its edges wander and never run along the grid)
+  '        float n1 = vnoise( sp * 0.45 + 4.0 ), n1b = vnoise( sp * 0.31 + 17.0 );',
+  '        vec4 G = texture2D( uIsleG, vec2( ( s + 176.0 + 5.0 * ( n1 - 0.5 ) ) / 232.0, ( m + 306.0 + 5.0 * ( n1b - 0.5 ) ) / 650.0 ) );',
+  '        float inl = 1.0 - smoothstep( -7.0, -2.5, D ), nr = 1.0 - smoothstep( 10.0, 45.0, tG );',
+  '        float n2 = nr > 0.0 ? vnoise( sp * 2.1 + 9.0 ) : 0.5;',
+  '        float hum = smoothstep( 0.04, 0.8, G.r + 0.35 * ( n1 - 0.5 ) ) * inl;',
+  '        float cov = smoothstep( 0.4, 0.9, G.g + 0.7 * ( n1 - 0.5 ) + 0.3 * ( n2 - 0.5 ) * nr ) * inl;',
+  '        float ltr = smoothstep( 0.08, 0.7, G.b + 0.3 * ( n2 - 0.5 ) ) * inl;',
+  '        float rub = smoothstep( 0.2, 0.6, 1.0 - G.a + 0.3 * ( n1 - 0.5 ) ) * ( 1.0 - smoothstep( -4.0, -2.5, D ) );',
+  '        sand = mix( sand, mix( vec3( 0.50, 0.42, 0.30 ), vec3( 0.24, 0.20, 0.15 ), smoothstep( 0.35, 1.0, G.r ) ) * ( 0.88 + 0.24 * n2 ), hum * 0.85 * dk );',
+  '        if ( rub > 0.01 ) {',
+  '          sand = mix( sand, vec3( 0.70, 0.68, 0.62 ) * ( 0.9 + 0.2 * n1 ), rub * 0.55 * dk );',
+  '          if ( nr * dk > 0.0 ) {',
+  '            vec2 rc = floor( sp * 3.2 ), rf = fract( sp * 3.2 ) - 0.5 + 0.3 * vec2( hash( rc + 2.0 ), hash( rc + 5.0 ) ) - 0.15;',
+  '            float rh = hash( rc + 17.0 ), ra = rh * 6.28; rf = vec2( rf.x * cos( ra ) + rf.y * sin( ra ), rf.y * cos( ra ) - rf.x * sin( ra ) ) * vec2( 1.0 + 0.8 * rh, 1.0 );',
+  '            float e = length( rf ) + 0.07 * ( vnoise( sp * 13.0 ) - 0.5 ), on = step( hash( rc + 29.0 ), rub * 0.75 );',
+  '            float clast = on * ( 1.0 - smoothstep( 0.13 + 0.1 * rh, 0.17 + 0.1 * rh, e ) ), rim = on * ( 1.0 - smoothstep( 0.0, 0.06, abs( e - 0.17 - 0.1 * rh ) ) );',
+  '            sand = mix( sand * ( 1.0 - 0.35 * rim * nr ), mix( vec3( 0.80, 0.78, 0.72 ), vec3( 0.95, 0.93, 0.87 ), hash( rc + 23.0 ) ) * ( 0.85 + 0.25 * vnoise( sp * 9.0 ) ), clast * nr * dk );',
+  '          }',
+  '        }',
+  '        if ( ltr > 0.01 ) {',
+  '          float an = n1 * 6.28, fr = vnoise( vec2( dot( sp, vec2( cos( an ), sin( an ) ) ) * 0.7, dot( sp, vec2( -sin( an ), cos( an ) ) ) * 5.0 ) );',
+  '          vec3 lc = mix( vec3( 0.38, 0.29, 0.18 ), vec3( 0.66, 0.56, 0.38 ), mix( 0.5, fr, nr ) ) * ( 0.85 + 0.3 * n2 );',
+  '          sand = mix( sand, lc, ltr * ( 0.45 + 0.45 * mix( 0.5, smoothstep( 0.35, 0.65, fr ), nr ) ) * dk );',
+  '        }',
+  '        if ( cov > 0.01 ) {',
+  // (in the comic styles, clean flat patches of one green)
+  '          float tuft = nr > 0.0 ? vnoise( sp * 6.5 + 3.0 ) : 0.5;',
+  '          vec3 cc = mix( vec3( 0.20, 0.27, 0.09 ), vec3( 0.47, 0.48, 0.22 ), mix( 0.45, 0.55 * n2 + 0.45 * mix( 0.5, tuft, nr ), dk ) );',
+  '          sand = mix( sand, cc, mix( cov, step( 0.45, cov ), uComic ) * mix( 0.82, 0.35 + 0.57 * smoothstep( 0.3, 0.55, tuft ), nr * dk ) );',
+  '        }',
+  '        if ( uPalms < 0.5 && tG < 70.0 ) {',
+  '          float gua = 0.0;',
+  '          for ( int i = 0; i < 8; i ++ ) { vec4 pb = uPalmB[ i ]; if ( pb.w > 1.5 ) gua = max( gua, 1.0 - smoothstep( 0.2, 1.0, length( p.xz - uPalmA[ i ].zw ) / max( pb.y, 0.5 ) ) ); }',
+  '          if ( gua > 0.0 ) sand = mix( sand, vec3( 0.93, 0.92, 0.87 ), gua * smoothstep( 0.55, 0.75, vnoise( sp * 6.0 ) + 0.35 * hash( floor( sp * 37.0 ) ) ) * 0.8 * dk );',
+  '        }',
+  // ghost crabs along the top of the beach, land crabs in the soil inland: a dark hole, the sand they dug out fanned beside it
+  '        if ( tG < 22.0 && dk > 0.5 ) {',
+  '          vec2 bc2 = floor( sp * 0.6 ), bq3 = ( fract( sp * 0.6 ) - 0.3 - 0.4 * vec2( hash( bc2 + 3.3 ), hash( bc2 + 8.1 ) ) ) / 0.6;',
+  '          if ( hash( bc2 + 41.0 ) < 0.4 * max( 1.0 - smoothstep( 2.5, 5.5, abs( D + 8.0 ) ), 0.7 * hum ) ) {',
+  '            float br = 0.035 + 0.04 * hash( bc2 + 12.0 ), bd = length( bq3 ) / br, fa = hash( bc2 + 6.0 ) * 6.28;',
+  '            float spoil = ( 1.0 - smoothstep( 0.0, 1.0, length( bq3 - vec2( cos( fa ), sin( fa ) ) * br * 2.2 ) / ( br * 2.4 ) ) ) * step( 1.0, bd );',
+  '            sand = mix( sand, vec3( 0.86, 0.78, 0.6 ), spoil * 0.45 * dk );',
+  '            sand *= 1.0 - 0.75 * ( 1.0 - smoothstep( 0.7, 1.0, bd ) ) * dk;',
+  '          }',
+  '        }',
+  '        gnd = max( max( hum, cov ), max( ltr, rub ) );',
+  '      }',
   // snow lying on the sand, in drifts as it starts to settle and then all over; none where the waves still run up
   // (and the shade on it a cool grey, not the blue the warm sand takes)
   '      if ( uAtmoC.z > 0.0 ) {',
@@ -24485,11 +24869,11 @@ const BEACH_HOLE_FRAG = [
   '      if ( nearS > 0.0 ) {',
   '        float rph = s * 30.0 + 11.0 * vnoise( sp * 0.9 ) + l * 2.5 + 3.0 * sin( l * 0.7 + s * 0.3 );',
   '        float rfield = smoothstep( 0.3, 0.75, vnoise( sp * 0.35 + 21.0 ) );',
-  '        sand *= 1.0 + 0.04 * sin( rph ) * rfield * nearS * ( 1.0 - wetK ) * dk * sign( dot( sun.xz, O.xz ) + 0.2 );',
+  '        sand *= 1.0 + 0.04 * sin( rph ) * rfield * nearS * ( 1.0 - wetK ) * ( 1.0 - gnd ) * dk * sign( dot( sun.xz, O.xz ) + 0.2 );',
   '        // pebbles and broken shell: a few per square metre, thicker toward the water',
   '        vec2 cg = floor( sp * 3.0 ), cf = fract( sp * 3.0 );',
   '        float hp = hash( cg + 3.1 );',
-  '        if ( hp > 0.94 - 0.06 * smoothstep( shore - 9.0, shore - 3.0, sE ) ) {',
+  '        if ( hp > 0.94 - 0.06 * smoothstep( shore - 9.0, shore - 3.0, sE ) && gnd < 0.5 ) {',
   '          vec2 pc3 = vec2( hash( cg + 7.7 ), hash( cg + 1.3 ) ) * 0.6 + 0.2;',
   '          float pa = hash( cg + 2.2 ) * 6.28, el = 1.0 + 1.6 * step( 0.55, hash( cg + 5.5 ) );',
   '          vec2 pv = cf - pc3; pv = vec2( pv.x * cos( pa ) + pv.y * sin( pa ), -pv.x * sin( pa ) + pv.y * cos( pa ) );',
@@ -24652,6 +25036,7 @@ const BEACH_HOLE_FRAG = [
   '      } else {',
   '        for ( int i = 0; i < 8; i ++ ) {',
   '          vec4 pa = uPalmA[ i ], pb = uPalmB[ i ];',
+  '          pb.w -= 2.0 * step( 1.5, pb.w );',
   '          if ( pb.w < 0.001 ) continue;',
   '          psh = max( psh, palmShadow( p.xz, pa.xy, pa.zw, pb.x, pb.y, sun, pcw ) * pb.w );',
   '          pcv = max( pcv, pcw * pb.w );',
@@ -25305,7 +25690,7 @@ function blowBeachHole(h, kind) {
   if (hasBack) maxRFit = Math.min(maxRFit, backCap);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uPalmA: _beachPalmA, uPalmB: _beachPalmB, uPalmM: _beachPalmM, uPalmMF: _beachPalmMF, uAnchH: _beachAnchH, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
+      uTime: _beachTime, uBld: _beachBld, uBoat: _beachBoat, uBoatV: _beachBoatV, uCrabG: _beachCrabG, uCrSh: _beachCrSh, uCrShB: _beachCrShB, uCrShC: _beachCrShC, uRoomA: _beachRoomA, uRoomB: _beachRoomB, uSpire: _beachSpire, uRocks: _beachRocks, uPalmA: _beachPalmA, uPalmB: _beachPalmB, uPalmM: _beachPalmM, uPalmMF: _beachPalmMF, uIsleG: _beachIsleG, uAnchH: _beachAnchH, uFeet: _beachFeet, uFeetB: _beachFeetB, uRings: _beachRings, uFish: _beachFish, uBrlX: _beachBrlX, ...ATMO_U, uPalms: { value: 1 }, uRadius: { value: R * 0.3 }, uSeed: { value: Math.random() * 6.28 },
       uBirth: { value: _beachTime.value }, uDepth: { value: kind === 'wall' ? WALL_THICKNESS + 0.02 : 0.5 },
       uKind: { value: kind === 'wall' ? 0 : 1 }, uComic: { value: 0 },
       uStone: { value: new THREE.Vector3() }, uInk: { value: new THREE.Color() },
