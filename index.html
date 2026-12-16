@@ -1724,6 +1724,7 @@ body { overscroll-behavior: none; }
     </div>
   </div>
   <div class="crab-row"><label for="crab-swell">Swell <b id="crab-swell-v">4.4 m</b></label><input type="range" id="crab-swell" min="0.3" max="1.5" step="0.01" value="1"><div class="crab-ends"><span>Flat</span><span>Huge</span></div></div>
+  <div class="crab-row"><label for="crab-per">Waves <b id="crab-per-v">every 9 s</b></label><input type="range" id="crab-per" min="6" max="18" step="0.5" value="9"><div class="crab-ends"><span>Wind swell</span><span>Groundswell</span></div></div>
   <div class="crab-row"><label for="crab-squall">Squall</label><input type="range" id="crab-squall" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>None</span><span>On the horizon</span></div></div>
   <div class="crab-btns"><button class="sk-btn sk-txt crab-keep" id="crab-keep">&#10022; Keep it with you</button><button class="sk-btn sk-txt crab-drop" id="crab-drop">Put the crab down</button></div>
 </div>
@@ -13957,7 +13958,8 @@ const _beachFeetB = { value: new THREE.Vector4(1e5, 1e5, 0, 0) };   // a circle 
 // and the fish seen under the surface near you: x, z, heading, length (0: none)
 const _beachRings = { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e5, 1e5, -100, 0)) };
 // how far ahead of its crest each barrel's lip is landing now (the stretch beyond the pass, the one this side), for the white water there
-const _beachBrlX = { value: new THREE.Vector2(4.4, 2.9) };
+// (z, w: the swell's clock and 9 / its period; see swellTick)
+const _beachBrlX = { value: new THREE.Vector4(4.4, 2.9, 0, 1) };
 const _beachFish = { value: Array.from({ length: 6 }, _far4) };
 // The air outside, for the beach shader and the meshes on the beach alike: haze, cloud cover, wind (the sea
 // state), golden (a low warm sun); and the cloud deck's drift in metres, a squall's bearing and how strong it is
@@ -15956,7 +15958,7 @@ function breachPalms(h) {
    wall's own cut), plus buttresses with pinnacles, a parapet with merlons,
    lancet windows, steep slate roofs, rose windows in the crossing's gables
    and a crossing tower with a spire. All of it merges into four meshes. */
-const WAVE_T = 7.5;
+const WAVE_T = 7.5;   // (the lap on the beach, at the swell's usual 9 s; it keeps in step with the swell: waveEdge)
 const EXT_SUN = { value: new THREE.Vector3(0.3, 0.5, -0.8) };
 const EXT_COMIC = { value: 0 };
 const _extGlow = { value: 0 };   // the weather crab's glow, breathing (EXT_FRAG: a vertex colour past 4 is a light)
@@ -16845,6 +16847,40 @@ function isleZone(s, l, cl) {
 // big it runs today (the sea state).
 function swellAm() { return 1.9 * _beachAtmoC.value.x; }   // (the swell's size: the wind's, or the crab's)
 function swellSm(a, b, x) { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }
+// The swell's clock: how many waves have come through (its whole part counts them), at the period the weather crab
+// sets (9 s left to itself). Out at sea the lines run in at the same pace whatever the period, so the longer it is
+// the farther apart they lie; over the reef each one takes the period to break and spend itself. updateAtmo keeps
+// it (swellTick) and hands it to the shader (uBrlX.z, and .w: 9 / the period); between ticks it runs on from there.
+const SWELL = { ph: 0, t: null, T: 9 };
+const SWELL_WRAP = 1600;   // (waves: BEACH_TIME_WRAP / 9, and a whole number of the sets' cycles)
+function swellPh(t) {
+  if (SWELL.t === null) return t / 9;
+  let d = t - SWELL.t;
+  if (d < -BEACH_TIME_WRAP / 2) d += BEACH_TIME_WRAP; else if (d > BEACH_TIME_WRAP / 2) d -= BEACH_TIME_WRAP;
+  return SWELL.ph + d / SWELL.T;
+}
+const swellK = () => 9 / SWELL.T;
+function swellTick(t, T) {
+  const p = swellPh(t);
+  SWELL.ph = p - SWELL_WRAP * Math.floor(p / SWELL_WRAP); SWELL.t = t; SWELL.T = T;
+  _beachBrlX.value.z = SWELL.ph; _beachBrlX.value.w = 9 / T;
+}
+// Sets (the shader's swSet, number for number): the swell comes in sets of three to seven waves, the biggest in the
+// middle of each, a wave or so either side of it a little bigger than the rest; then nine to thirteen small ones, a
+// lull of a minute or two at the usual period. How big the wave is at phase P (its crest where P is whole) against a
+// set's usual biggest; each set's size and how many waves it has drawn from its number (exactly, in the shader too)
+function swellSet(P) {
+  const Q = P + 1.5, c = Math.floor(Q / 16), v = Q - 16 * c, fr = (x) => x - Math.floor(x);
+  const k = 3 + Math.floor(fr(c * 0.61 + 0.315) * 4.999), u = Math.min(v / (k + 2), 1), b = 4 * u * (1 - u);
+  const w = fr(P * 0.38), j = w * (1 - w);
+  return 0.37 + 1.6 * j * j + (0.53 + 0.2 * fr(c * 0.37 + 0.205)) * b * b;
+}
+// …and for the wave numbered n: which of its set it is (0 the first; -1 in a lull) and how many there are
+function swellSetOf(n) {
+  const Q = n + 1.5, c = Math.floor(Q / 16), j = Math.floor(Q - 16 * c - 1.5 + 1e-6);
+  const k = 3 + Math.floor((c * 0.61 + 0.315 - Math.floor(c * 0.61 + 0.315)) * 4.999);
+  return { j: j >= 0 && j < k ? j : -1, k };
+}
 // Either side of the pass the reef runs out across the swell at an angle: each crest meets it first at the far end of
 // that stretch and breaks along it toward the pass, peeling at about the pace you ride it (the shader's swPb). Each
 // stretch: where it runs (m0 to m1), and how far round its crests are turned there (a fraction of a wave).
@@ -16874,14 +16910,15 @@ function seaSwell(s, l, cl, t) {
   const a0 = sr + (sc - sr) * ch, a = sr * (1 + 1.1 * Math.exp(-e * e)) * (1 - ch) + sc * ch;
   const bo = 0.55 * swellSm(-12, rw, r) * (1 - swellSm(rw + 1.5, rw + 5.5, r)) * (1 - ch);   // the broken water rolling over the flat
   if (a + bo <= 0) return 0;
-  const x = r - rw - 14, kr = 1 / (rw + 26);
-  const psi = x < 0 ? kr * x : x / 75 + (kr - 1 / 75) * 30 * x / (30 + x);
-  const P = t / 9 + 0.0045 * m + 0.25 * Math.sin(m * 0.011) + psi + surfPb(m) * (1 - swellSm(rw + 20, rw + 80, r));
+  // (out at sea the lines lie farther apart the longer the period, 75 m at 9 s; nearing the reef they close up)
+  const x = r - rw - 14, kr = 1 / (rw + 26), kk = swellK();
+  const psi = x < 0 ? kr * x : kk * x / 75 + (kr - kk / 75) * 30 * x / (30 + x);
+  const P = swellPh(t) + 0.0045 * m + 0.25 * Math.sin(m * 0.011) + psi + surfPb(m) * (1 - swellSm(rw + 20, rw + 80, r));
   let c1 = Math.cos(2 * Math.PI * swellSkew(P, swellWarp(r, rw)));
   if (ch > 0) c1 += (Math.cos(2 * Math.PI * P) - c1) * ch;
   const c2 = Math.cos(2 * Math.PI * (t / 6.4 + r / 60 - m / 75));
-  const grp = 0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178), h = (0.5 + 0.5 * c1) ** 2;
-  return swellAm() * (grp * (a * (c1 + 0.5 * c1 * c1 - 0.25) + 0.45 * a0 * c2) + bo * h * h * h);
+  const grp = 0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178), h = (0.5 + 0.5 * c1) ** 2, E = swellSet(P);
+  return swellAm() * (grp * (a * E * (c1 + 0.5 * c1 * c1 - 0.25) + 0.45 * a0 * c2) + bo * E * h * h * h);
 }
 // …at a world point, on a breach's beach
 function seaSwellAt(h, wx, wz) {
@@ -16908,10 +16945,11 @@ function passPosts(cl) {
   }
   return out;
 }
+// (the lagoon's gentle lap: on the swell's beat, a little higher up the sand as a set's broken water comes across)
 function waveEdge(l, t) {
-  const wph = t / WAVE_T + 0.15 * Math.sin(l * 0.045) + l * 0.006;
+  const wph = swellPh(t) * (9 / WAVE_T) + 0.15 * Math.sin(l * 0.045) + l * 0.006;
   const ph = wph - Math.floor(wph);
-  const amp = 1.5 + 0.8 * (0.5 + 0.5 * Math.sin(l * 0.11 + Math.floor(wph) * 2.399));   // (the lagoon's gentle lap)
+  const amp = (1.5 + 0.8 * (0.5 + 0.5 * Math.sin(l * 0.11 + Math.floor(wph) * 2.399))) * (0.62 + 0.4 * swellSet(Math.floor(wph) / 1.2 - 1));
   const rx = 1 - ph / 0.3;
   const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
   const run = ph < 0.3 ? 1 - rx * rx : 1 - sm(0.3, 1.0, ph);
@@ -19232,7 +19270,7 @@ const SKY_MODES = [
   { id: 'clear', name: 'Clear', icon: '☀︎', a: [0.55, 0.12, 0.8, 0], sq: 0 },
   { id: 'golden', name: 'Golden hour', icon: '☼', a: [1.1, 0.18, 0.7, 1], sq: 0 },
   { id: 'mist', name: 'Sea mist', icon: '≈', a: [2.8, 0.5, 0.45, 0], sq: 0 },
-  { id: 'squall', name: 'Squall', icon: '☂︎', a: [1.35, 0.9, 1.7, 0], sq: 1 },
+  { id: 'squall', name: 'Squall', icon: '☂︎', a: [1.35, 0.9, 1.7, 0], sq: 1, per: 7 },
   // the weather crab's: whatever its holder sets (kept on this device); the sky button passes it by
   { id: 'crab', name: 'Crab’s weather', icon: '✦', a: [1.0, 0.3, 1.0, 0], sq: 0, h: 15.75, rain: 0, temp: 24 },
 ];
@@ -19244,13 +19282,14 @@ try { const v = JSON.parse(localStorage.getItem('tiki-sky-crab-v1') || 'null'); 
   if (v && Number.isFinite(v.h)) m.h = ((v.h % 24) + 24) % 24;
   if (v && Number.isFinite(v.rain)) m.rain = Math.max(0, Math.min(1, v.rain));
   if (v && Number.isFinite(v.temp)) m.temp = Math.max(-12, Math.min(46, v.temp));
-  if (v && Number.isFinite(v.sw)) m.sw = Math.max(0.3, Math.min(1.5, v.sw)); } catch (e) {}
+  if (v && Number.isFinite(v.sw)) m.sw = Math.max(0.3, Math.min(1.5, v.sw));
+  if (v && Number.isFinite(v.per)) m.per = Math.max(6, Math.min(18, v.per)); } catch (e) {}
 // (t0: each visit starts in a fair spell, a little different each time, and the clouds build from there)
 const SKY = { mode: 0, t0: -140 + Math.random() * 120, sunW: -1, sq: 0, tgt: new THREE.Vector4(), shown: '',
   // the rest of the crab's weather, set (tx) and as it is now: the hour (null: the sky's own sun), rain, the
-  // temperature (°C), the swell (1: a fair day's); the sun and the moon; snow lying, wet sand, steam
-  tx: { h: null, rain: 0, temp: 24, sw: null }, sun: new THREE.Vector3(), moon: new THREE.Vector3(0, -1, 0), sunOn: false,
-  rain: 0, temp: 24, sw: 1, snow: 0, wet: 0, steam: 0, init: false, el: 30 };
+  // temperature (°C), the swell (1: a fair day's) and its period (s); the sun and the moon; snow lying, wet sand, steam
+  tx: { h: null, rain: 0, temp: 24, sw: null, per: 9 }, sun: new THREE.Vector3(), moon: new THREE.Vector3(0, -1, 0), sunOn: false,
+  rain: 0, temp: 24, sw: 1, per: 9, snow: 0, wet: 0, steam: 0, init: false, el: 30 };
 try { const i = SKY_MODES.findIndex(m => m.id === localStorage.getItem('tiki-sky-v1')); if (i >= 0) SKY.mode = i; } catch (e) {}
 // The wind's direction: the bearing it blows from (radians: 0 from the north, pi/2 from the east; world). Left alone
 // it blows along the shore and a little off the sea, and wanders a few degrees either way over the minutes; the
@@ -19300,6 +19339,7 @@ function skyTarget(t) {
   const crab = m.id === 'crab';
   X.h = crab ? (Number.isFinite(m.h) ? m.h : SKY_H0) : null;
   X.rain = crab ? m.rain || 0 : 0; X.temp = crab && Number.isFinite(m.temp) ? m.temp : 24; X.sw = crab && Number.isFinite(m.sw) ? m.sw : null;
+  X.per = Number.isFinite(m.per) ? m.per : 9;
   if (m.a) {
     T.fromArray(m.a);
     if (crab) {
@@ -19343,6 +19383,10 @@ function updateAtmo(dt, t) {
   const X = SKY.tx, ss = THREE.MathUtils.smoothstep, cl = (v) => Math.min(1, Math.max(0, v)), dtc = Math.min(dt, 0.25);
   SKY.rain += (X.rain - SKY.rain) * k; SKY.temp += (X.temp - SKY.temp) * k;
   SKY.sw += ((X.sw !== null ? X.sw : 0.55 + 0.45 * SKY.tgt.z) - SKY.sw) * k;
+  // (the swell's period too, and its clock runs on at it: the lines out at sea spread or close up as it changes)
+  SKY.per += (X.per - SKY.per) * k;
+  if (Math.abs(SKY.per - X.per) < 1e-3) SKY.per = X.per;
+  swellTick(_beachTime.value, SKY.per);
   // snow settles on the sand while it snows (and lies there till it's warm enough to melt); rain wets it, and it
   // dries slowly; steam comes off the sea when it's hot, more as the rain falls on it
   const snowF = skySnowF(SKY.temp), wetT = SKY.rain * (1 - snowF) * (1 - 0.6 * ss(SKY.temp, 36, 46));
@@ -22381,16 +22425,16 @@ function crabButtons() {
 
 /* The panel the crab brings: the five presets the sky button steps through, and the weather by hand: the time of
    day (where the sun stands), cloud, haze, rain (snow when it's cold, steam off the sea when it's hot), the
-   temperature, the wind and the swell. Moving a slider (or the wind's dial) makes it the crab's own weather (kept
-   for next time); the sky eases toward it as it does any other. The wind is the boat's: how hard it blows and where
-   from set how fast she sails on each heading. */
+   temperature, the wind, the swell and how often its waves come (sets and lulls either way: swellSet). Moving a
+   slider (or the wind's dial) makes it the crab's own weather (kept for next time); the sky eases toward it as it
+   does any other. The wind is the boat's: how hard it blows and where from set how fast she sails on each heading. */
 const CRAB_SLIDERS = [['crab-cloud', 1], ['crab-haze', 0], ['crab-wind', 2]];
-const CRAB_MORE = [['crab-time', 'h'], ['crab-rain', 'rain'], ['crab-temp', 'temp'], ['crab-swell', 'sw']];
+const CRAB_MORE = [['crab-time', 'h'], ['crab-rain', 'rain'], ['crab-temp', 'temp'], ['crab-swell', 'sw'], ['crab-per', 'per']];
 // what the crab's other sliders stand at for a sky that isn't its own (the nearest hour, dry, mild, the wind's swell)
 function crabMore(m) {
   const A = m.a || [_beachAtmo.value.x, _beachAtmo.value.y, _beachAtmo.value.z, 0];
   return { h: Number.isFinite(m.h) ? m.h : (m.id === 'golden' ? SKY_HG : SKY_H0), rain: m.rain || 0, temp: Number.isFinite(m.temp) ? m.temp : 24,
-    sw: Number.isFinite(m.sw) ? m.sw : 0.55 + 0.45 * A[2] };
+    sw: Number.isFinite(m.sw) ? m.sw : 0.55 + 0.45 * A[2], per: Number.isFinite(m.per) ? m.per : 9 };
 }
 // ... and how they read
 function crabRainText(r, T) {
@@ -22401,12 +22445,15 @@ function crabRainText(r, T) {
 }
 function crabLabels() {
   const v = (id) => { const s = document.getElementById(id); return s ? parseFloat(s.value) : 0; }, put = (id, t) => { const e = document.getElementById(id); if (e && e.textContent !== t) e.textContent = t; };
-  const h = v('crab-time'), r = v('crab-rain'), T = v('crab-temp'), sw = v('crab-swell');
+  const h = v('crab-time'), r = v('crab-rain'), T = v('crab-temp'), sw = v('crab-swell'), per = v('crab-per') || 9;
   put('crab-time-v', skyHourText(h));
   put('crab-rain-v', crabRainText(r, T));
   put('crab-temp-v', Math.round(T) + '°C · ' + Math.round(T * 1.8 + 32) + '°F');
   const H = 2.6 * 1.9 * sw * 0.9;
-  put('crab-swell-v', H.toFixed(1) + ' m');
+  put('crab-swell-v', H.toFixed(1) + ' m sets');
+  put('crab-per-v', 'every ' + (per % 1 ? per.toFixed(1) : per) + ' s');
+  const ps = document.getElementById('crab-per');
+  if (ps) ps.setAttribute('aria-valuetext', 'a wave every ' + per + ' seconds, in sets of three to seven with a lull of about ' + Math.round(11 * per / 60 * 2) / 2 + ' minutes between');
   const ts = document.getElementById('crab-time'); if (ts) ts.setAttribute('aria-valuetext', skyHourText(h));
   const ws = document.getElementById('crab-swell'); if (ws) ws.setAttribute('aria-valuetext', H.toFixed(1) + ' metre faces on the reef, ' + surfSizeWord(H));
   const tt = document.getElementById('crab-temp'); if (tt) tt.setAttribute('aria-valuetext', Math.round(T) + ' degrees Celsius');
@@ -22432,7 +22479,7 @@ function crabSync(force) {
 }
 function crabSave() {
   const m = SKY_MODES[crabSkyIndex()];
-  try { localStorage.setItem('tiki-sky-v1', 'crab'); localStorage.setItem('tiki-sky-crab-v1', JSON.stringify({ a: m.a, sq: m.sq, dir: m.dir, h: m.h, rain: m.rain, temp: m.temp, sw: m.sw })); } catch (e) {}
+  try { localStorage.setItem('tiki-sky-v1', 'crab'); localStorage.setItem('tiki-sky-crab-v1', JSON.stringify({ a: m.a, sq: m.sq, dir: m.dir, h: m.h, rain: m.rain, temp: m.temp, sw: m.sw, per: m.per })); } catch (e) {}
 }
 function crabSkyInput() {
   const i = crabSkyIndex(), m = SKY_MODES[i], a = [1, 0.3, 1, 0];
@@ -22516,7 +22563,7 @@ function setupCrabUI() {
       ps.appendChild(b);
     }
   }
-  for (const id of ['crab-time', 'crab-cloud', 'crab-haze', 'crab-rain', 'crab-temp', 'crab-wind', 'crab-swell', 'crab-squall']) {
+  for (const id of ['crab-time', 'crab-cloud', 'crab-haze', 'crab-rain', 'crab-temp', 'crab-wind', 'crab-swell', 'crab-per', 'crab-squall']) {
     const s = document.getElementById(id);
     if (!s) continue;
     s.addEventListener('input', (e) => { e.stopPropagation(); crabSkyInput(); });
@@ -23170,7 +23217,8 @@ function deckTap() {
    An eight-foot board rides on the net by the port hull, its nose forward. Walking her deck, "Go surfing" (or a tap on
    it) brings her to a stop and takes you and it off the bows into the water, lying on it: ▲ (W) paddles, ◀ ▶ turn, a tap
    on the water paddles you there. The swell breaks on the reef either side of the pass. Wait out past the reef's edge,
-   just beyond where it breaks; when a wave comes (the line up top counts them in), face the beach and paddle and it
+   just beyond where it breaks; the waves come in sets, a lull of small ones between (the line up top says which,
+   and how long till the next set); when a wave comes (the line up top counts them in), face the beach and paddle and it
    picks you up: on your feet, you ride it in across the reef, ◀ ▶ to angle along it (the line up top says which way
    it peels: that way the face stays open and the ride goes on), ▼ to kick out. Take off too late, where it's already throwing, and you go over the falls with it.
    Through the middle of each stretch it barrels: angle along the face under the lip, not too straight in, and you're
@@ -23287,7 +23335,7 @@ function surfH(F, wx, wz, t) { return seaSwell((wx - F.C.x) * F.O.x + (wz - F.C.
 // The surf's clock at m (the beach shader's, number for number): its whole part counts the waves, its fraction is how
 // far the one coming in has got — its crest at Rc past the reef's inner edge, from 14 m past the reef flat's outer
 // edge in to 12 m inside the lagoon; it breaks as it crosses the outer edge
-function surfPhase(m, t) { return t / 9 + 0.0045 * m + 0.25 * Math.sin(m * 0.011) + surfPb(m); }
+function surfPhase(m, t) { return swellPh(t) + 0.0045 * m + 0.25 * Math.sin(m * 0.011) + surfPb(m); }
 function surfCrest(rw, q) { return rw + 14 - q * (rw + 26); }
 // which way is in, toward the beach, across the reef (a unit vector in world x, z)
 function surfShore(F, wx, wz, out) {
@@ -23296,8 +23344,8 @@ function surfShore(F, wx, wz, out) {
   out.x = -rx / k; out.z = -rz / k;
   return out;
 }
-// how big the faces run at m when the wave there comes through at t (crest to trough, metres), and in words
-function surfFace(m, t) { return 2.6 * swellAm() * (0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178)); }
+// how big the face runs at m on the wave coming through there at t (crest to trough, metres: a set's or a lull's), and in words
+function surfFace(m, t) { return 2.6 * swellAm() * (0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178)) * swellSet(Math.floor(surfPhase(m, t))); }
 function surfSizeWord(H) { for (const s of SURF_SIZE) if (H < s[0]) return s[1]; return 'big'; }
 // the two take-off spots: out past the reef's edge on either side of the pass, a little way along from it (world x, z)
 function surfPeaks(F) {
@@ -23405,7 +23453,7 @@ function surfMove(B, F, S, dx, dz) {
 // up on your feet and away: the wave has you
 function surfCatch(B, I, wid, Rc) {
   const S = B.surf;
-  S.mode = 'ride'; S.f = Math.max(0.6, Rc - I.R); S.v = I.R > I.rw + 1 ? 6.2 : 4.2; S.go = null; S.kick = 0;
+  S.mode = 'ride'; S.f = Math.max(0.6, Rc - I.R); S.v = (I.R > I.rw + 1 ? 6.2 : 4.2) * swellK(); S.go = null; S.kick = 0;
   S.ride = { wid, t0: _beachTime.value, d: 0, green: I.R > I.rw + 1, tube: 0 }; S.tk = 0; S.tubeNow = 0;
   fishRing(S.x, S.z, 0.8);
 }
@@ -23517,8 +23565,9 @@ function surfTick(B, dt, t) {
     // which way the open face lies: along the reef toward the shoulder it hasn't broken on yet (it peels the other way)
     const dpm = surfPhase(I.m + 0.5, t) - surfPhase(I.m - 0.5, t), sg = dpm > 0 ? -1 : 1;
     S.shx = F.L.x * sg; S.shz = F.L.z * sg;
-    // (trimming along a green face makes speed; the white water just shoves)
-    S.v += ((Rc > I.rw + 1.5 ? 7.0 + 2.2 * (1 - Math.max(0, c)) : 4.6) - S.v) * (1 - Math.exp(-dt * 1.5));
+    // (trimming along a green face makes speed; the white water just shoves. A longer period's wave breaks and peels
+    // the slower, and you ride it the slower, keeping pace with the curl)
+    S.v += ((Rc > I.rw + 1.5 ? 7.0 + 2.2 * (1 - Math.max(0, c)) : 4.6) * swellK() - S.v) * (1 - Math.exp(-dt * 1.5));
     // along the wave as you angle across it…
     const lx = fx - n.x * c, lz = fz - n.z * c, st = S.v * dt;
     const x0 = S.x, z0 = S.z;
@@ -23708,7 +23757,7 @@ function surfHud(B, S, F, I, q, facing, t) {
   const el = document.getElementById('surf-hud');
   if (!el) return;
   let txt, go = false;
-  const next = () => { const qs = (I.rw + 14 - I.R) / (I.rw + 26); return 9 * ((((qs - q) % 1) + 1) % 1); };
+  const next = () => { const qs = (I.rw + 14 - I.R) / (I.rw + 26); return SWELL.T * ((((qs - q) % 1) + 1) % 1); };
   if (S.mode === 'ride') {
     // which way the open face lies (the break peels the other way): ▶ turns you right
     const fx = -Math.sin(S.a), fz = -Math.cos(S.a), side = (-fz * S.shx + fx * S.shz) > 0 ? '▶' : '◀';
@@ -23722,7 +23771,19 @@ function surfHud(B, S, F, I, q, facing, t) {
     // (the call comes when it's a second and a half off: paddling, you meet it a metre or two further in, before it stands up)
     const w = next();
     if (w < 1.6) { go = true; txt = facing > 0.3 ? 'here it comes — paddle! ▲' : 'here it comes — turn for the beach and paddle'; }
-    else txt = 'in the line-up · next wave in ' + Math.ceil(w) + ' s · ' + surfSizeWord(surfFace(I.m, t + w));
+    else {
+      // (and where it comes in the sets: which of its set, or how long the lull has to run)
+      const n = Math.floor(surfPhase(I.m, t + w)), st = swellSetOf(n);
+      let tail;
+      if (st.j >= 0) tail = st.j === st.k - 1 ? 'the last of the set' : 'set wave ' + (st.j + 1) + ' of ' + st.k;
+      else {
+        let j = 1;
+        while (j < 20 && swellSetOf(n + j).j < 0) j++;
+        const ts = w + j * SWELL.T;
+        tail = 'a lull · next set in ' + (ts < 20 ? Math.ceil(ts) : '~' + Math.round(ts / 5) * 5) + ' s';
+      }
+      txt = 'in the line-up · next wave in ' + Math.ceil(w) + ' s · ' + surfSizeWord(surfFace(I.m, t + w)) + ' · ' + tail;
+    }
   } else if (I.R >= I.rw + 14 && I.R < I.rw + 40) txt = 'too far out — come in a little, to just past where they break';
   else if (I.R > I.rw + 0.5 && I.R < I.rw + 15) txt = 'in the impact zone — out past the white water, quick';
   else if (I.R > -6 && I.R <= I.rw + 0.5) {
@@ -24339,7 +24400,7 @@ const BEACH_HOLE_FRAG = [
   'uniform float uDepth; uniform float uKind; uniform float uComic; uniform float uGround; uniform vec4 uBld;',
   'uniform vec4 uBoat; uniform float uBoatV; uniform float uPalms; uniform vec4 uCrabG; uniform vec4 uCrSh[ 48 ]; uniform vec4 uCrShB; uniform vec4 uCrShC[ 16 ];',
   'uniform vec4 uRoomA[ 6 ]; uniform vec4 uRoomB[ 6 ]; uniform vec4 uSpire; uniform vec4 uRocks[ 16 ]; uniform vec4 uPalmA[ 8 ]; uniform vec4 uPalmB[ 8 ]; uniform sampler2D uPalmM; uniform vec4 uPalmMF; uniform sampler2D uIsleG; uniform float uAnchH[ 5 ]; uniform vec4 uFeet[ 24 ]; uniform vec4 uFeetB;',
-  'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ]; uniform vec2 uBrlX;',
+  'uniform vec4 uRings[ 4 ]; uniform vec4 uFish[ 6 ]; uniform vec4 uBrlX;',
   'uniform vec3 uStone; uniform vec3 uInk;',
   'varying vec3 vWorld; varying vec3 vC; varying vec3 vN; varying vec3 vT; varying vec3 vB;',
   ATMO_GLSL,
@@ -24603,7 +24664,15 @@ const BEACH_HOLE_FRAG = [
   'float swT( float j, float tA, float tB, float nS ) { return mix( tA, tB, pow( min( j / nS, 1.0 ), 1.6 ) ); }',
   'float swPsi( float r, float rw ) {',
   '  float x = r - rw - 14.0, kr = 1.0 / ( rw + 26.0 );',
-  '  return x < 0.0 ? kr * x : x / 75.0 + ( kr - 1.0 / 75.0 ) * 30.0 * x / ( 30.0 + x );',
+  '  return x < 0.0 ? kr * x : uBrlX.w * x / 75.0 + ( kr - uBrlX.w / 75.0 ) * 30.0 * x / ( 30.0 + x );',
+  '}',
+  // Sets (swellSet in the script): three to seven waves, the biggest mid-set, then a lull of small ones. P: the
+  // swell's phase, each crest where it is whole (uBrlX.z: the swell's clock, waves since it started)
+  'float swSet( float P ) {',
+  '  float Q = P + 1.5, c = floor( Q / 16.0 ), v = Q - 16.0 * c;',
+  '  float k = 3.0 + floor( fract( c * 0.61 + 0.315 ) * 4.999 ), u = min( v / ( k + 2.0 ), 1.0 ), b = 4.0 * u * ( 1.0 - u );',
+  '  float w = fract( P * 0.38 ), j = w * ( 1.0 - w );',
+  '  return 0.37 + 1.6 * j * j + ( 0.53 + 0.2 * fract( c * 0.37 + 0.205 ) ) * b * b;',
   '}',
   '// The slowly varying terms at l (m along the shore): the shore line, the lagoons wobble in width, the reef flats width, the crests wobble',
   'vec4 swQ( float l, float m ) { return vec4( 26.0 + 2.6 * sin( l * 0.07 ) + 0.9 * sin( l * 0.23 + 1.7 ), 7.0 * sin( m * 0.027 + 0.6 ) + 3.5 * sin( m * 0.083 + 2.1 ), 18.0 + 4.0 * sin( m * 0.05 + 1.0 ), 0.25 * sin( m * 0.011 ) ); }',
@@ -24618,11 +24687,11 @@ const BEACH_HOLE_FRAG = [
   '  float e = ( r - q.z - 7.0 ) / 7.0, sr = smoothstep( q.z + 0.5, q.z + 5.0, r ), sc = 0.75 * smoothstep( -12.0, q.z + 12.0, r );',
   '  float a0 = mix( sr, sc, ch ), a = mix( sr * ( 1.0 + 1.1 * exp( -e * e ) ), sc, ch ), bo = swBore( r, q.z ) * ( 1.0 - ch );',
   '  if ( a + bo <= 0.0 ) return 0.0;',
-  '  float P = uTime / 9.0 + 0.0045 * m + q.w + swPsi( r, q.z ) + swPb( m ) * swPbF( r, q.z ), c1 = cos( 6.2832 * swSkew( P, swWarp( r, q.z ) ) );',
+  '  float P = uBrlX.z + 0.0045 * m + q.w + swPsi( r, q.z ) + swPb( m ) * swPbF( r, q.z ), c1 = cos( 6.2832 * swSkew( P, swWarp( r, q.z ) ) );',
   '  if ( ch > 0.0 ) c1 = mix( c1, cos( 6.2832 * P ), ch );',
   '  float c2 = cos( 6.2832 * ( uTime / 6.4 + r / 60.0 - m / 75.0 ) );',
-  '  float h = 0.5 + 0.5 * c1; h *= h;',
-  '  return Am * ( cw.y * ( a * ( c1 + 0.5 * c1 * c1 - 0.25 ) + 0.45 * a0 * c2 ) + bo * h * h * h );',
+  '  float h = 0.5 + 0.5 * c1, E = swSet( P ); h *= h;',
+  '  return Am * ( cw.y * ( a * E * ( c1 + 0.5 * c1 * c1 - 0.25 ) + 0.45 * a0 * c2 ) + bo * E * h * h * h );',
   '}',
   '// The cathedrals shadow on the ground at p: each hall a convex block with a gable roof, the suns ray through it; how long the ray stays inside softens its edges. And the skulls spire, a cone.',
   'float bldShadow( vec3 p, vec3 sun ) {',
@@ -24776,12 +24845,14 @@ const BEACH_HOLE_FRAG = [
   '    float m = l - cl;',
   '    float D = isleD( s, m, shore );',
   '    float sE = shore + D;',
-  // The swash (mirrored in JS by waveEdge): every 7.5 s a wave rushes up the
-  // sand (a third of the cycle), then slides back; its reach varies wave to
-  // wave and along the beach. wl is the water's edge, hiw this wave's high mark.
-  '    float wph = uTime / 7.5 + 0.15 * sin( l * 0.045 ) + l * 0.006;',
+  // The swash (mirrored in JS by waveEdge): every 7.5 s (at the swell's usual
+  // 9 s; in step with it whatever its period) a wave rushes up the sand (a third
+  // of the cycle), then slides back; its reach varies wave to wave and along the
+  // beach, and runs higher as a set's broken water comes across the lagoon. wl is
+  // the water's edge, hiw this wave's high mark.
+  '    float wph = uBrlX.z * 1.2 + 0.15 * sin( l * 0.045 ) + l * 0.006;',
   '    float ph = fract( wph );',
-  '    float amp = 1.5 + 0.8 * ( 0.5 + 0.5 * sin( l * 0.11 + floor( wph ) * 2.399 ) );',
+  '    float amp = ( 1.5 + 0.8 * ( 0.5 + 0.5 * sin( l * 0.11 + floor( wph ) * 2.399 ) ) ) * ( 0.62 + 0.4 * swSet( floor( wph ) / 1.2 - 1.0 ) );',
   '    float rx = 1.0 - ph / 0.3;',
   '    float run = ph < 0.3 ? 1.0 - rx * rx : 1.0 - smoothstep( 0.3, 1.0, ph );',
   '    float wl = shore - amp * run;',
@@ -25097,12 +25168,13 @@ const BEACH_HOLE_FRAG = [
   '      g *= ( 0.72 + 0.28 * uAtmo.z ) * ( 1.0 + 0.9 * paw * lod );',
   // The swell here, exactly (the march found the surface from blended terms):
   // its phase, and its slope across and along the shore, for the light
-  '      float x1 = 0.0, c1 = 0.0, swa = 0.0;',
+  '      float x1 = 0.0, c1 = 0.0, swa = 0.0, E1 = 1.0;',
   '      if ( rR > -13.0 ) {',
   '        swa = swAmp( rR, rw, chan );',
   '        float pb = swPb( m ), pf = swPbF( rR, rw ), pu = clamp( ( rR - rw - 20.0 ) / 60.0, 0.0, 1.0 );',
   // (the broken wave's phase and its plain one, blended across the pass's edge as swH blends their heights)
-  '        float P1 = uTime / 9.0 + 0.0045 * m + 0.25 * sin( m * 0.011 ) + swPsi( rR, rw ) + pb * pf, u1 = fract( P1 ), kw = swWarp( rR, rw );',
+  '        float P1 = uBrlX.z + 0.0045 * m + 0.25 * sin( m * 0.011 ) + swPsi( rR, rw ) + pb * pf, u1 = fract( P1 ), kw = swWarp( rR, rw );',
+  '        E1 = swSet( P1 );',
   '        float xw = 6.2832 * swSkew( P1, kw ), xp = 6.2832 * P1;',
   '        x1 = mix( xw, xp, chan );',
   '        c1 = mix( cos( xw ), cos( xp ), chan );',
@@ -25111,14 +25183,14 @@ const BEACH_HOLE_FRAG = [
   '        float r3 = isleD( s, m + 0.5, 26.0 + 2.6 * sin( l * 0.07 + 0.035 ) + 0.9 * sin( l * 0.23 + 1.815 ) ) - isleW( s, m + 0.5 );',
   '        vec2 gr = vec2( r2 - rR, r3 - rR ) * 2.0;',
   '        float xx = max( rR - rw - 14.0, 0.0 ), kr = 1.0 / ( rw + 26.0 );',
-  '        float dps = rR < rw + 14.0 ? kr : 1.0 / 75.0 + ( kr - 1.0 / 75.0 ) * 900.0 / ( ( 30.0 + xx ) * ( 30.0 + xx ) );',
+  '        float dps = rR < rw + 14.0 ? kr : uBrlX.w / 75.0 + ( kr - uBrlX.w / 75.0 ) * 900.0 / ( ( 30.0 + xx ) * ( 30.0 + xx ) );',
   '        vec2 g1 = 6.2832 * ( ( dps - pb * 0.1 * pu * ( 1.0 - pu ) ) * gr + vec2( 0.0, 0.0045 + 0.00275 * cos( m * 0.011 ) + swPbD( m ) * pf ) );',
   '        vec2 g2 = 6.2832 * ( gr / 60.0 - vec2( 0.0, 1.0 / 75.0 ) );',
   '        float da = swAmp( rR + 0.5, rw, chan ) - swAmp( rR - 0.5, rw, chan ), da0 = swAmp0( rR + 0.5, rw, chan ) - swAmp0( rR - 0.5, rw, chan ), grp = swGrp( m ), s1 = mix( sin( xw ) * ( 1.0 + kw * ( -0.4 - 1.6 * u1 + 3.6 * u1 * u1 ) ), sin( xp ), chan );',
   '        float hb = 0.5 + 0.5 * c1, hb2 = hb * hb, bo = swBore( rR, rw ) * ( 1.0 - chan ), sa0 = swAmp0( rR, rw, chan );',
-  '        g += swA * ( grp * ( da * ( c1 + 0.5 * c1 * c1 - 0.25 ) + 0.45 * da0 * cos( x2 ) ) * gr - grp * ( swa * s1 * ( 1.0 + c1 ) * g1 + 0.45 * sa0 * sin( x2 ) * g2 ) - bo * 3.0 * s1 * hb2 * hb2 * hb * g1 );',
+  '        g += swA * ( grp * ( da * E1 * ( c1 + 0.5 * c1 * c1 - 0.25 ) + 0.45 * da0 * cos( x2 ) ) * gr - grp * ( swa * E1 * s1 * ( 1.0 + c1 ) * g1 + 0.45 * sa0 * sin( x2 ) * g2 ) - bo * E1 * 3.0 * s1 * hb2 * hb2 * hb * g1 );',
   '      }',
-  '      float swk = min( swa, 1.0 );',
+  '      float swk = min( swa, 1.0 ) * ( 0.3 + 0.7 * smoothstep( 0.4, 0.95, E1 ) );',
   '      g *= dk;',
   '      vec3 wn = normalize( up - O * g.x - L * g.y );',
   '      float F = 0.02 + 0.98 * pow( 1.0 - max( dot( wn, -rd ), 0.0 ), 5.0 );',
@@ -25243,7 +25315,9 @@ const BEACH_HOLE_FRAG = [
   // streaked with old foam. None in the pass. Far off, where a few metres of
   // water fall inside one pixel, the bands widen so they never flicker.
   '      if ( rR > -16.0 && rR < rw + 26.0 && chan < 0.99 ) {',
-  '        float q = fract( uTime / 9.0 + m * 0.0045 + 0.25 * sin( m * 0.011 ) + swPb( m ) );',
+  '        float Pq = uBrlX.z + m * 0.0045 + 0.25 * sin( m * 0.011 ) + swPb( m ), q = fract( Pq );',
+  // (how big the wave breaking here is: a set wave white right across, a small one in a lull breaking thin)
+  '        float Eb = 0.3 + 0.7 * smoothstep( 0.4, 0.95, swSet( Pq - q ) );',
   '        float Rc = rw + 14.0 - q * ( rw + 26.0 );',
   '        float brkd = 1.0 - smoothstep( rw + 0.5, rw + 5.0, Rc );',
   '        float fw = max( 2.2, tG * tG * 0.00045 );',
@@ -25269,9 +25343,10 @@ const BEACH_HOLE_FRAG = [
   '          float fill = smoothstep( 1.0, -1.0, k ) * step( x, 0.0 ) * step( -xl - sw, x );',
   '          wf = max( wf, hit * ( exp( -xh * xh ) * ( 0.6 + 0.4 * tex ) + fill * ( 0.35 + 0.55 * tex ) ) * fade );',
   '        }',
+  '        wf *= Eb;',
   '        wf = max( wf, rflat * 0.32 * smoothstep( 0.45, 0.72, fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ) ) );',
   '        wf *= 1.0 - chan;',
-  '        c *= 1.0 - 0.3 * face * fade * ( 1.0 - chan ) * dk;',
+  '        c *= 1.0 - 0.3 * face * Eb * fade * ( 1.0 - chan ) * dk;',
   '        c = mix( c, vec3( 0.95, 0.97, 0.97 ), clamp( wf, 0.0, 1.0 ) * 0.93 * dk );',
   '      }',
   '      // whitecaps where the swell crests: a few in the lagoon, many out on the open sea, and the big swell breaking white along its tops',
@@ -25991,7 +26066,7 @@ function startBeachAmbience() {
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 620; lp.Q.value = 0.4;
   const swell = ctx.createGain(); swell.gain.value = 0.55;
   surfSrc.connect(lp); lp.connect(swell); swell.connect(master);
-  const lfo = ctx.createOscillator(); lfo.frequency.value = 1 / WAVE_T;   // swells with the waves
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 1.2 / SWELL.T;   // swells with the waves (the lap's beat)
   const lfoG = ctx.createGain(); lfoG.gain.value = 0.42;
   lfo.connect(lfoG); lfoG.connect(swell.gain);
   const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.21;
@@ -26008,7 +26083,7 @@ function startBeachAmbience() {
   windSrc.connect(bp); bp.connect(windG); windG.connect(master);
   const t = ctx.currentTime;
   for (const n of [surfSrc, windSrc, lfo, lfo2, lfo3]) n.start(t);
-  arsenal.surf = { master, nodes: [surfSrc, windSrc, lfo, lfo2, lfo3], level: 0 };
+  arsenal.surf = { master, swell, lfo, nodes: [surfSrc, windSrc, lfo, lfo2, lfo3], level: 0 };
   arsenal.gullNext = performance.now() / 1000 + 4 + Math.random() * 6;
 }
 function stopBeachAmbience() {
@@ -26060,6 +26135,9 @@ function updateBeachAmbience(nowS) {
   if (arsenal.outside) lvl = 1;
   s.level = lvl;
   s.master.gain.setTargetAtTime(0.02 + 0.2 * lvl, _audioCtx.currentTime, 0.5);
+  // the roar of the reef rises as a set comes through and falls away in the lull, on the swell's beat
+  s.lfo.frequency.setTargetAtTime(1.2 / SWELL.T, _audioCtx.currentTime, 1);
+  s.swell.gain.setTargetAtTime(0.55 * (0.62 + 0.4 * swellSet(surfPhase(-40, _beachTime.value) - 0.5)), _audioCtx.currentTime, 1.5);
   if (nowS > arsenal.gullNext) {
     arsenal.gullNext = nowS + 9 + Math.random() * 16;
     if (lvl > 0.25) playGull(lvl);
