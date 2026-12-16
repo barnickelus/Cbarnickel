@@ -20002,11 +20002,12 @@ function vn3(x, y, z) {
    fishtail leaves.
    Each tree is drawn three ways from the same genome: near, with every leaflet (and the nuts, and a fallen frond on
    the sand round it); farther, each frond a saw-toothed feather; far off, a few blades. Those farther off are merged
-   into strips down the island, each strip drawn the one way or the other by how near it is; the dozen trees nearest
-   the eye are swapped for their full selves, grown a few fronds a frame, nearest first. All in the beach's frame, on
+   into strips down the island, each strip drawn the one way or the other by how near it is; every tree within
+   PALM_NEAR of the eye (the most there are in the thickest grove) is swapped for its full self, grown a few fronds
+   a frame, nearest first. All in the beach's frame, on
    the birds' material: no new programs. The beach shader casts the shadows: the eight nearest as they fall, crisp;
    the rest from a mask of them all, drawn over the island again whenever the sun moves. */
-const PALM_NEAR = 30, PALM_NEAR_N = 12, PALM_SPROUT = 18, PALM_TILE = 60, PALM_SH = 8, PALM_MID = 110;
+const PALM_NEAR = 26, PALM_NEAR_N = 28, PALM_SPROUT = 18, PALM_TILE = 60, PALM_SH = 8, PALM_MID = 110;
 const PALM_MASK = { s0: -176, m0: -306, res: 0.5, W: 464, H: 1300 };     // the shadow mask's reach, in the beach frame
 function palmRng(seed) {
   let s = seed | 0;
@@ -20172,10 +20173,31 @@ function palmGenome(p) {
     if (f.el > -0.6) { reach += f.len * Math.cos(f.el) * f.cut; nr++; }
   }
   g.reach = Math.max(0.6, 0.9 * reach / Math.max(1, nr));
-  if (!mature) return g;
+  // the dead, a season's at a time. Each year's lowest fronds die and hang on: the latest just under the green,
+  // rust-brown and still half spread; each year's before them lower and closer in against the trunk, greyer, more
+  // shrivelled, leaflets and tips broken away. So the older the tree the deeper its skirt (a storm now and then
+  // strips one clean). A young one's oldest leaves brown and sag to the sand.
+  const deadC = (y, k) => {
+    // (under the crown, and the older the deeper in its shade)
+    const gr = Math.min(1, y * 0.3 + 0.15 * k), sh = 0.8 - 0.06 * Math.min(y, 4);
+    const c0 = pMul(pMix([0.42, 0.29, 0.14], [0.42, 0.4, 0.36], gr), sh), c1 = pMul(pMix([0.6, 0.45, 0.24], [0.56, 0.54, 0.49], gr), sh);
+    return { c0, c1, r0c: pMul(c0, 0.95), r1c: c1 };
+  };
+  if (!mature) {
+    for (let i = j > 0.45 ? Math.floor((j - 0.3) * 2.5 + 1.6 * R()) : 0; i > 0; i--)
+      g.dead.push(Object.assign({ az: R() * 6.28, el: -0.05 - 0.35 * R(), len: Lf * (0.8 + 0.25 * R()), droop: 0.35, r0: 0.02 + 0.06 * j, y0: -0.04, cut: 0.7 + 0.3 * R(), brown: 2, shr: 0.9, spr: 0.75, gone: 0.08, div: g.div }, deadC(0, R() * 2)));
+    return g;
+  }
   g.spear = { len: (0.7 + 0.5 * R()) * sc, tx: (R() - 0.5) * 0.25, tz: (R() - 0.5) * 0.25 };
-  for (let i = Math.floor(R() * R() * 5); i > 0; i--)
-    g.dead.push({ az: R() * 6.28, el: -1.2 - 0.25 * R(), len: (1.3 + 0.6 * R()) * sc, droop: 0.1, r0: 0.12 * sc, y0: -0.3 * sc, cut: 1, brown: 2, c0: [0.33, 0.25, 0.13], c1: [0.46, 0.37, 0.21], r0c: [0.36, 0.28, 0.16], r1c: [0.4, 0.32, 0.18] });
+  let yrs = R() < 0.12 ? 0 : Math.floor(u * 4.4 * (0.5 + 0.5 * R()) + 0.6 * R());
+  while (yrs > 0 && (0.28 + 0.3 * (yrs - 1)) * sc + 1.9 * sc > H - 0.6) yrs--;          // (clear of the sand)
+  for (let y = 0; y < yrs && g.dead.length < 20; y++) {
+    for (let i = 4 + Math.floor(R() * 2.5) + (y ? 0 : 1); i > 0; i--) {
+      g.dead.push(Object.assign({ az: R() * 6.28, el: (y ? -1.12 - 0.1 * y : -0.72) - 0.18 * R(), len: (1.5 + 0.5 * R()) * sc * (1 - 0.07 * y),
+        droop: y ? 0.1 : 0.3, r0: (0.13 + 0.025 * y) * sc, y0: -(0.28 + 0.3 * y) * sc, cut: y ? 0.6 + 0.35 * R() : 0.9 + 0.1 * R(), brown: 2,
+        shr: 1 - 0.14 * y, spr: Math.max(0.3, 0.7 - 0.14 * y), gone: 0.05 + 0.1 * y, yr: y }, deadC(y, R())));
+    }
+  }
   // the nuts, a bunch or three between the fronds' feet
   const NUT = [[0.4, 0.42, 0.14], [0.6, 0.52, 0.16], [0.62, 0.36, 0.12], [0.36, 0.24, 0.12]];
   for (let k = H > 3.6 ? Math.floor(R() * (H > 5 ? 3.4 : 2)) : 0; k > 0; k--) {
@@ -20257,19 +20279,19 @@ function palmFrond(b, top, f, g, lod, R, mode) {
     return { P, Tn, s: sl < 1e-3 ? side0 : [s[0] / sl, s[1] / sl, s[2] / sl] };
   };
   const dirL = (F, sg, t) => dead
-    ? pNrm(pAdd(pAdd(pMul(F.Tn, 0.75), pMul(F.s, sg * (mode === 2 ? 0.7 : 0.3))), [0, mode === 2 ? 0 : -0.2, 0]))
+    ? pNrm(pAdd(pAdd(pMul(F.Tn, 0.75), pMul(F.s, sg * (mode === 2 ? 0.7 : f.spr || 0.3))), [0, mode === 2 ? 0 : -0.2, 0]))
     : pNrm(pAdd(pAdd(pMul(F.s, sg * 0.85), pMul(F.Tn, 0.42)), [0, f.vy - 0.15 * t, 0]));
-  const lenL = (t) => (dead ? 0.35 : 0.68 * g.lw) * Math.sin(Math.PI * (0.1 + 0.85 * t)) * f.len / 2.8 + 0.07;
+  const lenL = (t) => (dead ? (f.spr ? 0.52 : 0.35) * (f.shr || 1) : 0.68 * g.lw) * Math.sin(Math.PI * (0.1 + 0.85 * t)) * f.len / 2.8 + 0.07;
   const tipC = [0.45, 0.37, 0.2];
-  if (lod === 0) {
+  if (lod === 0 && mode !== 1) {
     // (in a young one's leaf not yet split right through, fewer leaflets and broad, run together)
     const dv = f.div === undefined ? 1 : f.div;
-    const NL = Math.max(dead ? 8 : 5, Math.round(f.len * (dead ? 4.4 : 7) * (0.45 + 0.55 * dv))), wd = (dead ? 0.02 : 0.033) * (g.lwid || 1) * (1 + 2.4 * (1 - dv)), rp = [], rs = [];
+    const NL = Math.max(dead ? 6 : 5, Math.round(f.len * (dead ? 4.2 : 7) * (0.45 + 0.55 * dv))), wd = (dead ? 0.026 : 0.033) * (g.lwid || 1) * (1 + 2.4 * (1 - dv)), rp = [], rs = [];
     for (let j = 0; j < NL; j++) {
       const t = 0.06 + (tEnd - 0.06) * j / (NL - 1), F = frame(t);
       rp.push(F.P); rs.push(F.s);
       for (const sg of [-1, 1]) {
-        if (!dead && R() < 0.035) continue;                         // a leaflet torn away
+        if (R() < (dead ? f.gone || 0 : 0.035)) continue;          // a leaflet torn away
         const D = dirL(F, sg, t), ll = lenL(t) * (0.88 + 0.24 * R()), W = pMul(pNrm(pCross(D, F.Tn)), wd);
         const mid = pAdd(F.P, pMul(D, ll * 0.45));
         const q = [F.P, pAdd(mid, W), pAdd(F.P, pMul(D, ll)), pSub(mid, W)];
@@ -20280,16 +20302,18 @@ function palmFrond(b, top, f, g, lod, R, mode) {
     }
     pbRibbon(b, rp, rs, dead ? 0.018 : 0.022, f.r0c, f.r1c, 0.6);
   } else {
-    // each tooth: its leading edge a leaflet springing from the rachis, its trailing edge back to the next
-    const S = lod === 2 ? 2 : (dead ? 3 : 6), fs = [];
+    // each tooth: its leading edge a leaflet springing from the rachis, its trailing edge back to the next. (A
+    // dead one hanging is drawn so near too: its leaflets clumped and ragged, a brown feather, and its rachis)
+    const hang = lod === 0, S = hang ? 10 : lod === 2 ? (dead ? 1 : 2) : (dead ? 3 : 6), fs = [];
     for (let j = 0; j <= S; j++) fs.push(frame(0.06 + (tEnd - 0.06) * j / S));
     for (let j = 0; j < S; j++) for (const sg of [-1, 1]) {
-      const t = 0.06 + (tEnd - 0.06) * (j + 0.35) / S, F0 = fs[j], D = dirL(F0, sg, t);
-      const tip = pAdd(F0.P, pMul(D, lenL(t) * (lod === 2 ? 0.92 : 1))), end = fs[j + 1].P;
-      const tb = t > f.brown ? 0.8 : 0;
-      const c0 = pMix(f.c0, f.c1, 0.25 + t * 0.5), c1 = pMix(pMix(f.c0, f.c1, Math.min(1, t * 0.6 + 0.45)), tipC, tb);
+      const t = 0.06 + (tEnd - 0.06) * (j + 0.35) / S, F0 = fs[j], D = dirL(F0, sg, t), rag = hang ? 0.7 + 0.6 * R() : 1;
+      const tip = pAdd(F0.P, pMul(D, lenL(t) * (lod === 2 ? 0.92 : rag))), end = fs[j + 1].P;
+      const tb = t > f.brown ? 0.8 : 0, k = hang ? 0.85 + 0.3 * R() : 1;
+      const c0 = pMul(pMix(f.c0, f.c1, 0.25 + t * 0.5), k), c1 = pMul(pMix(pMix(f.c0, f.c1, Math.min(1, t * 0.6 + 0.45)), tipC, tb), k);
       pb2f(b, [F0.P, end, tip], upN(pNrm(pCross(pSub(end, F0.P), pSub(tip, F0.P)))), [c0, c0, c1]);
     }
+    if (hang) pbRibbon(b, fs.map(F => F.P), fs.map(F => F.s), 0.02, f.r0c, f.r1c, 0.6);
   }
 }
 
@@ -20399,7 +20423,12 @@ function* palmGrow(p, lod, b) {
     else palmFrond(b, top, f, g, lod, R, 0);
     if (lod === 0 && (++k & 3) === 0) yield;
   }
-  if (lod < 2) for (const f of g.dead) palmFrond(b, top, f, g, lod, R, 1);
+  // the dead (far off, only a grown one's skirt)
+  for (const f of g.dead) {
+    if (lod === 2 && (p.kind !== 2 || (k++ & 1))) continue;
+    palmFrond(b, top, f, g, lod, R, 1);
+    if (lod === 0 && (++k & 3) === 0) yield;
+  }
   // round its foot, near: a nut or two fallen on the sand, and now and then a dead frond, bleached
   if (lod === 0 && p.kind === 2) {
     const ll = Math.hypot(p.ls, p.lm), ux = ll > 0.05 ? p.ls / ll : 1, uz = ll > 0.05 ? -p.lm / ll : 0;
@@ -20417,14 +20446,24 @@ function palmBuild(p, lod) { const b = palmBuf(), it = palmGrow(p, lod, b); whil
 
 // Packed small: positions as floats, normals and colours as bytes
 function palmPack(b) {
-  const nv = b.P.length / 3, pos = new Float32Array(b.P), nrm = new Int8Array(nv * 3), col = new Uint8Array(nv * 3);
+  const nv = b.P.length / 3, pos = new Float32Array(b.P), nrm = new Int8Array(nv * 3), col = new Uint8Array(nv * 3), N = b.N, C = b.C;
   for (let i = 0; i < nv * 3; i++) {
-    nrm[i] = Math.round(Math.max(-1, Math.min(1, b.N[i])) * 127);
-    col[i] = Math.round(Math.max(0, Math.min(1, b.C[i])) * 255);
+    const x = N[i] * 127, c = C[i];                 // (the normals are of unit length already)
+    nrm[i] = x > 0 ? (x + 0.5) | 0 : (x - 0.5) | 0;
+    col[i] = c <= 0 ? 0 : c >= 1 ? 255 : (c * 255 + 0.5) | 0;
   }
-  return { pos, nrm, col, idx: b.I, nv };
+  return { pos, nrm, col, idx: nv > 65535 ? new Uint32Array(b.I) : new Uint16Array(b.I), nv };
 }
 function palmGeo(parts) {
+  if (parts.length === 1) {                         // (one tree near: its packed arrays as they are)
+    const c = parts[0], g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(c.pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(c.nrm, 3, true));
+    g.setAttribute('color', new THREE.BufferAttribute(c.col, 3, true));
+    g.setIndex(new THREE.BufferAttribute(c.idx, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
   let nv = 0, ni = 0;
   for (const c of parts) { nv += c.nv; ni += c.idx.length; }
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 3), col = new Uint8Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
@@ -20494,7 +20533,7 @@ function palmsReset(B, h, mtx) {
     if (p.kind === 0) return;
     const k = Math.floor((p.m + 400) / PALM_TILE) * 2 + (p.s < -60 ? 1 : 0);
     let T = tiles.get(k);
-    if (!T) tiles.set(k, T = { members: [], mesh: null, shown: -1, dirty: false, d: 1e9, lod: 2 });
+    if (!T) tiles.set(k, T = { members: [], mesh: null, shown: -1, built: -1e9, d: 1e9, lod: 2 });
     T.members.push(i);
     tileOf[i] = T;
   });
@@ -20544,46 +20583,63 @@ function updatePalms(B, ps, pm) {
   }
   const want = PS.wantSet;
   // grow the near ones wanted and not grown yet, nearest first, a few fronds at a time
-  while (performance.now() - t0 < 2) {
+  // (the packing a step of its own)
+  while (performance.now() - t0 < 1.5) {
     if (!PS.grow) {
       const i = PS.want.find(i => !PS.hi[i]);
       if (i === undefined) break;
       const b = palmBuf();
-      PS.grow = { i, b, it: palmGrow(L[i], 0, b) };
+      PS.grow = { i, b, it: palmGrow(L[i], 0, b), done: false };
     }
-    if (PS.grow.it.next().done) { PS.hi[PS.grow.i] = palmPack(PS.grow.b); PS.grow = null; }
+    if (PS.grow.done) { PS.hi[PS.grow.i] = palmPack(PS.grow.b); PS.grow = null; }
+    else PS.grow.done = PS.grow.it.next().done;
   }
-  // swap them in and out
-  for (const i of PS.want) if (PS.hi[i] && !PS.mesh[i]) {
-    B.group.add(PS.mesh[i] = palmMesh(PS, palmGeo([PS.hi[i]]), B.mat));
-    if (PS.tileOf[i]) PS.tileOf[i].dirty = true;
-  }
-  for (let i = 0; i < n; i++) if (PS.mesh[i] && !want.has(i)) {
-    B.group.remove(PS.mesh[i]); PS.mesh[i].geometry.dispose(); PS.mesh[i] = null;
-    if (PS.tileOf[i]) PS.tileOf[i].dirty = true;
-    if (d2[i] > 70 * 70) PS.hi[i] = null;           // (let a tree long left behind go)
+  // the nuts coming up (in no strip) swapped in and out as they are wanted, and any tree whose strip is not drawn
+  // yet swapped in at once; any long left behind let go
+  for (const i of PS.want) if ((!PS.tileOf[i] || PS.tileOf[i].shown < 0) && PS.hi[i] && !PS.mesh[i]) B.group.add(PS.mesh[i] = palmMesh(PS, palmGeo([PS.hi[i]]), B.mat));
+  for (let i = 0; i < n; i++) {
+    if (PS.mesh[i] && !PS.tileOf[i] && !want.has(i)) { B.group.remove(PS.mesh[i]); PS.mesh[i].geometry.dispose(); PS.mesh[i] = null; }
+    if (PS.hi[i] && !PS.mesh[i] && !want.has(i) && d2[i] > 70 * 70) PS.hi[i] = null;
   }
   // the strips: grow what each needs drawn as it is to be (far off first all over, so the island is never bare),
   // then draw it again
   const need = (T) => T.shown < 0 ? 2 : T.lod;
   for (const T of PS.tiles) {
-    if (performance.now() - t0 > 3.5) break;
+    if (performance.now() - t0 > 3) break;
     const lv = need(T), A = PS.lo[lv - 1];
     for (const i of T.members) {
       if (A[i]) continue;
-      if (performance.now() - t0 > 3.5) break;
+      if (performance.now() - t0 > 3) break;
       A[i] = palmPack(palmBuild(L[i], lv));
     }
   }
-  // (a strip whose trees are not all grown the new way yet stays as it is, or, if one of its trees has just been
-  // swapped in or out, is drawn again the old way; the trees shown near need no other self)
-  const ready = (T, lv) => lv > 0 && T.members.every(i => PS.mesh[i] || PS.lo[lv - 1][i]);
+  // A strip's near trees are swapped for their full selves (or back) as it is drawn again, together: once all it
+  // wants near are grown, or a third of a second on, so that it is drawn again seldom. Drawn again only when every
+  // tree not to be shown near is grown the way the strip is to be drawn (else the old way, if a swap is due): so
+  // no tree is ever drawn twice, or not at all. A couple of strips a frame at most.
+  const nowT = performance.now();
+  let built = 0;
   for (const T of PS.tiles) {
-    if (!T.dirty && need(T) === T.shown) continue;
-    const lv = ready(T, need(T)) ? need(T) : T.dirty && ready(T, T.shown) ? T.shown : 0;
+    if (built >= 2 || (built && performance.now() - t0 > 3.5)) break;
+    let swap = false, waiting = false;
+    for (const i of T.members) {
+      const w = want.has(i);
+      if (w && !PS.hi[i]) waiting = true;
+      if ((w && PS.hi[i] && !PS.mesh[i]) || (!w && PS.mesh[i])) swap = true;
+    }
+    const due = swap && (!waiting || nowT - T.built > 330);
+    if (!due && need(T) === T.shown) continue;
+    const near = (i) => want.has(i) && PS.hi[i] && (due || PS.mesh[i]);
+    const ok = (lv) => lv > 0 && T.members.every(i => near(i) || PS.lo[lv - 1][i]);
+    const lv = ok(need(T)) ? need(T) : due && ok(T.shown) ? T.shown : 0;
     if (!lv) continue;
+    for (const i of T.members) {
+      const nr = near(i);
+      if (nr && !PS.mesh[i]) B.group.add(PS.mesh[i] = palmMesh(PS, palmGeo([PS.hi[i]]), B.mat));
+      else if (!nr && PS.mesh[i]) { B.group.remove(PS.mesh[i]); PS.mesh[i].geometry.dispose(); PS.mesh[i] = null; }
+    }
     const A = PS.lo[lv - 1];
-    T.dirty = false; T.shown = lv;
+    T.shown = lv; T.built = nowT; built++;
     if (T.mesh) { B.group.remove(T.mesh); T.mesh.geometry.dispose(); T.mesh = null; }
     const parts = [];
     for (const i of T.members) if (!PS.mesh[i]) parts.push(A[i]);
