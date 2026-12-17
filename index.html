@@ -20029,6 +20029,22 @@ function skSendHide() {
   if (document.activeElement && p.contains(document.activeElement)) document.activeElement.blur();
 }
 function skSendOpen() { const p = document.getElementById('sk-send-panel'); return !!(p && p.classList.contains('show')); }
+// A FormSubmit AJAX post that can't hang: given up on after ms (the request is dropped), with what came of it:
+// 'ok' (the service says it went), 'no' (it answered, but not with a yes), 'timeout', 'error' (it never got there)
+async function formMailPost(action, fd, ms) {
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  const tm = setTimeout(() => { timedOut = true; if (ac) ac.abort(); }, ms);
+  try {
+    const post = fetch(action.replace('formsubmit.co/', 'formsubmit.co/ajax/'), { method: 'POST', body: fd, headers: { Accept: 'application/json' }, signal: ac ? ac.signal : undefined });
+    // (the answer's body has its own wait too: a reply that starts and never ends is a timeout all the same)
+    const res = await Promise.race([post, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms + 500))]);
+    const data = await Promise.race([res.json().catch(() => ({})), new Promise((r) => setTimeout(() => r(null), 4000))]);
+    if (data === null) return 'timeout';
+    return res.ok && (data.success === true || data.success === 'true') ? 'ok' : 'no';
+  } catch (err) { return timedOut || (err && err.message === 'timeout') ? 'timeout' : 'error'; }
+  finally { clearTimeout(tm); }
+}
 function skSendNative(action, fields, file) {
   try {
     const dt = new DataTransfer(); dt.items.add(file);
@@ -20044,7 +20060,7 @@ function skSendNative(action, fields, file) {
       let done = false;
       const fin = (ok) => { if (done) return; done = true; f.remove(); res(ok); };
       fr.onload = () => fin(true);
-      setTimeout(() => fin(true), 20000);
+      setTimeout(() => fin(null), 12000);   // (no word back in that long: it may or may not have gone)
       f.submit();
     });
   } catch (e) { return Promise.resolve(false); }
@@ -20067,7 +20083,8 @@ async function skSend(e) {
   // a bot that fills the hidden field is thanked and nothing goes
   if (val('sk-send-honey')) { done(true, 'Sent — thank you!'); return; }
   const page = SK.cur + 1;
-  const blob = await new Promise((r) => skFlatten(SK_W).toBlob(r, 'image/jpeg', 0.9));
+  // (1280 across at 85%: a third the upload of the full page, and all the email shows of it)
+  const blob = await new Promise((r) => skFlatten(1280).toBlob(r, 'image/jpeg', 0.85));
   if (!blob) { done(false, 'The page couldn’t be packed up — try Save instead.'); return; }
   const file = new File([blob], 'sketchbook-page-' + page + '.jpg', { type: 'image/jpeg' });
   const fields = {
@@ -20077,16 +20094,20 @@ async function skSend(e) {
     _template: 'table', _captcha: 'false',
   };
   if (email) fields.email = email;
-  try {
-    const fd = new FormData();
-    for (const k of Object.keys(fields)) fd.append(k, fields[k]);
-    fd.append('attachment', file);
-    const res = await fetch(action.replace('formsubmit.co/', 'formsubmit.co/ajax/'), { method: 'POST', body: fd, headers: { Accept: 'application/json' } });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && (data.success === true || data.success === 'true')) { done(true, 'Sent — thank you!'); return; }
-  } catch (err) { /* fall through to the plain form post */ }
+  const fd = new FormData();
+  for (const k of Object.keys(fields)) fd.append(k, fields[k]);
+  fd.append('attachment', file);
+  // (it says so if it's slow, and never waits longer than 20 s on the service; past that it's yours to try again)
+  const slow = setTimeout(() => { if (SK.sending) skSendStatus('Still sending — the drawing’s on its way up…'); }, 5000);
+  const r = await formMailPost(action, fd, 20000);
+  clearTimeout(slow);
+  if (r === 'ok') { done(true, 'Sent — thank you!'); return; }
+  if (r === 'timeout') { done(false, 'The mail service is taking too long. It may not have gone — try again, or use Save to keep a copy.'); return; }
+  // (it answered no, or couldn't be reached that way: the plain form post, into a hidden frame)
+  skSendStatus('Sending another way…');
   const ok = await skSendNative(action, fields, file);
-  done(ok, ok ? 'Sent — thank you!' : 'It didn’t go — check the connection, or use Save to keep a copy.');
+  done(ok === true, ok === true ? 'Sent — thank you!' : ok === null ? 'No word back from the mail service. It may not have gone — try again, or use Save to keep a copy.'
+    : 'It didn’t go — check the connection, or use Save to keep a copy.');
 }
 // From the cabin: step up to the table, look down at the book, and open it
 function openSketchbook() {
@@ -27312,30 +27333,28 @@ function wireUI() {
       e.preventDefault();
       const status = document.getElementById('contact-status');
       const submitBtn = document.getElementById('contact-submit');
+      if (submitBtn.disabled) return;
       status.classList.remove('error');
       status.textContent = 'Sending…';
       submitBtn.disabled = true;
 
-      // Try AJAX path first
+      // Try AJAX path first: it never waits more than 12 s on the mail
+      // service, and says so if it's slow
       let ajaxSucceeded = false;
-      try {
-        const formData = new FormData(contactForm);
-        const ajaxUrl = contactForm.action.replace(
-          'formsubmit.co/', 'formsubmit.co/ajax/'
-        );
-        const res = await fetch(ajaxUrl, {
-          method: 'POST',
-          body: formData,
-          headers: { 'Accept': 'application/json' },
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && (data.success === true || data.success === 'true')) {
-          status.textContent = 'Message sent — thank you. Chris will be in touch.';
-          contactForm.reset();
-          ajaxSucceeded = true;
-        }
-      } catch (err) {
-        // AJAX failed; fall through to native submit
+      const slow = setTimeout(() => { status.textContent = 'Still sending…'; }, 4000);
+      const r = await formMailPost(contactForm.action, new FormData(contactForm), 12000);
+      clearTimeout(slow);
+      if (r === 'ok') {
+        status.textContent = 'Message sent — thank you. Chris will be in touch.';
+        contactForm.reset();
+        ajaxSucceeded = true;
+      } else if (r === 'timeout') {
+        // No answer in time. The message is still in the form: say so and
+        // let them send again, rather than sit on "Sending…"
+        status.classList.add('error');
+        status.textContent = 'The mail service is taking too long and the message may not have gone. Please try Send again.';
+        submitBtn.disabled = false;
+        return;
       }
 
       if (!ajaxSucceeded) {
