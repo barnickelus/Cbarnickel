@@ -16860,7 +16860,7 @@ function swellSm(a, b, x) { const k = Math.min(1, Math.max(0, (x - a) / (b - a))
 // shader (uBrlX.z, and .w: 9 / the period); between ticks it runs on from there.
 const SWELL_PER = 13;
 const SWELL = { ph: 0, t: null, T: SWELL_PER };
-const SWELL_WRAP = 1300;   // (waves: a whole number of the sets' cycles)
+const SWELL_WRAP = 1500;   // (waves: a whole number of the sets' cycles)
 function swellPh(t) {
   if (SWELL.t === null) return t / SWELL.T;
   let d = t - SWELL.t;
@@ -16878,35 +16878,73 @@ function swellTick(t, T) {
   SWELL.ph = p - SWELL_WRAP * Math.floor(p / SWELL_WRAP); SWELL.t = t; SWELL.T = T;
   _beachBrlX.value.z = SWELL.ph; _beachBrlX.value.w = 9 / T;
 }
-// Sets (the shader's swSet, number for number): the swell comes in sets of three to seven waves, the biggest in the
-// middle of each, a wave or so either side of it a little bigger than the rest; then six to ten small ones, a lull
-// of a minute or two. How big the wave is at phase P (its crest where P is whole) against a set's usual biggest;
+// Sets (the shader's swSet, number for number): the swell comes in sets of four to eight waves, the biggest in the
+// middle of each, a wave or so either side of it a little bigger than the rest; then seven to eleven small ones, a
+// lull of a minute or two. How big the wave is at phase P (its crest where P is whole) against a set's usual biggest;
 // each set's size and how many waves it has drawn from its number (exactly, in the shader too)
 function swellSet(P) {
-  const Q = P + 1.5, c = Math.floor(Q / 13), v = Q - 13 * c, fr = (x) => x - Math.floor(x);
-  const k = 3 + Math.floor(fr(c * 0.61 + 0.315) * 4.999), u = Math.min(v / (k + 2), 1), b = 4 * u * (1 - u);
+  const Q = P + 1.5, c = Math.floor(Q / 15), v = Q - 15 * c, fr = (x) => x - Math.floor(x);
+  const k = 4 + Math.floor(fr(c * 0.61 + 0.315) * 4.999), u = Math.min(v / (k + 2), 1), b = 4 * u * (1 - u);
   const w = fr(P * 0.38), j = w * (1 - w);
   return 0.37 + 1.6 * j * j + (0.53 + 0.2 * fr(c * 0.37 + 0.205)) * b * b;
 }
 // …and for the wave numbered n: which of its set it is (0 the first; -1 in a lull) and how many there are
 function swellSetOf(n) {
-  const Q = n + 1.5, c = Math.floor(Q / 13), j = Math.floor(Q - 13 * c - 1.5 + 1e-6);
-  const k = 3 + Math.floor((c * 0.61 + 0.315 - Math.floor(c * 0.61 + 0.315)) * 4.999);
+  const Q = n + 1.5, c = Math.floor(Q / 15), j = Math.floor(Q - 15 * c - 1.5 + 1e-6);
+  const k = 4 + Math.floor((c * 0.61 + 0.315 - Math.floor(c * 0.61 + 0.315)) * 4.999);
   return { j: j >= 0 && j < k ? j : -1, k };
 }
-// Either side of the pass the reef runs out across the swell at an angle: each crest meets it first at the far end of
-// that stretch and breaks along it toward the pass, peeling at about the pace you ride it (the shader's swPb). Each
-// stretch: where it runs (m0 to m1), and how far round its crests are turned there (a fraction of a wave).
-const SURF_BRL = [{ m0: -66, m1: 4, A: 0.415 }, { m0: -160, m1: -90, A: -0.98 }];
-function surfPb(m) {
-  let p = 0;
-  for (const b of SURF_BRL) { const k = Math.min(1, Math.max(0, (m - b.m0) / (b.m1 - b.m0))); p += b.A * k * k * (3 - 2 * k); }
-  return p;
+/* The reef's clock along the shore: how early (in waves) each swell line reaches the reef's outer edge at m. Out at
+   sea the lines run in straight and evenly spaced, a little across the shore (0.002 a metre: they reach the +m end
+   first); nearing the reef they slow over the shallows and bend round its shape, so a line meets the reef first
+   where it stands out farthest, a point, and last in the bays and down the pass. Where the reef stands out the wave
+   peaks and breaks first; from there it peels off along the reef, the way the line meets it, as far as the next bay
+   or the pass. Two such peaks face each other across the pass, each peeling in toward it; three more off the
+   reef's other points (where it stands out: 285, 135 and -240), their back sides short. The knots, along the shore:
+   m, T (how early), and how much the stretch on from there to the next one barrels (0: none, a shoulder closing out
+   fast; there the curl is the plain one all along the reef). Between knots T eases from one to the next, at an even
+   pace through the middle fifths (so the wave peels at a pace you can ride from just off the peak to the end), turning
+   smoothly at each knot. The shader carries it as swSg (written out from this table), its steps as swBrl. */
+const SURF_PK = [[-400, -1.12, 0], [-300, -0.82, 0.85], [-240, 0, 0], [-200, -0.2, 0], [-160, 0, 1], [-78, -1, 1],
+  [5, 0, 0], [75, -0.35, 0.85], [135, 0.34, 0], [190, 0.07, 0.85], [285, 1.07, 0], [340, 0.8, 0], [440, 1.1, 0]];
+// (the knot each point and bay is: how big the wave stands up there against the swell, F; the peaks gather it, the
+// bays and the pass spread it, so the wave tapers as it peels in toward them)
+const SURF_PKF = [0.86, 0.9, 1.12, 0.84, 1.12, 0.78, 1.12, 0.84, 1.1, 0.84, 1.14, 0.84, 0.92];
+const SURF_ANG = 0.002;   // (out at sea: how far round across the shore the lines run, waves a metre)
+const _sfSg = { i: 0, u: 0, k: 0 };
+// (the easing from one knot to the next: its pace rising over the first fifth, even, falling over the last; swEz)
+function surfEz(k) { const a = Math.min(k, 0.2), b = Math.max(k - 0.8, 0); return 1.25 * (k - a + 2.5 * (a * a - b * b)); }
+function surfSeg(m) {
+  const P = SURF_PK, n = P.length - 2;
+  let i = 0; while (i < n && m >= P[i + 1][0]) i++;
+  const k = Math.min(1, Math.max(0, (m - P[i][0]) / (P[i + 1][0] - P[i][0])));
+  _sfSg.i = i; _sfSg.k = k; _sfSg.u = surfEz(k);
+  return _sfSg;
 }
-// (how much of a barrel there is at m: none off those stretches, all of one through the middle of it)
+function surfT(m) { const g = surfSeg(m), a = SURF_PK[g.i], b = SURF_PK[g.i + 1]; return a[1] + (b[1] - a[1]) * g.u; }
+function surfFocus(m) { const g = surfSeg(m); return SURF_PKF[g.i] + (SURF_PKF[g.i + 1] - SURF_PKF[g.i]) * g.u; }
+// (how much of a barrel there is at m: none off the peeling stretches, all of one through the middle of each)
 function surfBrlK(m) {
-  for (const b of SURF_BRL) { const k = (m - b.m0) / (b.m1 - b.m0); if (k > 0 && k < 1) return Math.min(1, 6 * k * (1 - k)); }
-  return 0;
+  const g = surfSeg(m), B = SURF_PK[g.i][2];
+  return B > 0 && g.k > 0 && g.k < 1 ? B * Math.min(1, 6 * g.k * (1 - g.k)) : 0;
+}
+// The shader's copies, written out from the table: which stretch m is in (a binary search, a few compares), as
+// x: where it starts, y: 1 / its length, z: T there, w: how much T changes along it; f: F there and its change
+function surfSgGLSL() {
+  const P = SURF_PK, F = SURF_PKF, f = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(6)));
+  const leaf = (i) => 'a = vec4( ' + f(P[i][0]) + ', ' + f(1 / (P[i + 1][0] - P[i][0])) + ', ' + f(P[i][1]) + ', ' + f(P[i + 1][1] - P[i][1]) +
+    ' ); b = vec2( ' + f(F[i]) + ', ' + f(F[i + 1] - F[i]) + ' );';
+  const tree = (lo, hi) => {
+    if (lo === hi) return leaf(lo);
+    const mid = (lo + hi + 1) >> 1;
+    return 'if ( m < ' + f(P[mid][0]) + ' ) { ' + tree(lo, mid - 1) + ' } else { ' + tree(mid, hi) + ' }';
+  };
+  const br = P.slice(0, -1).map((p, i) => [p, P[i + 1]]).filter(([a]) => a[2] > 0)
+    .map(([a, b]) => '  if ( m > ' + f(a[0]) + ' && m < ' + f(b[0]) + ' ) { float k = ( m ' + (a[0] < 0 ? '+ ' + f(-a[0]) : '- ' + f(a[0])) + ' ) * ' + f(1 / (b[0] - a[0])) + '; return ' + f(a[2]) + ' * min( 1.0, 6.0 * k * ( 1.0 - k ) ); }');
+  return [
+    'float swEz( float k ) { float a = min( k, 0.2 ), b = max( k - 0.8, 0.0 ); return 1.25 * ( k - a + 2.5 * ( a * a - b * b ) ); }',
+    'void swSg( float m, out vec4 a, out vec2 b ) { ' + tree(0, P.length - 2) + ' }',
+    'float swBrl( float m ) {', ...br, '  return 0.0;', '}'];
 }
 // (and how big a curl it throws at m: the barrel through the middle of those stretches, and all along the rest of the
 // reef a smaller one, pitching and plunging all the same; none down the pass, nor past the reef's ends. The shader's
@@ -16923,19 +16961,28 @@ function surfCurlK(m) {
 function swellWarp(r, rw) { return 0.95 * (1 - swellSm(rw + 9, rw + 24, r)) * swellSm(rw - 13, rw - 7, r); }
 function swellSkew(P, kw) { const u = P - Math.floor(P); return P + kw * 0.4 * u * (3 * u + 1) * (u - 1); }
 // The swell's phase at r past the reef's inner edge (rw: the reef flat's width; S0, pb, pf: its terms along the shore
-// there, the peel's and how much of it is left this far out; uT: where its trough falls, skewed as the wave is there),
-// as the shader's swPhase: each wave as it is at 9 s, held at its trough between it and the next when the period runs
-// longer. The phase so held (o.P); where the crest of the wave it's in stands (o.k, past the reef's edge); o.v: how
-// far into that wave (the crest at 0: unheld, so outside uT - 1 to uT it's between waves)
-function swellPhase(r, rw, S0, pb, pf, uT, t, o) {
+// there, the peel's and how much of it is left this far out; uT: where its trough falls, skewed as the wave is there;
+// dl: out at sea, what straightens the lines), as the shader's swPhase: each wave as it is at 9 s, held at its trough
+// between it and the next when the period runs longer. The phase so held (o.P); where the crest of the wave it's in
+// stands (o.k, past the reef's edge); o.v: how far into that wave (the crest at 0: unheld, so outside uT - 1 to uT
+// it's between waves)
+function swellPhase(r, rw, S0, pb, pf, uT, t, o, dl) {
   const x = r - rw - 14, kr = 1 / (rw + 26), K = swellK(), g = Math.min(K, 1);
   // (out at sea the lines lie 75 m apart at 9 s, the longer the period the farther; nearing the reef they close up)
-  const ps = x < 0 ? kr * x : x / 75 + (kr - 1 / 75) * 30 * x / (30 + x) + Math.max(K - 1, 0) * x * x / (75 * (30 + x));
+  const ps = (x < 0 ? kr * x : x / 75 + (kr - 1 / 75) * 30 * x / (30 + x) + Math.max(K - 1, 0) * x * x / (75 * (30 + x))) + dl;
   const P0 = swellPh(t) + g * (S0 + pb * pf + ps), n = Math.floor(P0 + 1 - uT), v = (P0 - n) / g;
   o.P = n + Math.min(uT, Math.max(uT - 1, v)); o.v = v; o.k = 14 - (v - ps + pb * (1 - pf)) * (rw + 26);
   return o;
 }
 const _swPh = { P: 0, v: 0, k: 0 }, _swA = { a: 0, d: 0 };
+// Out at sea the lines run straight, whatever the shape of the coast and the reef: measured from the reef, as the phase
+// is, they'd follow its every bay and point a quarter of a mile out. What takes those out again there: the coast's,
+// the lagoon's and the reef's wobbles along the shore, as far out as the line would lie at the far end of the swell's
+// run in (sh, wo, rw: the shore line, the lagoon's wobble, the reef flat's width), fading in as the bend round the
+// reef fades out (pf: how much of that is left), and only off the lagoon side (the shader's swQ .w, and swH)
+function swellFar(sh, wo, rw) { return swellV() * (sh + wo + rw - 44) / 75 - 30 / (rw + 26) + 30 / 44; }
+function swellFarK(pf, s) { return (1 - pf) * swellSm(-40, 80, s); }
+const SURF_BEND = 180;   // (how far out past the reef the lines bend round its shape, from 20 m past its edge)
 /* A wave's size goes with the wave, not with the place it's passing: by where its crest stands (k, past the reef's
    edge) and how far from that crest you are (x, seaward). Running in over the reef's outer slope it rears up to twice
    its height, most about its crest (a peak on a long back); its foot catches on the reef's edge while the crest comes
@@ -16952,20 +16999,24 @@ function swellAmpK(k, x, o) {
 }
 function seaSwell(s, l, cl, t) {
   const m = l - cl, r = isleD(s, l, cl) - isleW(s, m), rw = isleRW(m);
-  const ch = s > 0 ? 1 - swellSm(16, 22, Math.abs(m - ISLE.ch + 4 * Math.sin(s * 0.06))) : 0;
+  // (down the pass the plain wave runs in unbroken; out at sea, past the reef, the swell's the same either side of it)
+  const ch = s > 0 ? (1 - swellSm(16, 22, Math.abs(m - ISLE.ch + 4 * Math.sin(s * 0.06)))) * (1 - swellSm(rw + 30, rw + 90, r)) : 0;
   // (the short cross swell, and the troughs of a sea with no calm between its waves, keep to the deep water: sr)
   const sr = swellSm(rw + 0.5, rw + 5, r), sc = 0.75 * swellSm(-12, rw + 12, r);
   const a0 = sr + (sc - sr) * ch;
   const bo = swellSm(-12, 0, r) * (1 - swellSm(rw + 4, rw + 9, r)) * (1 - ch);   // the broken water rolling in over the flat
   if (a0 + bo <= 0) return 0;
-  const kw = swellWarp(r, rw), ph = swellPhase(r, rw, 0.0045 * m + 0.25 * Math.sin(m * 0.011), surfPb(m), 1 - swellSm(rw + 20, rw + 80, r), 0.5 + 0.248 * kw * (1 - ch), t, _swPh);
+  const pf = 1 - swellSm(rw + 20, rw + 20 + SURF_BEND, r), sg = surfSeg(m), pa = SURF_PK[sg.i], pz = SURF_PK[sg.i + 1];
+  const fk = swellFarK(pf, s), dl = fk > 0 ? fk * swellFar(beachShore(l), 7 * Math.sin(m * 0.027 + 0.6) + 3.5 * Math.sin(m * 0.083 + 2.1), rw) : 0;
+  const kw = swellWarp(r, rw), ph = swellPhase(r, rw, SURF_ANG * m, pa[1] + (pz[1] - pa[1]) * sg.u - SURF_ANG * m, pf, 0.5 + 0.248 * kw * (1 - ch), t, _swPh, dl);
+  const Fo = 1 + (SURF_PKF[sg.i] + (SURF_PKF[sg.i + 1] - SURF_PKF[sg.i]) * sg.u - 1) * pf;
   const P = ph.P;
   let c1 = Math.cos(2 * Math.PI * swellSkew(P, kw));
   if (ch > 0) c1 += (Math.cos(2 * Math.PI * P) - c1) * ch;
   const c2 = Math.cos(2 * Math.PI * (t / 6.4 + r / 60 - m / 75));
   // (each wave rides up out of its trough, as big as it is just then; the calmer between waves, the less of the short
   // cross swell, and the troughs the flat: then only the one drawn down ahead of each face)
-  const grp = 0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178), h = (0.5 + 0.5 * c1) ** 2, E = swellSet(P), G = swellCalm();
+  const grp = 0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178), h = (0.5 + 0.5 * c1) ** 2, E = swellSet(P) * Fo, G = swellCalm();
   const x = r - rw - ph.k, A = swellAmpK(ph.k, x, _swA), aw = A.a * (1 - ch) + sc * ch;
   let tr = G * A.d * (1 - ch);
   if (G < 1) { const e = (r - rw - 7) / 7; tr += 0.75 * (1 - G) * (sr * (1 + 1.1 * Math.exp(-e * e)) * (1 - ch) + sc * ch); }
@@ -22516,7 +22567,7 @@ function crabLabels() {
   put('crab-swell-v', H.toFixed(1) + ' m sets');
   put('crab-per-v', 'every ' + (per % 1 ? per.toFixed(1) : per) + ' s');
   const ps = document.getElementById('crab-per');
-  if (ps) ps.setAttribute('aria-valuetext', 'a wave every ' + per + ' seconds' + (per > 9.5 ? ', the sea lying flat for ' + (per - 9) + ' seconds between each' : '') + ', in sets of three to seven with a lull of about ' + Math.round(8 * per / 60 * 2) / 2 + ' minutes between');
+  if (ps) ps.setAttribute('aria-valuetext', 'a wave every ' + per + ' seconds' + (per > 9.5 ? ', the sea lying flat for ' + (per - 9) + ' seconds between each' : '') + ', in sets of four to eight with a lull of about ' + Math.round(9 * per / 60 * 2) / 2 + ' minutes between');
   const ts = document.getElementById('crab-time'); if (ts) ts.setAttribute('aria-valuetext', skyHourText(h));
   const ws = document.getElementById('crab-swell'); if (ws) ws.setAttribute('aria-valuetext', H.toFixed(1) + ' metre faces on the reef, ' + surfSizeWord(H));
   const tt = document.getElementById('crab-temp'); if (tt) tt.setAttribute('aria-valuetext', Math.round(T) + ' degrees Celsius');
@@ -23279,7 +23330,8 @@ function deckTap() {
 /* ── The surfboard ──
    An eight-foot board rides on the net by the port hull, its nose forward. Walking her deck, "Go surfing" (or a tap on
    it) brings her to a stop and takes you and it off the bows into the water, lying on it: ▲ (W) paddles, ◀ ▶ turn, a tap
-   on the water paddles you there. The swell breaks on the reef either side of the pass. Wait out past the reef's edge,
+   on the water paddles you there. The swell peaks on the reef either side of the pass and peels in toward it, and off
+   three points of the reef farther along. Wait out past the reef's edge,
    just beyond where it breaks; the waves come one at a time, the sea flat for a few seconds between, and in sets,
    a lull of small ones between those (the line up top says which,
    and how long till the next set); when a wave comes (the line up top counts them in), face the beach and paddle and it
@@ -23399,7 +23451,7 @@ function surfH(F, wx, wz, t) { return seaSwell((wx - F.C.x) * F.O.x + (wz - F.C.
 // The surf's clock at m (the beach shader's, number for number): its whole part counts the waves, its fraction is how
 // far the one coming in has got — its crest at Rc past the reef's inner edge, from 14 m past the reef flat's outer
 // edge in to 12 m inside the lagoon; it breaks as it crosses the outer edge
-function surfPhase(m, t) { return swellPh(t) + swellG() * (0.0045 * m + 0.25 * Math.sin(m * 0.011) + surfPb(m)); }
+function surfPhase(m, t) { return swellPh(t) + swellG() * surfT(m); }
 // (where its crest stands, past the reef's inner edge, at q through the wave's cycle: it crosses the reef in the share
 // of the cycle a wave takes, and lies far off in the lagoon, gone, for the calm rest of it)
 function surfCrest(rw, q) { return rw + 14 - q / swellG() * (rw + 26); }
@@ -23411,17 +23463,23 @@ function surfShore(F, wx, wz, out) {
   return out;
 }
 // how big the face runs at m on the wave coming through there at t (crest to trough, metres: a set's or a lull's), and in words
-function surfFace(m, t) { return 2.6 * swellAm() * (0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178)) * swellSet(Math.floor(surfPhase(m, t))); }
+function surfFace(m, t) { return 2.6 * swellAm() * (0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178)) * swellSet(Math.floor(surfPhase(m, t))) * surfFocus(m); }
 function surfSizeWord(H) { for (const s of SURF_SIZE) if (H < s[0]) return s[1]; return 'big'; }
-// the two take-off spots: out past the reef's edge on either side of the pass, a little way along from it (world x, z)
+// the take-off spots: out past the reef's edge, a little way down the line from each peak (world x, z; .pass: beside it)
 function surfPeaks(F) {
   if (F._peaks) return F._peaks;
   const cl = F.C.dot(F.L), out = [];
-  for (const m of [-14, -146]) {                    // (the far end of each barrel stretch, where each wave hits first)
+  // (each peeling stretch of the reef's clock, SURF_PK, a little way down the line from the peak it breaks from first:
+  // the two either side of the pass first, then the points)
+  for (let i = 0; i + 1 < SURF_PK.length; i++) {
+    const a = SURF_PK[i], b = SURF_PK[i + 1];
+    if (!(a[2] > 0)) continue;
+    const [p, q] = a[1] > b[1] ? [a, b] : [b, a], m = p[0] + (q[0] - p[0]) * 0.18;
     let s = 150;
     for (let k = 0; k < 4; k++) s = beachShore(cl + m) + isleW(s, m) + isleRW(m) + 8;
-    out.push(isleToWorld(F, s, m));
+    const w = isleToWorld(F, s, m); w.m = m; w.pass = Math.abs(q[0] - ISLE.ch) < 1; out.push(w);
   }
+  out.sort((u, v) => (v.pass - u.pass) || (v.m - u.m));
   return (F._peaks = out);
 }
 const _sfA = new THREE.Vector3(), _sfB = new THREE.Vector3(), _sfQ = new THREE.Quaternion(), _sfE = new THREE.Euler(0, 0, 0, 'YZX');
@@ -23565,7 +23623,7 @@ function surfStart(B, wx, wz, a) {
   if (!arsenal.surfHinted) {
     arsenal.surfHinted = true;
     flashCustomHint((hasTouch ? 'on the board — ▲ paddles, ◀ ▶ turn, or tap the water to paddle there' : 'on the board — W / ▲ paddles, A D / ◀ ▶ turn')
-      + ' · the surf breaks on the reef beside the pass: wait just past where it breaks, and when one comes, face the beach and paddle', 7000);
+      + ' · the surf peaks on the reef either side of the pass, and off its points: wait just past where it breaks, and when one comes, face the beach and paddle', 7000);
   }
 }
 // home: paddle back to her bows and climb up onto the net
@@ -24078,7 +24136,7 @@ function surfHud(B, S, F, I, q, facing, t) {
     const P = surfPeaks(F);
     let best = null, bd = 1e9;
     for (const pk of P) { const d = Math.hypot(pk.x - S.x, pk.z - S.z); if (d < bd) { bd = d; best = pk; } }
-    txt = 'the surf: ' + Math.round(bd) + ' m at ' + Math.round(bearingDeg(best.x - S.x, best.z - S.z)).toString().padStart(3, '0') + '° — on the reef beside the pass';
+    txt = 'the surf: ' + Math.round(bd) + ' m at ' + Math.round(bearingDeg(best.x - S.x, best.z - S.z)).toString().padStart(3, '0') + '° — ' + (best.pass ? 'on the reef beside the pass' : 'off a point of the reef');
   }
   if (el.textContent !== txt) el.textContent = txt;
   el.classList.toggle('go', go);
@@ -24087,7 +24145,7 @@ function surfHud(B, S, F, I, q, facing, t) {
 function surfHudHide() { const el = document.getElementById('surf-hud'); if (el) el.classList.remove('show', 'go'); }
 
 /* ── The barrel ──
-   Through the middle of each angled stretch either side of the pass the wave stands up so steep on the ledge that it
+   Through the middle of each peeling stretch (either side of the pass, and off the points) the wave stands up so steep on the ledge that it
    folds over on itself. First its crest pitches out ahead of the face as a thick nose, the face under it running up
    concave into its underside; then it's thrown on out as a thick arm, curving over and down to a blunt tip, the face
    and the arm's underside round one big open hollow; then the tip lands in the trough and the hollow is a tube. The
@@ -25031,44 +25089,44 @@ const BEACH_HOLE_FRAG = [
   '  float e = ( k - 7.0 ) / 7.0, f = x / 7.0, u = clamp( ( x + 13.0 ) / 11.5, 0.0, 1.0 ); u *= 1.0 - u;',
   '  return swAmpC( k ) * vec2( ( 1.0 + 1.1 * exp( -e * e - f * f ) ) * swAmpM( k, x ), 4.8 * u * u * ( 1.0 - smoothstep( 8.0, 16.0, k ) ) );',
   '}',
-  // Either side of the pass the reef runs out across the swell at an angle, so each crest meets it first at the far
-  // end of that stretch and breaks along it toward the pass (the same numbers as surfPb in the script): its phase
-  // there, and how it changes along the shore. Out to sea the crests straighten again.
-  'float swPb( float m ) { return 0.415 * smoothstep( -66.0, 4.0, m ) - 0.98 * smoothstep( -160.0, -90.0, m ); }',
-  'float swPbD( float m ) { float a = clamp( ( m + 66.0 ) / 70.0, 0.0, 1.0 ), b = clamp( ( m + 160.0 ) / 70.0, 0.0, 1.0 ); return ( 2.49 * a * ( 1.0 - a ) - 5.88 * b * ( 1.0 - b ) ) / 70.0; }',
-  'float swPbF( float r, float rw ) { return 1.0 - smoothstep( rw + 20.0, rw + 80.0, r ); }',
+  // The reef's clock along the shore (SURF_PK in the script, written out from it): a line of the swell meets the reef
+  // first at its points, last in the bays and down the pass, and peels from each point along the reef the way it
+  // meets it. swSg: the stretch m is in (a: where it starts, 1 / its length, the clock there, its change along it; b:
+  // how big the wave stands up there, and its change). swBrl: how much it barrels at m. swPbF: how much of the bend
+  // round the reef is left this far out (out at sea the lines run straight).
+  ...surfSgGLSL(),
+  'float swPbF( float r, float rw ) { return 1.0 - smoothstep( rw + 20.0, rw + ' + (20 + SURF_BEND).toFixed(1) + ', r ); }',
   // (breaking, the face stands up short and steep and the back lies long: the phase runs fast down the front of each
   // crest and slow up its back; swellWarp, swellSkew in the script)
   // (down the pass, unbroken, the plain wave: across its edge the one gives way to the other height for height)
   'float swWarp( float r, float rw ) { return 0.95 * ( 1.0 - smoothstep( rw + 9.0, rw + 24.0, r ) ) * smoothstep( rw - 13.0, rw - 7.0, r ); }',
   'float swSkew( float P, float kw ) { float u = fract( P ); return P + kw * 0.4 * u * ( 3.0 * u + 1.0 ) * ( u - 1.0 ); }',
-  // (how much it barrels at m: through the middle of each of those stretches; surfBrlK in JS)
-  'float swBrl( float m ) {',
-  '  float a = ( m + 66.0 ) / 70.0, b = ( m + 160.0 ) / 70.0, k = a > 0.0 && a < 1.0 ? a : ( b > 0.0 && b < 1.0 ? b : 0.0 );',
-  '  return min( 1.0, 6.0 * k * ( 1.0 - k ) );',
-  '}',
   // the ray-march's schedule: where its j-th sample falls (nS steps from tA to tB, short close by, stretching out)
   'float swT( float j, float tA, float tB, float nS ) { return mix( tA, tB, pow( min( j / nS, 1.0 ), 1.6 ) ); }',
   // The swells phase at r (swellPhase in the script): each wave as it is at 9 s, held at its trough between it and the
   // next when the period runs longer (uBrlX.z: the swells clock, waves since it started; .w: 9 / the period). S0, pb,
-  // pf: its terms along the shore, the peels and how much of it is left this far out; uT: where its trough falls.
-  // x: the phase so held; y: where the crest of the wave its in stands, past the reefs edge; z: how far into that wave
-  'vec3 swPhase( float r, float rw, float S0, float pb, float pf, float uT ) {',
+  // pf: its terms along the shore, the peels and how much of it is left this far out; uT: where its trough falls; dl:
+  // out at sea, what straightens the lines (swellFar). x: the phase so held; y: where the crest of the wave its in
+  // stands, past the reefs edge; z: how far into that wave
+  'vec3 swPhase( float r, float rw, float S0, float pb, float pf, float uT, float dl ) {',
   '  float x = r - rw - 14.0, kr = 1.0 / ( rw + 26.0 ), K = uBrlX.w, g = min( K, 1.0 );',
-  '  float ps = x < 0.0 ? kr * x : x / 75.0 + ( kr - 1.0 / 75.0 ) * 30.0 * x / ( 30.0 + x ) + max( K - 1.0, 0.0 ) * x * x / ( 75.0 * ( 30.0 + x ) );',
+  '  float ps = ( x < 0.0 ? kr * x : x / 75.0 + ( kr - 1.0 / 75.0 ) * 30.0 * x / ( 30.0 + x ) + max( K - 1.0, 0.0 ) * x * x / ( 75.0 * ( 30.0 + x ) ) ) + dl;',
   '  float P0 = uBrlX.z + g * ( S0 + pb * pf + ps ), n = floor( P0 + 1.0 - uT ), v = ( P0 - n ) / g;',
   '  return vec3( n + clamp( v, uT - 1.0, uT ), 14.0 - ( v - ps + pb * ( 1.0 - pf ) ) * ( rw + 26.0 ), v );',
   '}',
-  // Sets (swellSet in the script): three to seven waves, the biggest mid-set, then a lull of small ones. P: the
+  // Sets (swellSet in the script): four to eight waves, the biggest mid-set, then a lull of small ones. P: the
   // swell's phase, each crest where it is whole (uBrlX.z: the swell's clock, waves since it started)
   'float swSet( float P ) {',
-  '  float Q = P + 1.5, c = floor( Q / 13.0 ), v = Q - 13.0 * c;',
-  '  float k = 3.0 + floor( fract( c * 0.61 + 0.315 ) * 4.999 ), u = min( v / ( k + 2.0 ), 1.0 ), b = 4.0 * u * ( 1.0 - u );',
+  '  float Q = P + 1.5, c = floor( Q / 15.0 ), v = Q - 15.0 * c;',
+  '  float k = 4.0 + floor( fract( c * 0.61 + 0.315 ) * 4.999 ), u = min( v / ( k + 2.0 ), 1.0 ), b = 4.0 * u * ( 1.0 - u );',
   '  float w = fract( P * 0.38 ), j = w * ( 1.0 - w );',
   '  return 0.37 + 1.6 * j * j + ( 0.53 + 0.2 * fract( c * 0.37 + 0.205 ) ) * b * b;',
   '}',
-  '// The slowly varying terms at l (m along the shore): the shore line, the lagoons wobble in width, the reef flats width, the crests wobble',
-  'vec4 swQ( float l, float m ) { return vec4( 26.0 + 2.6 * sin( l * 0.07 ) + 0.9 * sin( l * 0.23 + 1.7 ), 7.0 * sin( m * 0.027 + 0.6 ) + 3.5 * sin( m * 0.083 + 2.1 ), 18.0 + 4.0 * sin( m * 0.05 + 1.0 ), 0.25 * sin( m * 0.011 ) ); }',
+  '// The slowly varying terms at l (m along the shore): the shore line, the lagoons wobble in width, the reef flats width, and out at sea what takes them out of the swells lines (swellFar)',
+  'vec4 swQ( float l, float m ) {',
+  '  vec3 q = vec3( 26.0 + 2.6 * sin( l * 0.07 ) + 0.9 * sin( l * 0.23 + 1.7 ), 7.0 * sin( m * 0.027 + 0.6 ) + 3.5 * sin( m * 0.083 + 2.1 ), 18.0 + 4.0 * sin( m * 0.05 + 1.0 ) );',
+  '  return vec4( q, max( uBrlX.w, 1.0 ) * ( q.x + q.y + q.z - 44.0 ) / 75.0 - 30.0 / ( q.z + 26.0 ) + 30.0 / 44.0 );',
+  '}',
   '// Once broken, each wave runs on in across the reef flat as a wall of white water (a bore): thrown up where the lip',
   '// lands, steep at its front, its back running long behind it, and dying away fast as it goes (swellBore in the',
   '// script). Where it can be (from the reef edge in to the lagoon), and its height x past the crest of the wave its',
@@ -25081,21 +25139,22 @@ const BEACH_HOLE_FRAG = [
   'float swGrp( float m ) { return 0.8 + 0.2 * sin( m * 0.019 - uTime * 0.050178 ); }',
   '// How far past the reefs inner edge ( s, l ) lies (r in swH)',
   'float swR( float s, float l, float cl ) { vec4 q = swQ( l, l - cl ); return isleD( s, l - cl, q.x ) - 30.0 - 58.0 * smoothstep( -130.0, -10.0, s ) - q.y; }',
-  '// The height of the sea at ( s, m ) above its still level, given those terms there (q) and (cw: the pass wobble, the sets)',
-  'float swH( float s, float m, vec4 q, vec2 cw, float Am ) {',
+  '// The height of the sea at ( s, m ) above its still level, given those terms there (q) and (cw: the pass wobble, the sets; sg, sh: the stretch of the reefs clock m is in, swSg, if the march already knows it: sg.y < 0 if not)',
+  'float swH( float s, float m, vec4 q, vec2 cw, float Am, vec4 sg, vec2 sh ) {',
   '  float r = isleD( s, m, q.x ) - 30.0 - 58.0 * smoothstep( -130.0, -10.0, s ) - q.y;',
-  '  float ch = s > 0.0 ? 1.0 - smoothstep( 16.0, 22.0, abs( m + 78.0 + cw.x ) ) : 0.0;',
+  '  float ch = s > 0.0 ? ( 1.0 - smoothstep( 16.0, 22.0, abs( m + 78.0 + cw.x ) ) ) * ( 1.0 - smoothstep( q.z + 30.0, q.z + 90.0, r ) ) : 0.0;',
   '  float sr = smoothstep( q.z + 0.5, q.z + 5.0, r ), sc = 0.75 * smoothstep( -12.0, q.z + 12.0, r );',
   '  float a0 = mix( sr, sc, ch ), bo = swBore( r, q.z ) * ( 1.0 - ch );',
   '  if ( a0 + bo <= 0.0 ) return 0.0;',
-  '  float kw = swWarp( r, q.z );',
-  '  vec3 ph = swPhase( r, q.z, 0.0045 * m + q.w, swPb( m ), swPbF( r, q.z ), 0.5 + 0.248 * kw * ( 1.0 - ch ) );',
+  '  float kw = swWarp( r, q.z ), pf = swPbF( r, q.z ), u;',
+  '  vec4 sa = sg; vec2 sb = sh; if ( sa.y < 0.0 ) swSg( m, sa, sb ); u = swEz( clamp( ( m - sa.x ) * sa.y, 0.0, 1.0 ) );',
+  '  vec3 ph = swPhase( r, q.z, ' + SURF_ANG + ' * m, sa.z + sa.w * u - ' + SURF_ANG + ' * m, pf, 0.5 + 0.248 * kw * ( 1.0 - ch ), q.w * ( 1.0 - pf ) * smoothstep( -40.0, 80.0, s ) );',
   '  float P = ph.x, c1 = cos( 6.2832 * swSkew( P, kw ) );',
   '  if ( ch > 0.0 ) c1 = mix( c1, cos( 6.2832 * P ), ch );',
   '  float c2 = cos( 6.2832 * ( uTime / 6.4 + r / 60.0 - m / 75.0 ) );',
   // (each wave rides up out of its trough, as big as it is just then; the calmer the sea between waves, the less of
   // the cross swell, and the troughs the flat: then only the one drawn down ahead of each face)
-  '  float h = 0.5 + 0.5 * c1, E = swSet( P ), G = clamp( 10.0 - 10.0 * uBrlX.w, 0.0, 1.0 ), xk = r - q.z - ph.y; h *= h;',
+  '  float h = 0.5 + 0.5 * c1, E = swSet( P ) * ( 1.0 + ( sb.x + sb.y * u - 1.0 ) * pf ), G = clamp( 10.0 - 10.0 * uBrlX.w, 0.0, 1.0 ), xk = r - q.z - ph.y; h *= h;',
   '  vec2 ak = swAmpK( ph.y, xk );',
   '  float tr = G * ak.y * ( 1.0 - ch );',
   '  if ( G < 1.0 ) { float e = ( r - q.z - 7.0 ) / 7.0; tr += 0.75 * ( 1.0 - G ) * mix( sr * ( 1.0 + 1.1 * exp( -e * e ) ), sc, ch ); }',
@@ -25105,9 +25164,9 @@ const BEACH_HOLE_FRAG = [
   // breach is along the shore). The slowly varying terms (the shore, the reef's width, the pass, the sets) are worked
   // out right there, not blended between the march's ends: blended, a long march put the reef a few metres off where
   // the light (worked out exactly where it hit) had it, and the sea came out in false bands and sheets
-  'float swRay( vec3 ro, vec3 rd, float t, float gY, vec4 sdl, float cl, float swA ) {',
+  'float swRay( vec3 ro, vec3 rd, float t, float gY, vec4 sdl, float cl, float swA, vec4 sg, vec2 sh ) {',
   '  float s = sdl.x + sdl.y * t, m = sdl.z + sdl.w * t;',
-  '  return ro.y + rd.y * t - gY - swH( s, m, swQ( m + cl, m ), vec2( 4.0 * sin( s * 0.06 ), swGrp( m ) ), swA * ( 1.0 - smoothstep( 180.0, 420.0, t ) ) );',
+  '  return ro.y + rd.y * t - gY - swH( s, m, swQ( m + cl, m ), vec2( 4.0 * sin( s * 0.06 ), swGrp( m ) ), swA * ( 1.0 - smoothstep( 180.0, 420.0, t ) ), sg, sh );',
   '}',
   '// The cathedrals shadow on the ground at p: each hall a convex block with a gable roof, the suns ray through it; how long the ray stays inside softens its edges. And the skulls spire, a cone.',
   'float bldShadow( vec3 p, vec3 sun ) {',
@@ -25237,12 +25296,16 @@ const BEACH_HOLE_FRAG = [
   // bracket it; a grazing one may pass over crests and troughs, and takes more)
   '          float nS = clamp( floor( ( tB - tA ) / 22.0 ) + 1.0, 1.0, 10.0 );',
   '          vec4 sdl = vec4( s0, dS, l0 - cl, dL );',
+  // (the stretch of the reef's clock the march runs over: looked up once, at its two ends, if they're in the same one;
+  // only a march that crosses from one to the next looks it up again at each step)
+  '          vec4 sgR, sgQ; vec2 shR, shQ; swSg( sdl.z + sdl.w * tA, sgR, shR ); swSg( sdl.z + sdl.w * tB, sgQ, shQ );',
+  '          if ( sgR.x != sgQ.x ) sgR.y = -1.0;',
   '          float tP = tA, fP = 1.0, tN = -1.0, fN = 0.0, sj = 0.0, t0 = tA, f0 = 1e9, fM = 1e9, tMa = tA, tMb = tA, tMm = tA, fMa = 1.0;',
   // (where the ray runs low over the water, it goes on in shorter steps: a big wave's crest standing up between two
   // samples would otherwise be stepped over, and read as a streak of whatever lay beyond it; so too, a long way off,
   // a crest's ridge running away from the eye, its curl standing on it)
   '          for ( int i = 0; i <= 21; i ++ ) {',
-  '            float t = swT( sj, tA, tB, nS ), f = swRay( ro, rd, t, gY, sdl, cl, swA );',
+  '            float t = swT( sj, tA, tB, nS ), f = swRay( ro, rd, t, gY, sdl, cl, swA, sgR, shR );',
   '            if ( f < 0.0 ) { if ( i > 0 ) { tN = t; fN = f; } break; }',
   '            float fq = fP;',
   // (where it came lowest over the water and rose again: the sample before and the one after, to look again between)
@@ -25268,7 +25331,7 @@ const BEACH_HOLE_FRAG = [
   '            for ( int j = 0; j < 9; j ++ ) {',
   '              if ( j >= 5 && ( fm > 0.6 || b - a < 0.6 ) ) break;',
   '              bool rt = b - m > m - a;',
-  '              float x = rt ? m + 0.382 * ( b - m ) : m - 0.382 * ( m - a ), fx = swRay( ro, rd, x, gY, sdl, cl, swA );',
+  '              float x = rt ? m + 0.382 * ( b - m ) : m - 0.382 * ( m - a ), fx = swRay( ro, rd, x, gY, sdl, cl, swA, sgR, shR );',
   '              if ( fx < 0.0 ) { tN = x; fN = fx; if ( rt ) { tP = m; fP = fm; } else { tP = a; fP = fa; } break; }',
   '              if ( fx < fm ) { if ( rt ) { a = m; fa = fm; } else b = m; m = x; fm = fx; }',
   '              else if ( rt ) b = x; else { a = x; fa = fx; }',
@@ -25276,7 +25339,7 @@ const BEACH_HOLE_FRAG = [
   '          }',
   '          if ( tN > 0.0 ) {',
   '            for ( int j = 0; j < 3; j ++ ) {',
-  '              float t = tP + ( tN - tP ) * fP / ( fP - fN ), f = swRay( ro, rd, t, gY, sdl, cl, swA );',
+  '              float t = tP + ( tN - tP ) * fP / ( fP - fN ), f = swRay( ro, rd, t, gY, sdl, cl, swA, sgR, shR );',
   '              if ( f < 0.0 ) { tN = t; fN = f; } else { tP = t; fP = f; }',
   '            }',
   '            tW = tP + ( tN - tP ) * fP / ( fP - fN );',
@@ -25620,31 +25683,39 @@ const BEACH_HOLE_FRAG = [
   // The swell here, exactly (the march found the surface from blended terms):
   // its phase, and its slope across and along the shore, for the light
   '      float x1 = 0.0, c1 = 0.0, swa = 0.0, E1 = 1.0;',
+  // (the reef's clock here, and how fast it runs along the shore; how big the wave stands up here)
+  '      vec4 sgA; vec2 sgB; swSg( m, sgA, sgB );',
+  '      float uk = clamp( ( m - sgA.x ) * sgA.y, 0.0, 1.0 ), us = swEz( uk ), Tm = sgA.z + sgA.w * us, TmD = 1.25 * sgA.w * sgA.y * min( 5.0 * min( uk, 1.0 - uk ), 1.0 ), Fm = sgB.x + sgB.y * us;',
   '      if ( rR > -13.0 ) {',
-  '        float pb = swPb( m ), pf = swPbF( rR, rw ), pu = clamp( ( rR - rw - 20.0 ) / 60.0, 0.0, 1.0 );',
+  '        float pb = Tm - ' + SURF_ANG + ' * m, pf = swPbF( rR, rw ), pu = clamp( ( rR - rw - 20.0 ) / ' + SURF_BEND.toFixed(1) + ', 0.0, 1.0 );',
   // (the broken wave's phase and its plain one, blended across the pass's edge as swH blends their heights)
-  '        float kw = swWarp( rR, rw ), uT1 = 0.5 + 0.248 * kw * ( 1.0 - chan );',
-  '        vec3 ph1 = swPhase( rR, rw, 0.0045 * m + 0.25 * sin( m * 0.011 ), pb, pf, uT1 );',
+  '        float chS = chan * ( 1.0 - smoothstep( rw + 30.0, rw + 90.0, rR ) ), kw = swWarp( rR, rw ), uT1 = 0.5 + 0.248 * kw * ( 1.0 - chS );',
+  // (out at sea, what straightens the lines, swQ .w, and how it changes across and along the shore)
+  '        float sh3 = 26.0 + 2.6 * sin( l * 0.07 + 0.035 ) + 0.9 * sin( l * 0.23 + 1.815 ), iw = D - rR, iw3 = isleW( s, m + 0.5 ), K1 = max( uBrlX.w, 1.0 );',
+  '        float fu = clamp( ( s + 40.0 ) / 120.0, 0.0, 1.0 ), fw = 1.0 - pf, fs = fu * fu * ( 3.0 - 2.0 * fu );',
+  '        float qc = K1 * ( shore + iw - 30.0 - 58.0 * smoothstep( -130.0, -10.0, s ) + rw - 44.0 ) / 75.0 - 30.0 / ( rw + 26.0 ) + 30.0 / 44.0;',
+  '        vec3 ph1 = swPhase( rR, rw, ' + SURF_ANG + ' * m, pb, pf, uT1, fw * fs * qc );',
   // (in a wave the phase runs on across the reef; held between waves, it stands still)
   '        float P1 = ph1.x, u1 = fract( P1 ), inW = step( uT1 - 1.0, ph1.z ) * step( ph1.z, uT1 );',
   '        float G1 = clamp( 10.0 - 10.0 * uBrlX.w, 0.0, 1.0 );',
-  '        E1 = swSet( P1 );',
+  '        E1 = swSet( P1 ) * ( 1.0 + ( Fm - 1.0 ) * pf );',
   '        float xw = 6.2832 * swSkew( P1, kw ), xp = 6.2832 * P1;',
-  '        x1 = mix( xw, xp, chan );',
-  '        c1 = mix( cos( xw ), cos( xp ), chan );',
+  '        x1 = mix( xw, xp, chS );',
+  '        c1 = mix( cos( xw ), cos( xp ), chS );',
   '        float x2 = 6.2832 * ( uTime / 6.4 + rR / 60.0 - m / 75.0 );',
   '        float r2 = isleD( s + 0.5, m, shore ) - isleW( s + 0.5, m );',
-  '        float r3 = isleD( s, m + 0.5, 26.0 + 2.6 * sin( l * 0.07 + 0.035 ) + 0.9 * sin( l * 0.23 + 1.815 ) ) - isleW( s, m + 0.5 );',
+  '        float r3 = isleD( s, m + 0.5, sh3 ) - iw3;',
   '        vec2 gr = vec2( r2 - rR, r3 - rR ) * 2.0;',
+  '        vec2 gD = qc * ( fs * ' + (6 / SURF_BEND).toFixed(6) + ' * pu * ( 1.0 - pu ) * gr + vec2( fw * 0.05 * fu * ( 1.0 - fu ), 0.0 ) ) + vec2( 0.0, fw * fs * 2.0 * K1 * ( sh3 - shore + iw3 - iw ) / 75.0 );',
   '        float xx = max( rR - rw - 14.0, 0.0 ), kr = 1.0 / ( rw + 26.0 );',
-  '        float K1 = max( uBrlX.w, 1.0 ), dps = rR < rw + 14.0 ? kr : K1 / 75.0 + ( kr - K1 / 75.0 ) * 900.0 / ( ( 30.0 + xx ) * ( 30.0 + xx ) );',
-  '        vec2 g1 = 6.2832 * inW * ( ( dps - pb * 0.1 * pu * ( 1.0 - pu ) ) * gr + vec2( 0.0, 0.0045 + 0.00275 * cos( m * 0.011 ) + swPbD( m ) * pf ) );',
+  '        float dps = rR < rw + 14.0 ? kr : K1 / 75.0 + ( kr - K1 / 75.0 ) * 900.0 / ( ( 30.0 + xx ) * ( 30.0 + xx ) );',
+  '        vec2 g1 = 6.2832 * inW * ( ( dps - pb * ' + (6 / SURF_BEND).toFixed(6) + ' * pu * ( 1.0 - pu ) ) * gr + vec2( 0.0, ' + SURF_ANG + ' + ( TmD - ' + SURF_ANG + ' ) * pf ) + gD );',
   '        vec2 g2 = 6.2832 * ( gr / 60.0 - vec2( 0.0, 1.0 / 75.0 ) );',
-  '        float da0 = swAmp0( rR + 0.5, rw, chan ) - swAmp0( rR - 0.5, rw, chan ), grp = swGrp( m ), s1 = mix( sin( xw ) * ( 1.0 + kw * ( -0.4 - 1.6 * u1 + 3.6 * u1 * u1 ) ), sin( xp ), chan );',
-  '        float hb = 0.5 + 0.5 * c1, hb2 = hb * hb, bo = swBore( rR, rw ) * ( 1.0 - chan ), sa0 = swAmp0( rR, rw, chan );',
+  '        float da0 = swAmp0( rR + 0.5, rw, chS ) - swAmp0( rR - 0.5, rw, chS ), grp = swGrp( m ), s1 = mix( sin( xw ) * ( 1.0 + kw * ( -0.4 - 1.6 * u1 + 3.6 * u1 * u1 ) ), sin( xp ), chS );',
+  '        float hb = 0.5 + 0.5 * c1, hb2 = hb * hb, bo = swBore( rR, rw ) * ( 1.0 - chS ), sa0 = swAmp0( rR, rw, chS );',
   '        float cx = 0.45 - 0.29 * G1;',
   // (the white water's slope: along its wave, x runs on with the ground and k stays put; along the shore both move with the peel)
-  '        vec2 Av = ( rw + 26.0 ) * vec2( 0.0, 0.0045 + 0.00275 * cos( m * 0.011 ) + swPbD( m ) * pf );',
+  '        vec2 Av = ( rw + 26.0 ) * vec2( 0.0, TmD );',
   '        float xB = rR - rw - ph1.y, dBx = 0.0, dBk = 0.0;',
   '        if ( bo > 0.0 ) { dBx = swBoreH( xB + 0.2, ph1.y ) - swBoreH( xB - 0.2, ph1.y ); dBk = swBoreH( xB, ph1.y + 0.2 ) - swBoreH( xB, ph1.y - 0.2 ); }',
   // (the wave's own size there and then, swAmpK, term for term: the peak about its crest, how much of it is left, its
@@ -25654,16 +25725,16 @@ const BEACH_HOLE_FRAG = [
   '        float Mk = swAmpM( ph1.y, xB ), dMk = 2.5 * ( swAmpM( ph1.y, xB + 0.2 ) - swAmpM( ph1.y, xB - 0.2 ) );',
   '        float uD = clamp( ( xB + 13.0 ) / 11.5, 0.0, 1.0 ), wD = uD * ( 1.0 - uD ), aky = 4.8 * G1 * ( 1.0 - smoothstep( 8.0, 16.0, ph1.y ) ) * wD * wD;',
   '        float akx = Ck * ( 1.0 + Bg ) * Mk, scP = 0.0, dsc = 0.0;',
-  '        if ( chan > 0.0 ) { scP = 0.75 * smoothstep( -12.0, rw + 12.0, rR ); dsc = 0.75 * ( smoothstep( -12.0, rw + 12.0, rR + 0.5 ) - smoothstep( -12.0, rw + 12.0, rR - 0.5 ) ); }',
-  '        swa = mix( akx, scP, chan );',
+  '        if ( chS > 0.0 ) { scP = 0.75 * smoothstep( -12.0, rw + 12.0, rR ); dsc = 0.75 * ( smoothstep( -12.0, rw + 12.0, rR + 0.5 ) - smoothstep( -12.0, rw + 12.0, rR - 0.5 ) ); }',
+  '        swa = mix( akx, scP, chS );',
   // (where the wave stands up over the reef flat it's deep water, and none of the flat's colours show through it)
   '        rflat *= 1.0 - smoothstep( 0.2, 1.0, 2.0 * hb2 * swa * E1 );',
   '        float qA = 2.0 * hb2 * Ck, dAx = qA * ( ( 1.0 + Bg ) * dMk - Bg * xB * ( 2.0 / 49.0 ) * Mk ) - Ck * aky * 2.0 * ( 1.0 - 2.0 * uD ) / ( 11.5 * max( wD, 1e-4 ) );',
   '        float dAk = 2.0 * hb2 * dCk * ( 1.0 + Bg ) * Mk + qA * ( ( 1.0 + Bg ) * dMk * step( 4.5, ph1.y ) - Bg * eK * ( 2.0 / 7.0 ) * Mk ) - dCk * aky;',
-  '        vec2 gA = ( 1.0 - chan ) * ( dAx * ( gr + Av ) - dAk * Av ) + chan * 2.0 * hb2 * dsc * gr;',
+  '        vec2 gA = ( 1.0 - chS ) * ( dAx * ( gr + Av ) - dAk * Av ) + chS * 2.0 * hb2 * dsc * gr;',
   '        g += swA * ( grp * ( E1 * gA + cx * da0 * cos( x2 ) * gr ) - grp * ( swa * E1 * s1 * ( 1.0 + c1 ) * g1 + cx * sa0 * sin( x2 ) * g2 ) + 1.5 * 2.5 * bo * E1 * ( dBx * ( gr + Av ) - dBk * Av ) );',
   // (a sea with no calm between its waves: its troughs under the still level, deepest where it stands up at the reef)
-  '        if ( G1 < 1.0 ) g -= swA * grp * 0.75 * ( 1.0 - G1 ) * E1 * ( swAmp( rR + 0.5, rw, chan ) - swAmp( rR - 0.5, rw, chan ) ) * gr;',
+  '        if ( G1 < 1.0 ) g -= swA * grp * 0.75 * ( 1.0 - G1 ) * E1 * ( swAmp( rR + 0.5, rw, chS ) - swAmp( rR - 0.5, rw, chS ) ) * gr;',
   '      }',
   '      float swk = min( swa, 1.0 ) * ( 0.3 + 0.7 * smoothstep( 0.4, 0.95, E1 ) );',
   '      g *= dk;',
@@ -25790,9 +25861,10 @@ const BEACH_HOLE_FRAG = [
   // streaked with old foam. None in the pass. Far off, where a few metres of
   // water fall inside one pixel, the bands widen so they never flicker.
   '      if ( rR > -16.0 && rR < rw + 26.0 && chan < 0.99 ) {',
-  '        float gq = min( uBrlX.w, 1.0 ), Pq = uBrlX.z + gq * ( m * 0.0045 + 0.25 * sin( m * 0.011 ) + swPb( m ) ), q = fract( Pq );',
-  // (how big the wave breaking here is: a set wave white right across, a small one in a lull breaking thin)
-  '        float Eb = 0.3 + 0.7 * smoothstep( 0.4, 0.95, swSet( Pq - q ) );',
+  '        float gq = min( uBrlX.w, 1.0 ), Pq = uBrlX.z + gq * Tm, q = fract( Pq );',
+  // (how big the wave breaking here is: a set wave white right across, a small one in a lull breaking thin; bigger
+  // off the points)
+  '        float Eb = 0.3 + 0.7 * smoothstep( 0.4, 0.95, swSet( Pq - q ) * Fm );',
   '        float Rc = rw + 14.0 - q / gq * ( rw + 26.0 ), k = Rc - rw;',
   '        float fw = max( 2.2, tG * tG * 0.00045 );',
   '        float x = rR - Rc;',
