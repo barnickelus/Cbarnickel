@@ -17030,7 +17030,7 @@ function seaSwell(s, l, cl, t) {
   // (the short cross swell, and the troughs of a sea with no calm between its waves, keep to the deep water: sr)
   const sr = swellSm(rw + 0.5, rw + 5, r), sc = 0.75 * swellSm(-12, rw + 12, r);
   const a0 = sr + (sc - sr) * ch;
-  const bo = swellSm(-12, 0, r) * (1 - swellSm(rw + 4, rw + 9, r)) * (1 - ch);   // the broken water rolling in over the flat
+  const bo = swellBoreAt(r, rw) * (1 - ch);   // the broken water rolling in over the flat
   if (a0 + bo <= 0) return 0;
   const pf = 1 - swellSm(rw + 20, rw + 20 + SURF_BEND, r), sg = surfSeg(m), pa = SURF_PK[sg.i], pz = SURF_PK[sg.i + 1];
   const fk = swellFarK(pf, s), dl = fk > 0 ? fk * swellFar(beachShore(l), 7 * Math.sin(m * 0.027 + 0.6) + 3.5 * Math.sin(m * 0.083 + 2.1), rw) : 0;
@@ -17049,10 +17049,18 @@ function seaSwell(s, l, cl, t) {
   return swellAm() * (grp * (E * (2 * h * aw - tr) + (0.45 - 0.29 * G) * a0 * c2) + 1.5 * bo * E * swellBore(x, ph.k));
 }
 // Once broken, each wave runs on in across the reef flat as a wall of white water (a bore): thrown up where the lip
-// lands, steep at its front, its back running long behind it, and dying away fast as it goes (the shader's swBoreH).
+// lands, steep at its front, its back running long behind it. It keeps on right across the flat, losing height as it
+// goes (to a third of it by the lagoon's edge), and spends the last of itself in the lagoon's deeper water (the
+// shader's swBoreH, swBore). BORE_L: how far it runs to lose 63% of its height; BORE_IN: where in the lagoon it dies
+// (past the reef's inner edge: gone, all there); BORE_BK, BORE_TL: its back, how long, and where it's cut off.
+const BORE_L = 15, BORE_IN = [-30, -8], BORE_BK = 6, BORE_TL = [8, 18];
+// (where it can be: from where the lip lands, in to the lagoon)
+function swellBoreAt(r, rw) { return swellSm(BORE_IN[0], BORE_IN[1], r) * (1 - swellSm(rw + 4, rw + 9, r)); }
+// (how much of it is left with its crest k past the reef's edge)
+function swellBoreK(k) { return swellSm(4.5, 1, k) * Math.exp(-Math.max(1 - k, 0) / BORE_L); }
 // Its height x past the crest of the wave it's in (k: that crest, past the reef's edge), as a share of what it stands up to
 function swellBore(x, k) {
-  return swellSm(4.5, 1, k) * Math.exp(-Math.max(1 - k, 0) / 6) * swellSm(-1.8, 0.2, x) * Math.exp(-Math.max(x, 0) / 6) * (1 - swellSm(8, 18, x));
+  return swellBoreK(k) * swellSm(-1.8, 0.2, x) * Math.exp(-Math.max(x, 0) / BORE_BK) * (1 - swellSm(BORE_TL[0], BORE_TL[1], x));
 }
 // …at a world point, on a breach's beach
 function seaSwellAt(h, wx, wz) {
@@ -23979,11 +23987,12 @@ function surfTick(B, dt, t) {
           if (Tb.ok && Tb.st > 0.8 && Tb.ld > 0.4 && dR > Tb.xa - 0.3 && dR < Tb.xt + 0.9) { hit = true; S.wid = wid; surfWipe(B, n, 'lip', pw * (0.55 + 0.45 * Tb.sz)); }
         }
         // …or once it's broken, its white water reaching you: a wall of it rolls you (head on to it and paddling, you
-        // get under it and through); less, and it just shoves you back in. Unbroken, it lifts you and goes on under
+        // get under it and through, unless it's over your head); less, and it just shoves you back in, harder the
+        // more of it there is: it's still a wall right across the flat. Unbroken, it lifts you and goes on under
         if (!hit && dR < 1.4) {
           S.wid = wid;
-          const hb = 1.5 * pw * 1.115 * swellSm(4.5, 1, kc) * Math.exp(-Math.max(1 - kc, 0) / 6) * swellSm(-12, 0, I.R) * (1 - swellSm(I.rw + 4, I.rw + 9, I.R));
-          if (hb > 0.5) surfWipe(B, n, facing < -0.55 && (thr > 0.2 || S.spd > 1.2) && hb < 1.3 ? 'duck' : 'bore', hb / 1.3);
+          const hb = 1.5 * pw * 1.115 * swellBoreK(kc) * swellBoreAt(I.R, I.rw);
+          if (hb > 1.0) surfWipe(B, n, facing < -0.55 && (thr > 0.2 || S.spd > 1.2) && hb < 1.9 ? 'duck' : 'bore', hb / 1.6);
           else if (hb > 0.1) { S.pv = 1.0 + 2.8 * hb; S.spd *= 0.35; fishRing(S.x, S.z, 0.9); }
         }
       }
@@ -24032,7 +24041,7 @@ function surfTick(B, dt, t) {
       else if (S.tk < 0.25) { if (S.tubeNow > 0.6) surfSpit(B, S); S.tubeNow = 0; }
     }
     if (clamp) surfWipe(B, n, 'clamp', surfFace(I.m, t) / 2.9);
-    else if (w2 !== R.wid || Rc2 < -10 || I2.D < 1.5) surfEnd(B, 'done');
+    else if (w2 !== R.wid || Rc2 < -18 || I2.D < 1.5) surfEnd(B, 'done');   // (the white water carries you on into the lagoon till it's spent)
     else if (I2.ch > 0.65) surfEnd(B, 'pass');
     else if (S.hitBoat) surfEnd(B, 'boat');
     else if (thr < -0.5 || S.kick > 0.35) surfEnd(B, 'kick');
@@ -24294,8 +24303,8 @@ function surfLipAt(F, m, t, o, cK) {
   o.thr = brl * swellSm(7.5, 4.5, k);
   o.col = swellSm(1.0, -1.5, k);
   o.ok = o.pf = false;
-  // (drawn, a lip that's landed and gone still has its white water bursting up for a few metres more)
-  const wo = o.col >= 0.999 && cK !== undefined && k > -4.5;
+  // (drawn, a lip that's landed and gone still has its white water heaped on the wall as that runs on across the flat)
+  const wo = o.col >= 0.999 && cK !== undefined && k > -11.5;
   if (o.thr <= 0.001 || (o.col >= 0.999 && !wo)) return o;
   // the crest in the world (out here the distance from the coast is just s less the shore)
   const cl = F.C.dot(F.L);
@@ -24559,8 +24568,8 @@ function surfBarrels(BR, t) {
   }
 }
 /* The white water where the lip lands: it explodes up off the trough in a cloud of round billows, as high as half the
-   wave, the moment the lip hits; rolls on in ahead of the tube, churning, as the wave spends itself; and sinks away again
-   fast into the white water running in across the flat (the sea's own, swBoreH). Puffs set every SURF_PG along the
+   wave, the moment the lip hits; rolls on in ahead of the tube, churning, as the wave spends itself; and rides in on
+   the wall of white water running across the flat (the sea's own, swBoreH), sinking away into it half-way over. Puffs set every SURF_PG along the
    reef (fixed there, so each bursts in its turn as the break peels past), three to a place: one low and broad on the
    water, one heaped on it and a smaller one thrown up on top, each a little to one side. */
 const SURF_PG = 1.6, SURF_PP = 8, SURF_PN = 2 * 56 * SURF_PP;
@@ -24601,11 +24610,12 @@ function surfPuffs(Pm, F, n, ma, mb, t) {
     const ka = wa / ws, kb = wb / ws;
     const ld = (wa ? Sa.ld * ka : 0) + (wb ? Sb.ld * kb : 0), k = (wa ? Sa.k * ka : 0) + (wb ? Sb.k * kb : 0);
     // born as the lip's tip comes down into the trough; thrown up over the next couple of metres the crest runs on;
-    // sinking and shrinking away into the white water as the wave spends itself
-    const sk = swellSm(-0.8, -4.3, k), env = swellSm(0.5, 0.92, ld) * (1 - sk) * ws;
+    // riding in on the wall of white water, sinking and shrinking away into it as that loses its height
+    const sk = swellSm(-1.5, -11, k), env = swellSm(0.5, 0.92, ld) * (1 - sk) * ws;
     if (env < 0.02) continue;
     const H = (wa ? Sa.H * ka : 0) + (wb ? Sb.H * kb : 0), sz = (wa ? Sa.sz * ka : 0) + (wb ? Sb.sz * kb : 0), xt = (wa ? Sa.xt * ka : 0) + (wb ? Sb.xt * kb : 0);
-    const h1 = surfHash(mg), Rb = H * 0.26 * Math.pow(sz, 0.35) * env * (0.75 + 0.5 * h1);
+    // (riding on in, only where there's a wall under them to ride: none left bobbing by the pass, where there isn't)
+    const h1 = surfHash(mg), Rb = H * 0.26 * Math.pow(sz, 0.35) * env * (0.75 + 0.5 * h1) * (1 - swellSm(-1, -3.5, k) * (1 - swellSm(0.8, 1.4, H) * swellSm(22, 34, Math.abs(mg - ISLE.ch))));
     if (Rb < 0.06) continue;
     const rs = swellSm(3.8, 2.2, k) * (1 - 0.5 * sk), x0 = xt + 0.3 + 0.35 * Math.max(0, 3.6 - k);
     for (let p = 0; p < SURF_PP; p++) {
@@ -25234,12 +25244,14 @@ const BEACH_HOLE_FRAG = [
   '  return vec4( q, max( uBrlX.w, 1.0 ) * ( q.x + q.y + q.z - 44.0 ) / 75.0 - 30.0 / ( q.z + 26.0 ) + 30.0 / 44.0 );',
   '}',
   '// Once broken, each wave runs on in across the reef flat as a wall of white water (a bore): thrown up where the lip',
-  '// lands, steep at its front, its back running long behind it, and dying away fast as it goes (swellBore in the',
-  '// script). Where it can be (from the reef edge in to the lagoon), and its height x past the crest of the wave its',
-  '// in, the crest k past the reefs edge, as a share of what it stands up to',
-  'float swBore( float r, float rw ) { return smoothstep( -12.0, 0.0, r ) * ( 1.0 - smoothstep( rw + 4.0, rw + 9.0, r ) ); }',
+  '// lands, steep at its front, its back running long behind it, losing height as it goes and spent in the lagoon',
+  '// (swellBore in the script, and its numbers). Where it can be (from the reef edge in to the lagoon); how much of it',
+  '// is left with its crest k past the reefs edge; and its height x past the crest of the wave its in, as a share of',
+  '// what it stands up to',
+  'float swBore( float r, float rw ) { return smoothstep( ' + BORE_IN[0].toFixed(1) + ', ' + BORE_IN[1].toFixed(1) + ', r ) * ( 1.0 - smoothstep( rw + 4.0, rw + 9.0, r ) ); }',
+  'float swBoreK( float k ) { return ( 1.0 - smoothstep( 1.0, 4.5, k ) ) * exp( -max( 1.0 - k, 0.0 ) / ' + BORE_L.toFixed(1) + ' ); }',
   'float swBoreH( float x, float k ) {',
-  '  return ( 1.0 - smoothstep( 1.0, 4.5, k ) ) * exp( -max( 1.0 - k, 0.0 ) / 6.0 ) * smoothstep( -1.8, 0.2, x ) * exp( -max( x, 0.0 ) / 6.0 ) * ( 1.0 - smoothstep( 8.0, 18.0, x ) );',
+  '  return swBoreK( k ) * smoothstep( -1.8, 0.2, x ) * exp( -max( x, 0.0 ) / ' + BORE_BK.toFixed(1) + ' ) * ( 1.0 - smoothstep( ' + BORE_TL[0].toFixed(1) + ', ' + BORE_TL[1].toFixed(1) + ', x ) );',
   '}',
   '// Sets: the swell runs higher along some stretches of its crests than others, the stretches drifting along the shore',
   'float swGrp( float m ) { return 0.8 + 0.2 * sin( m * 0.019 - uTime * 0.050178 ); }',
@@ -25394,7 +25406,7 @@ const BEACH_HOLE_FRAG = [
   '        float ra = isleD( sa, la - cl, qa.x ) - 30.0 - 58.0 * smoothstep( -130.0, -10.0, sa ) - qa.y;',
   '        float rb = isleD( sb, lb - cl, qb.x ) - 30.0 - 58.0 * smoothstep( -130.0, -10.0, sb ) - qb.y;',
   // (where the sea starts to move: the broken water dies out a little inside the reef, the swell down the pass a little further)
-  '        float th = -20.0;',
+  '        float th = ' + (BORE_IN[0] - 1).toFixed(1) + ';',
   '        if ( max( ra, rb ) > th ) {',
   '          float tA = mix( ta, tb, ra < th ? ( th - ra ) / ( rb - ra ) : 0.0 );',
   '          float tB = mix( ta, tb, rb < th ? ( ra - th ) / ( ra - rb ) : 1.0 );',
@@ -25792,7 +25804,7 @@ const BEACH_HOLE_FRAG = [
   // (the reef's clock here, and how fast it runs along the shore; how big the wave stands up here)
   '      vec4 sgA; vec2 sgB; swSg( m, sgA, sgB );',
   '      float uk = clamp( ( m - sgA.x ) * sgA.y, 0.0, 1.0 ), us = swEz( uk ), Tm = sgA.z + sgA.w * us, TmD = 1.25 * sgA.w * sgA.y * min( 5.0 * min( uk, 1.0 - uk ), 1.0 ), Fm = sgB.x + sgB.y * us;',
-  '      if ( rR > -13.0 ) {',
+  '      if ( rR > ' + (BORE_IN[0] - 1).toFixed(1) + ' ) {',
   '        float pb = Tm - ' + SURF_ANG + ' * m, pf = swPbF( rR, rw ), pu = clamp( ( rR - rw - 20.0 ) / ' + SURF_BEND.toFixed(1) + ', 0.0, 1.0 );',
   // (the broken wave's phase and its plain one, blended across the pass's edge as swH blends their heights)
   '        float chS = chan * ( 1.0 - smoothstep( rw + 30.0, rw + 90.0, rR ) ), kw = swWarp( rR, rw ), uT1 = 0.5 + 0.248 * kw * ( 1.0 - chS );',
@@ -25966,7 +25978,7 @@ const BEACH_HOLE_FRAG = [
   // in across the flat to die in the lagoon; between sets the flat stays
   // streaked with old foam. None in the pass. Far off, where a few metres of
   // water fall inside one pixel, the bands widen so they never flicker.
-  '      if ( rR > -16.0 && rR < rw + 26.0 && chan < 0.99 ) {',
+  '      if ( rR > ' + (BORE_IN[0] - 2).toFixed(1) + ' && rR < rw + 26.0 && chan < 0.99 ) {',
   '        float gq = min( uBrlX.w, 1.0 ), Pq = uBrlX.z + gq * Tm, q = fract( Pq );',
   // (how big the wave breaking here is: a set wave white right across, a small one in a lull breaking thin; bigger
   // off the points)
@@ -25987,9 +25999,13 @@ const BEACH_HOLE_FRAG = [
   // face stands a few metres ahead of). Where a barrel's lip is drawn (surfBarrels) the curl is that, and less of this.
   '        float bk = swBrl( m ), prog = 1.0 - smoothstep( 2.0, 7.5, k );',
   '        float cur = prog * smoothstep( -7.0, -2.5, k ) * smoothstep( -0.8, 0.8, x + 1.5 + 3.5 * prog + 1.6 * ( nf - 0.5 ) ) * ( 1.0 - smoothstep( 0.2, 1.6 + 2.0 * prog, x ) ) * ( 1.0 - 0.75 * bk );',
-  // and once broken, a wall of white water rolling in over the flat, dying fast (swBoreH, the same as the sea's own
-  // height there): solid at its front, breaking up into patches and lace behind as it thins
-  '        float bh = swBoreH( x, k ), bj = swBoreH( x + 2.4 * ( nf - 0.5 ) + 0.9 * ( n2 - 0.5 ), k ), wall = smoothstep( 0.06, 0.2, bj );',
+  // and once broken, a wall of white water rolling in over the flat and on into the lagoon (swBoreH, the same as the
+  // sea's own height there): solid at its front, breaking up into patches and lace behind as it thins. The wave this
+  // follows (Rc) is the one coming over the reef's edge; well ahead of it, what's there is the one before's: its wall
+  // still running in, and the foam it left (xb, kb: from that one's crest, and where that stands; Ew: how big it was)
+  '        float xb = x, kb = k, Ew = Eb, bm = smoothstep( ' + BORE_IN[0].toFixed(1) + ', ' + BORE_IN[1].toFixed(1) + ', rR );',
+  '        if ( x < -5.0 ) { float Wv = ( rw + 26.0 ) / gq; xb += Wv; kb -= Wv; Ew = 0.3 + 0.7 * smoothstep( 0.4, 0.95, swSet( Pq - q - 1.0 ) * Fm ); }',
+  '        float bh = swBoreH( xb, kb ) * bm, bj = swBoreH( xb + 2.4 * ( nf - 0.5 ) + 0.9 * ( n2 - 0.5 ), kb ) * bm, wall = smoothstep( 0.06, 0.2, bj );',
   '        float lc = 1.0;',
   '        if ( tG < 60.0 ) {',
   '          vec2 fv = vec2( x * 0.9, m * 0.7 ) + 1.4 * vec2( n2, n1 ) + vec2( 0.0, uTime * 0.2 );',
@@ -25997,17 +26013,22 @@ const BEACH_HOLE_FRAG = [
   '          lc = mix( 0.3 + 0.7 * smoothstep( 0.78, 0.95, rg ), 1.0, smoothstep( 30.0, 60.0, tG ) );',
   '        }',
   '        float trail = smoothstep( 0.01, 0.08, bj ) * smoothstep( 0.3, 0.6, nf + 0.4 * bj ) * lc;',
-  '        float wf = max( cur, max( wall, trail * 0.8 ) ) * fade;',
+  // Behind the wall the foam it churned up lies on the water where it was made (it doesn't run in with the wave), most
+  // where the wall stood highest, and goes slowly: the sheet of it opens into holes, the holes into patches ringed
+  // with lace, the patches away to nothing, some seven seconds on (ff: the flat's own drifting streaks of old foam)
+  '        float ff = fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ), age = smoothstep( 1.0, 34.0, xb ), fth = 0.24 + 0.52 * age;',
+  '        float lie = swBoreK( rR - rw ) * bm * smoothstep( -0.5, 2.5, xb ) * ( 1.0 - age ) * ( 1.0 - smoothstep( rw + 2.0, rw + 6.0, rR ) );',
+  '        float lf = lie > 0.004 ? max( smoothstep( fth, fth + 0.1, ff ), 0.7 * ( 1.0 - smoothstep( 0.0, 0.03, abs( ff - fth + 0.07 ) ) ) ) * smoothstep( 0.0, 0.12, lie ) * ( 0.55 + 0.45 * ( 1.0 - age ) ) : 0.0;',
+  '        float wf = max( cur * Eb, max( max( wall, trail * 0.8 ), lf * 0.9 ) * Ew ) * fade;',
   // where a barrel's lip lands, ahead of the face: a burst of white water on the instant it hits, spreading as the curl
   // closes, then filling in back to the crest as the whole tube comes down (the lip itself is drawn by surfBarrels)
   '        if ( bk > 0.0 ) {',
   '          float xl = m > -78.0 ? uBrlX.x : uBrlX.y, sw = max( 1.0 + 0.4 * max( 3.4 - k, 0.0 ), fw * 0.6 );',
   '          float hit = bk * ( 1.0 - smoothstep( 3.1, 3.9, k ) ) * smoothstep( -9.0, -3.0, k ), xh = ( x + xl ) / sw;',
   '          float fill = ( 1.0 - smoothstep( -1.0, 1.0, k ) ) * smoothstep( -12.0, -4.0, k ) * smoothstep( -0.8, 0.8, 1.4 * ( nf - 0.5 ) - x ) * smoothstep( -0.8, 0.8, x + xl + sw + 1.4 * ( nf - 0.5 ) );',
-  '          wf = max( wf, hit * ( exp( -xh * xh ) * ( 0.7 + 0.3 * nf ) + fill * ( 0.5 + 0.5 * nf ) ) * fade );',
+  '          wf = max( wf, hit * ( exp( -xh * xh ) * ( 0.7 + 0.3 * nf ) + fill * ( 0.5 + 0.5 * nf ) ) * fade * Eb );',
   '        }',
-  '        wf *= Eb;',
-  '        wf = max( wf, rflat * 0.32 * smoothstep( 0.45, 0.72, fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ) ) );',
+  '        wf = max( wf, rflat * 0.32 * smoothstep( 0.45, 0.72, ff ) );',
   '        wf *= 1.0 - chan;',
   '        c *= 1.0 - 0.3 * face * Eb * fade * ( 1.0 - chan ) * dk;',
   // (and on the face as it stands up, the water's own lines: streaks drawn up it from the trough, curving on over into
@@ -26024,7 +26045,7 @@ const BEACH_HOLE_FRAG = [
   '        vec3 nb = normalize( wn + ( O * ( n1 - 0.5 ) + L * ( n2 - 0.5 ) ) * 1.1 + ( O - L ) * ( n3 - 0.5 ) * 1.2 );',
   '        float fl = max( dot( nb, sun ), 0.0 ) * sunK;',
   '        vec3 fc = mix( vec3( 0.64, 0.74, 0.8 ), vec3( 1.0, 0.99, 0.96 ), 0.42 + 0.58 * fl ) * ( 0.9 + 0.1 * nf + 0.08 * ( n3 - 0.5 ) );',
-  '        c *= 1.0 - 0.28 * smoothstep( -3.4, -2.0, x ) * ( 1.0 - smoothstep( -1.6, -0.6, x ) ) * smoothstep( 0.05, 0.2, bh + 0.3 * prog * ( 1.0 - prog ) ) * Eb * ( 1.0 - chan ) * dk;',
+  '        c *= 1.0 - 0.28 * smoothstep( -3.4, -2.0, xb ) * ( 1.0 - smoothstep( -1.6, -0.6, xb ) ) * smoothstep( 0.05, 0.2, bh + ( x < -5.0 ? 0.0 : 0.3 * prog * ( 1.0 - prog ) ) ) * Ew * ( 1.0 - chan ) * dk;',
   '        c = mix( c, fc, clamp( wf, 0.0, 1.0 ) * 0.95 * dk );',
   '      }',
   '      // whitecaps where the swell crests: a few in the lagoon, many out on the open sea, and the big swell breaking white along its tops',
