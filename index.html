@@ -722,7 +722,11 @@ body { overscroll-behavior: none; }
 .crab-row input[type=range] { width: 100%; height: 30px; margin: 0; accent-color: #e45a3e; touch-action: pan-y; }
 .crab-ends { grid-column: 2; display: flex; justify-content: space-between; margin-top: -5px; font-size: 9px; letter-spacing: 0.08em; color: var(--ink-dim); }
 .crab-row label b { display: block; font-weight: 600; color: #ffc6b4; letter-spacing: 0.06em; margin-top: 2px; text-transform: none; white-space: nowrap; }
-.crab-wind-box { display: flex; align-items: center; gap: 10px; }
+/* (the two dials side by side: the clock and where the wind blows from, each with its words under it) */
+.crab-dials { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+.crab-dcol { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.crab-dlab { align-self: stretch; text-align: center; font-size: 10px; line-height: 1.25; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
+.crab-dcol .crab-dial-txt { align-items: center; text-align: center; gap: 3px; font-size: 10.5px; }
 .crab-dial { width: 112px; height: 112px; flex: none; cursor: grab; touch-action: none; border-radius: 50%; -webkit-tap-highlight-color: transparent; outline: none; }
 .crab-dial:focus-visible { box-shadow: 0 0 0 2px #f08a6c; }
 .crab-dial svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -734,6 +738,17 @@ body { overscroll-behavior: none; }
 .crab-dial .cd-head { fill: #ff8a66; }
 .crab-dial .cd-knob { fill: #e4523a; stroke: #ffe2d6; stroke-width: 1.6; }
 .crab-dial .cd-boat path { fill: #f1e4c8; stroke: rgba(20, 10, 10, 0.6); stroke-width: 0.8; }
+/* (the clock: a day round the dial, midnight at the foot and noon at the top, the ring the sky's colour at each hour) */
+.crab-clock { background: #2a2234; }
+.crab-clock .cc-rim { fill: none; stroke: rgba(240, 140, 110, 0.45); stroke-width: 1.2; }
+.crab-clock .cc-face { fill: #1d1013; stroke: rgba(240, 140, 110, 0.35); stroke-width: 1; }
+.crab-clock .cc-ticks { stroke: rgba(240, 200, 180, 0.42); stroke-width: 1.1; fill: none; }
+.crab-clock text { font-size: 8px; }
+.crab-clock text.cc-now { fill: #ffc6b4; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; }
+.crab-clock .cc-orb { fill: #ffd56b; stroke: #fff3cc; stroke-width: 1.4; }
+.crab-clock .cc-glow { fill: rgba(255, 205, 100, 0.32); }
+.crab-clock .cc-knob.moon .cc-orb { fill: #e3e9f5; stroke: #9aaccb; }
+.crab-clock .cc-knob.moon .cc-glow { fill: rgba(190, 210, 255, 0.22); }
 .crab-dial-txt { display: flex; flex-direction: column; gap: 5px; font-size: 11px; letter-spacing: 0.06em; color: var(--ink); line-height: 1.3; }
 .crab-sail { color: var(--ink-dim); font-size: 10.5px; }
 .crab-btns { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1708,14 +1723,20 @@ body { overscroll-behavior: none; }
 <div class="crab-panel" id="crab-panel" aria-hidden="true" role="dialog" aria-label="The weather crab">
   <div class="sea-head"><span>&#10022; The weather crab <small id="crab-sub">while you hold it, the sky is yours</small></span><button class="sk-btn" id="crab-close" aria-label="Put the crab down">&#10005;</button></div>
   <div class="crab-presets" id="crab-presets"></div>
-  <div class="crab-row"><label for="crab-time">Time <b id="crab-time-v">15:45</b></label><input type="range" id="crab-time" min="0" max="24" step="0.25" value="15.75"><div class="crab-ends"><span>Midnight</span><span>Noon</span><span>Midnight</span></div></div>
-  <div class="crab-row"><label for="crab-cloud">Cloud</label><input type="range" id="crab-cloud" min="0" max="1" step="0.01" value="0.3"><div class="crab-ends"><span>Clear</span><span>Overcast</span></div></div>
-  <div class="crab-row"><label for="crab-haze">Haze</label><input type="range" id="crab-haze" min="0.5" max="3" step="0.01" value="1"><div class="crab-ends"><span>Crisp</span><span>Sea mist</span></div></div>
-  <div class="crab-row"><label for="crab-rain">Rain <b id="crab-rain-v">dry</b></label><input type="range" id="crab-rain" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>Dry</span><span>Downpour</span></div></div>
-  <div class="crab-row"><label for="crab-temp">Temp <b id="crab-temp-v">24°C · 75°F</b></label><input type="range" id="crab-temp" min="-12" max="46" step="1" value="24"><div class="crab-ends"><span>Snow</span><span>Steam</span></div></div>
-  <div class="crab-row"><label for="crab-wind">Wind <b id="crab-wind-kn">15 kn</b></label><input type="range" id="crab-wind" min="0.2" max="2" step="0.01" value="1"><div class="crab-ends"><span>Calm</span><span>Gale</span></div></div>
-  <div class="crab-row crab-wrow"><label>Wind from</label>
-    <div class="crab-wind-box">
+  <div class="crab-dials">
+    <div class="crab-dcol"><span class="crab-dlab" id="crab-time-l">Time</span>
+      <div class="crab-dial crab-clock" id="crab-time" role="slider" tabindex="0" aria-labelledby="crab-time-l" aria-valuemin="0" aria-valuemax="24" aria-valuenow="15.75" aria-valuetext="15:45">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle class="cc-rim" r="49.3"></circle><circle class="cc-face" r="35"></circle>
+          <path class="cc-ticks" id="crab-clock-ticks"></path>
+          <text x="0" y="-21.5">12</text><text x="-24.5" y="2.8">6</text><text x="24.5" y="2.8">18</text><text x="0" y="28">0</text>
+          <text class="cc-now" id="crab-time-v" x="0" y="4.1">15:45</text>
+          <g id="crab-clock-knob" class="cc-knob" transform="rotate(236.25) translate(0 42.3)"><circle class="cc-glow" r="9.6"></circle><circle class="cc-orb" r="6.2"></circle></g>
+        </svg>
+      </div>
+      <div class="crab-dial-txt"><span id="crab-time-txt">afternoon</span><span id="crab-time-sun" class="crab-sail"></span></div>
+    </div>
+    <div class="crab-dcol"><span class="crab-dlab" id="crab-dir-l">Wind from</span>
       <div class="crab-dial" id="crab-dial" role="slider" tabindex="0" aria-label="Wind direction: the bearing it blows from" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
         <svg viewBox="-50 -50 100 100" aria-hidden="true">
           <circle class="cd-ring" r="44"></circle>
@@ -1728,6 +1749,11 @@ body { overscroll-behavior: none; }
       <div class="crab-dial-txt"><span id="crab-dial-txt">from 090° E</span><span id="crab-sail" class="crab-sail"></span></div>
     </div>
   </div>
+  <div class="crab-row"><label for="crab-wind">Wind <b id="crab-wind-kn">15 kn</b></label><input type="range" id="crab-wind" min="0.2" max="2" step="0.01" value="1"><div class="crab-ends"><span>Calm</span><span>Gale</span></div></div>
+  <div class="crab-row"><label for="crab-cloud">Cloud</label><input type="range" id="crab-cloud" min="0" max="1" step="0.01" value="0.3"><div class="crab-ends"><span>Clear</span><span>Overcast</span></div></div>
+  <div class="crab-row"><label for="crab-haze">Haze</label><input type="range" id="crab-haze" min="0.5" max="3" step="0.01" value="1"><div class="crab-ends"><span>Crisp</span><span>Sea mist</span></div></div>
+  <div class="crab-row"><label for="crab-rain">Rain <b id="crab-rain-v">dry</b></label><input type="range" id="crab-rain" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>Dry</span><span>Downpour</span></div></div>
+  <div class="crab-row"><label for="crab-temp">Temp <b id="crab-temp-v">24°C · 75°F</b></label><input type="range" id="crab-temp" min="-12" max="46" step="1" value="24"><div class="crab-ends"><span>Snow</span><span>Steam</span></div></div>
   <div class="crab-row"><label for="crab-swell">Swell <b id="crab-swell-v">4.4 m</b></label><input type="range" id="crab-swell" min="0.3" max="1.5" step="0.01" value="1"><div class="crab-ends"><span>Flat</span><span>Huge</span></div></div>
   <div class="crab-row"><label for="crab-per">Waves <b id="crab-per-v">every 13 s</b></label><input type="range" id="crab-per" min="6" max="18" step="0.5" value="13"><div class="crab-ends"><span>Wind swell</span><span>Groundswell</span></div></div>
   <div class="crab-row"><label for="crab-squall">Squall</label><input type="range" id="crab-squall" min="0" max="1" step="0.01" value="0"><div class="crab-ends"><span>None</span><span>On the horizon</span></div></div>
@@ -22543,7 +22569,7 @@ function crabButtons() {
    slider (or the wind's dial) makes it the crab's own weather (kept for next time); the sky eases toward it as it
    does any other. The wind is the boat's: how hard it blows and where from set how fast she sails on each heading. */
 const CRAB_SLIDERS = [['crab-cloud', 1], ['crab-haze', 0], ['crab-wind', 2]];
-const CRAB_MORE = [['crab-time', 'h'], ['crab-rain', 'rain'], ['crab-temp', 'temp'], ['crab-swell', 'sw'], ['crab-per', 'per']];
+const CRAB_MORE = [['crab-rain', 'rain'], ['crab-temp', 'temp'], ['crab-swell', 'sw'], ['crab-per', 'per']];
 // what the crab's other sliders stand at for a sky that isn't its own (the nearest hour, dry, mild, the wind's swell)
 function crabMore(m) {
   const A = m.a || [_beachAtmo.value.x, _beachAtmo.value.y, _beachAtmo.value.z, 0];
@@ -22559,8 +22585,7 @@ function crabRainText(r, T) {
 }
 function crabLabels() {
   const v = (id) => { const s = document.getElementById(id); return s ? parseFloat(s.value) : 0; }, put = (id, t) => { const e = document.getElementById(id); if (e && e.textContent !== t) e.textContent = t; };
-  const h = v('crab-time'), r = v('crab-rain'), T = v('crab-temp'), sw = v('crab-swell'), per = v('crab-per') || SWELL_PER;
-  put('crab-time-v', skyHourText(h));
+  const h = _crabH, r = v('crab-rain'), T = v('crab-temp'), sw = v('crab-swell'), per = v('crab-per') || SWELL_PER;
   put('crab-rain-v', crabRainText(r, T));
   put('crab-temp-v', Math.round(T) + '°C · ' + Math.round(T * 1.8 + 32) + '°F');
   const H = 2.6 * 1.9 * sw * 0.9;
@@ -22568,7 +22593,6 @@ function crabLabels() {
   put('crab-per-v', 'every ' + (per % 1 ? per.toFixed(1) : per) + ' s');
   const ps = document.getElementById('crab-per');
   if (ps) ps.setAttribute('aria-valuetext', 'a wave every ' + per + ' seconds' + (per > 9.5 ? ', the sea lying flat for ' + (per - 9) + ' seconds between each' : '') + ', in sets of four to eight with a lull of about ' + Math.round(9 * per / 60 * 2) / 2 + ' minutes between');
-  const ts = document.getElementById('crab-time'); if (ts) ts.setAttribute('aria-valuetext', skyHourText(h));
   const ws = document.getElementById('crab-swell'); if (ws) ws.setAttribute('aria-valuetext', H.toFixed(1) + ' metre faces on the reef, ' + surfSizeWord(H));
   const tt = document.getElementById('crab-temp'); if (tt) tt.setAttribute('aria-valuetext', Math.round(T) + ' degrees Celsius');
 }
@@ -22586,6 +22610,7 @@ function crabSync(force) {
   const m = SKY_MODES[SKY.mode], A = _beachAtmo.value, v = m.a || [A.x, A.y, A.z, A.w], X = crabMore(m);
   for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s && (force || document.activeElement !== s)) s.value = String(v[k]); }
   for (const [id, k] of CRAB_MORE) { const s = document.getElementById(id); if (s && (force || document.activeElement !== s)) s.value = String(X[k]); }
+  if (force || (!_crabTDrag && document.activeElement !== document.getElementById('crab-time'))) crabClock(X.h);
   crabLabels();
   const q = document.getElementById('crab-squall'); if (q && (force || document.activeElement !== q)) q.value = String(m.a ? m.sq : SKY.sq);
   for (const b of document.querySelectorAll('#crab-presets button')) b.classList.toggle('on', b.dataset.sky === m.id);
@@ -22600,6 +22625,7 @@ function crabSkyInput() {
   for (const [id, k] of CRAB_SLIDERS) { const s = document.getElementById(id); if (s) a[k] = parseFloat(s.value); }
   const was = { rain: m.rain || 0, temp: Number.isFinite(m.temp) ? m.temp : 24 };
   for (const [id, k] of CRAB_MORE) { const s = document.getElementById(id); if (s) m[k] = parseFloat(s.value); }
+  m.h = _crabH;
   crabLabels();
   const q = document.getElementById('crab-squall');
   // (the wind holds where it blows from now, until the dial turns it)
@@ -22616,6 +22642,85 @@ function crabSkyInput() {
   if (snowNow && !(was.rain > 0.3 && skySnowF(was.temp) > 0.5)) toonReact(arsenal.birds, 'snow');
   else if (steamNow && !(skySteamF(was.temp, was.rain) > 0.4)) toonReact(arsenal.birds, 'steam');
   else if (m.rain > 0.5 && was.rain <= 0.5 && !snowNow) toonReact(arsenal.birds, 'squall');
+}
+// The clock: the hour round a whole day, midnight at the foot and noon at the top, turning clockwise (morning on the
+// left, evening on the right) and on round past midnight either way. Its ring is the sky's colour at each hour (how
+// high the sun stands then: night, dawn, day, golden hour, dusk), the sun on it by day and the full moon by night.
+let _crabH = SKY_H0, _crabTDrag = false;
+function crabSkyRGB(el) {
+  const S = [[-90, 14, 18, 40], [-14, 18, 24, 54], [-7, 62, 44, 98], [-2, 156, 76, 96], [1, 232, 126, 72], [7, 242, 180, 96], [16, 98, 154, 204], [90, 118, 184, 232]];
+  let i = 0; while (i < S.length - 2 && el > S[i + 1][0]) i++;
+  const a = S[i], b = S[i + 1], t = Math.min(1, Math.max(0, (el - a[0]) / (b[0] - a[0])));
+  return 'rgb(' + Math.round(a[1] + (b[1] - a[1]) * t) + ',' + Math.round(a[2] + (b[2] - a[2]) * t) + ',' + Math.round(a[3] + (b[3] - a[3]) * t) + ')';
+}
+// (when the sun comes up and goes down: its hour angle at the horizon, on the crab's latitude and the sun's declination)
+function crabSunHours() {
+  const c = Math.max(-1, Math.min(1, -Math.tan(SUN_LAT) * Math.tan(SUN_DEC))), H = Math.acos(c) * 12 / Math.PI;
+  return [12 - H, 12 + H];
+}
+function crabDayWord(h, el) {
+  if (el > 12) return h < 10.5 ? 'morning' : h < 13.5 ? 'midday' : 'afternoon';
+  if (el > 0) return h < 12 ? 'early morning' : 'golden hour';
+  if (el > -9) return h < 12 ? 'dawn' : 'dusk';
+  return 'night';
+}
+function crabClock(h) {
+  h = ((h % 24) + 24) % 24; _crabH = h;
+  const el = skyElev(h), mel = Math.asin(Math.max(-1, Math.min(1, skyPath(h + 12, -SUN_DEC, _arsV3).y))) * 180 / Math.PI;
+  const k = document.getElementById('crab-clock-knob');
+  if (k) { k.setAttribute('transform', 'rotate(' + (h * 15).toFixed(2) + ') translate(0 42.3)'); k.setAttribute('class', el > -4 ? 'cc-knob' : 'cc-knob moon'); }
+  const tx = skyHourText(h), w = crabDayWord(h, el), up = el > 0 ? 'sun ' + Math.round(el) + '° up' : mel > 0 ? 'moon ' + Math.round(mel) + '° up' : '';
+  const put = (id, t) => { const e = document.getElementById(id); if (e && e.textContent !== t) e.textContent = t; };
+  put('crab-time-v', tx); put('crab-time-txt', w + (up ? ' · ' + up : ''));
+  const d = document.getElementById('crab-time');
+  if (d) { d.setAttribute('aria-valuenow', h.toFixed(2)); d.setAttribute('aria-valuetext', tx + ', ' + w + (up ? ', the ' + up : '')); }
+}
+// (set by hand: on the five minutes, and the crab's weather from then on)
+function crabClockSet(h) {
+  h = ((Math.round(h * 12) / 12) % 24 + 24) % 24;
+  if (Math.abs(h - _crabH) < 1e-6 && SKY.mode === crabSkyIndex()) return;
+  crabClock(h);
+  crabSkyInput();
+}
+function setupCrabClock() {
+  const dial = document.getElementById('crab-time');
+  if (!dial) return;
+  // the ring's colours, hour by hour from the sun's height, and the hour marks (longer every six)
+  const st = [];
+  for (let i = 0; i <= 48; i++) st.push(crabSkyRGB(skyElev(i / 2)) + ' ' + (i * 7.5) + 'deg');
+  dial.style.backgroundImage = 'conic-gradient(from 180deg, ' + st.join(', ') + ')';
+  let tp = '';
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12, sx = -Math.sin(a), sy = Math.cos(a), r0 = i % 6 ? 31.5 : 29;
+    tp += 'M' + (sx * r0).toFixed(2) + ',' + (sy * r0).toFixed(2) + 'L' + (sx * 35).toFixed(2) + ',' + (sy * 35).toFixed(2);
+  }
+  const tk = document.getElementById('crab-clock-ticks'); if (tk) tk.setAttribute('d', tp);
+  const [up, dn] = crabSunHours(), su = document.getElementById('crab-time-sun');
+  if (su) { su.textContent = 'sun ' + skyHourText(up) + '–' + skyHourText(dn); su.title = 'sunrise ' + skyHourText(up) + ', sunset ' + skyHourText(dn); }
+  // drag round it (or tap the hour): the angle round from the foot, clockwise, is the hour
+  const at = (e) => {
+    const r = dial.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+    if (x * x + y * y < (r.width * 0.12) ** 2) return;
+    crabClockSet((Math.atan2(-x, y) / (2 * Math.PI)) * 24);
+  };
+  dial.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); e.preventDefault(); noteUserInput();
+    try { dial.setPointerCapture(e.pointerId); } catch (er) {}
+    _crabTDrag = true; dial.focus({ preventScroll: true }); at(e);
+  });
+  dial.addEventListener('pointermove', (e) => { if (_crabTDrag) { e.stopPropagation(); at(e); } });
+  const end = () => { _crabTDrag = false; };
+  dial.addEventListener('pointerup', end); dial.addEventListener('pointercancel', end); dial.addEventListener('lostpointercapture', end);
+  for (const ev of ['touchstart', 'mousedown', 'click']) dial.addEventListener(ev, (e) => e.stopPropagation());
+  // keys: a quarter of an hour a press (five minutes with shift), an hour with page up / down; on round past midnight
+  dial.addEventListener('keydown', (e) => {
+    const k = e.key, st = e.shiftKey ? 1 / 12 : 0.25;
+    const d = k === 'ArrowRight' || k === 'ArrowUp' ? st : k === 'ArrowLeft' || k === 'ArrowDown' ? -st : k === 'PageUp' ? 1 : k === 'PageDown' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation(); noteUserInput();
+    crabClockSet(_crabH + d);
+  });
+  dial.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow') || e.key.startsWith('Page')) e.stopPropagation(); });
 }
 // the dial: where the wind blows from (the knob), and the way it blows (the arrow)
 let _crabDrag = false;
@@ -22677,7 +22782,8 @@ function setupCrabUI() {
       ps.appendChild(b);
     }
   }
-  for (const id of ['crab-time', 'crab-cloud', 'crab-haze', 'crab-rain', 'crab-temp', 'crab-wind', 'crab-swell', 'crab-per', 'crab-squall']) {
+  setupCrabClock();
+  for (const id of ['crab-cloud', 'crab-haze', 'crab-rain', 'crab-temp', 'crab-wind', 'crab-swell', 'crab-per', 'crab-squall']) {
     const s = document.getElementById(id);
     if (!s) continue;
     s.addEventListener('input', (e) => { e.stopPropagation(); crabSkyInput(); });
