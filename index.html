@@ -23482,6 +23482,15 @@ function lookAdd(dy, dp) {
   if (touchLook) { touchLook.yaw += dy; touchLook.pitch += dp; }
   if (mouseLook) { mouseLook.yaw += dy; mouseLook.pitch += dp; }
 }
+// the device's attitude as the camera's (into _moE): which way its back looks, tilted and rolled as it is, the screen
+// turned so (degrees) as it's held; its roll
+function motionAtt(so) {
+  const M = MOTION, d = Math.PI / 180;
+  _moE.set(M.b * d, M.a * d, -M.g * d, 'YXZ');
+  _moQ.setFromEuler(_moE).multiply(_moQ1).multiply(_moQ0.setFromAxisAngle(_moZ, -so * d));
+  _moE.setFromQuaternion(_moQ, 'YXZ');
+  return _moE.z;
+}
 // each frame out on the board: turn the view as the device has turned since the last; its roll (the horizon's tilt)
 function motionLook(dt) {
   const M = MOTION, now = performance.now();
@@ -23496,12 +23505,16 @@ function motionLook(dt) {
     flashCustomHint('motion look — turn and tilt the ' + (Math.min(window.innerWidth, window.innerHeight) > 600 ? 'iPad' : 'phone')
       + ' to look round: it\'s your head · the pad steers the board · a drag sets straight ahead', 6400);
   }
-  const d = Math.PI / 180, so = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);
-  // (the device's attitude as the camera's: which way its back looks, tilted and rolled as it is, the screen turned as it's held)
-  _moE.set(M.b * d, M.a * d, -M.g * d, 'YXZ');
-  _moQ.setFromEuler(_moE).multiply(_moQ1).multiply(_moQ0.setFromAxisAngle(_moZ, -so * d));
-  _moE.setFromQuaternion(_moQ, 'YXZ');
-  const y = _moE.y, p = _moE.x, r = _moE.z, k = 1 - Math.exp(-dt * 30);
+  // (how the screen's turned as it's held, from the device's own upright, the way its gyro reads: window.orientation
+  // says just that. screen.orientation's angle is from the screen's own natural way round, and to Safari an iPad's
+  // is landscape, a quarter turn off what its gyro reads: from that, the view came out on its side. Where there's
+  // only that and the two disagree on whether the screen's tall or wide, it's taken a quarter turn round, whichever
+  // way leaves the horizon nearer level)
+  const wo = window.orientation;
+  let so = typeof wo === 'number' ? wo : screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : 0;
+  if (typeof wo !== 'number' && typeof DeviceOrientationEvent.requestPermission === 'function' && (so % 180 === 0) !== (window.innerHeight >= window.innerWidth))
+    so += Math.abs(motionAtt(so + 90)) <= Math.abs(motionAtt(so - 90)) ? 90 : -90;
+  const r = motionAtt(so), y = _moE.y, p = _moE.x, k = 1 - Math.exp(-dt * 30);
   // (taken up afresh after any gap, and not while it points near straight up or down, where "which way" means nothing)
   if (!M.have || now - M.tl > 300) { M.y = y; M.p = p; M.have = true; }
   M.tl = now;
