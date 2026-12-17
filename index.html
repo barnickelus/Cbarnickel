@@ -27338,23 +27338,17 @@ function wireUI() {
       status.textContent = 'Sending…';
       submitBtn.disabled = true;
 
-      // Try AJAX path first: it never waits more than 12 s on the mail
-      // service, and says so if it's slow
+      // Try AJAX path first: it waits no more than 8 s on the mail service
+      // (saying so if it's slow). No answer by then, an error or a "no" all
+      // go to the plain form post below, which doesn't depend on that answer.
       let ajaxSucceeded = false;
-      const slow = setTimeout(() => { status.textContent = 'Still sending…'; }, 4000);
-      const r = await formMailPost(contactForm.action, new FormData(contactForm), 12000);
+      const slow = setTimeout(() => { status.textContent = 'Still sending…'; }, 3000);
+      const r = await formMailPost(contactForm.action, new FormData(contactForm), 8000);
       clearTimeout(slow);
       if (r === 'ok') {
         status.textContent = 'Message sent — thank you. Chris will be in touch.';
         contactForm.reset();
         ajaxSucceeded = true;
-      } else if (r === 'timeout') {
-        // No answer in time. The message is still in the form: say so and
-        // let them send again, rather than sit on "Sending…"
-        status.classList.add('error');
-        status.textContent = 'The mail service is taking too long and the message may not have gone. Please try Send again.';
-        submitBtn.disabled = false;
-        return;
       }
 
       if (!ajaxSucceeded) {
@@ -27365,6 +27359,12 @@ function wireUI() {
         // think it's broken.
         status.classList.remove('error');
         status.textContent = 'Sending… (you\'ll be redirected briefly)';
+        // (and if the page is still here after that, say so and give Send back)
+        setTimeout(() => {
+          status.classList.add('error');
+          status.textContent = 'This is taking too long and the message may not have gone. Try Send again, or use the email link below.';
+          submitBtn.disabled = false;
+        }, 15000);
         // Make sure _next points back to the gallery contact view
         const nextField = document.getElementById('contact-next');
         if (nextField) {
