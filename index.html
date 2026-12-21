@@ -18251,17 +18251,27 @@ function boatRide(x, z, t) {
 function boatHelm(B, dt) {
   const thr = B.throttle || 0, rud = B.rudder || 0, W = sailWind(B, WIND.dir, _beachAtmo.value.z), top = W.top;
   B.motor = W.motor; B.twa = W.twa;
+  // Down the face of a swell she runs away, and up the back of the next she drags: how much faster (or slower) the slope
+  // under her would have her go. Running in before it at near enough its own pace (75 m of it every nine seconds), she
+  // stays on the face: she's surfing
+  const way = Math.max(B.spd || 0, 0), sl = B.sw ? -Math.tan(B.sw.p) : 0, srfT = swellSm(1.5, 4, way) * (sl > 0 ? Math.min(3.4, 42 * sl) : Math.max(-1.1, 12 * sl));
+  B.srf = (B.srf || 0) + (srfT - (B.srf || 0)) * (1 - Math.exp(-dt * 1.6));
+  // (that's surfing only if she's running in with it, not cutting across its face or climbing out over the back of one)
+  const Fo = B.hole && B.hole._frame, sxr = worldRoot.scale.x < 0 ? -1 : 1, inw = Fo ? -(B.hx * sxr * Fo.O.x + B.hz * Fo.O.z) : 0;
+  B.srfT = B.srf > 1.3 && way > 7 && inw > 0.6 ? (B.srfT || 0) + dt : 0;
+  if (B.srfT > 1.6 && !B.srfOn) { B.srfOn = true; if (!arsenal.srfHinted) flashCustomHint('she\'s surfing! — ' + Math.round(way * 1.944) + ' knots down the face of the swell', 3200); arsenal.srfHinted = true; }
+  else if (B.srf < 0.3 || inw < 0.45) B.srfOn = false;
   if (B.deck) {
-    const c = Math.min(B.cruise || 0, top);
+    const c = Math.min(B.cruise || 0, top) + ((B.cruise || 0) > 0.5 ? B.srf : 0);
     B.spd += (c - B.spd) * (1 - Math.exp(-dt * 0.6));
     if (Math.abs(B.spd) < 0.03 && !c) B.spd = 0;
     if (B.spd) sailHelmStep(B, 0, B.spd * dt);
     return;
   }
-  const tgt = top * thr;
+  const tgt = Math.max(0, top * thr + (thr > 0 ? B.srf : 0));
   if (thr > 0) B.spd = B.spd < tgt ? Math.min(B.spd + 2.4 * dt, tgt) : tgt + (B.spd - tgt) * Math.exp(-dt * 0.7);
   else if (thr < 0) B.spd = Math.max(B.spd - 2.4 * dt, -1.6);
-  else { B.spd *= Math.exp(-dt * 0.35); if (Math.abs(B.spd) < 0.03) B.spd = 0; }
+  else { B.spd *= Math.exp(-dt * 0.35); if (B.spd > 1) B.spd += 0.5 * B.srf * dt; if (Math.abs(B.spd) < 0.03) B.spd = 0; }
   const dth = -rud * (0.35 + 0.45 * Math.min(1, Math.abs(B.spd) / 3)) * dt;
   if (B.spd || dth) sailHelmStep(B, dth, B.spd * dt);
 }
@@ -18287,6 +18297,21 @@ function sailWind(B, dir, z) {
   W.top = WALK_SPEED * SAIL_SPEED * (1 + 0.35 * (B.sea || 0)) * Math.max(0.4, W.k);
   for (const q of SAIL_POINTS) if (W.twa < q[0]) { W.name = q[1]; break; }
   return W;
+}
+// At the helm: her point of sail and her speed, in the same place the surf's calls go
+function boatHud(B, dt) {
+  B.hudT = (B.hudT || 0) - dt;
+  if (B.hudT > 0) return;
+  B.hudT = 0.3;
+  if (B.surf) { B.hudOn = false; return; }
+  const on = arsenal.outside && B.aboard && !B.tween && !B.deck && (!B.inside || B.helmIn) && (B.throttle || 0) >= 0 && B.spd > 0.6;
+  if (!on) { if (B.hudOn) { B.hudOn = false; surfHudHide(); } return; }
+  const el = document.getElementById('surf-hud');
+  if (!el) return;
+  const txt = (B.motor ? 'under motor' : _sailWind.name) + ' — ' + (B.spd * 1.944).toFixed(1) + ' kn' + (B.srfOn ? ' · surfing!' : '');
+  if (el.textContent !== txt) el.textContent = txt;
+  el.classList.toggle('go', !!B.srfOn); el.classList.add('show');
+  B.hudOn = true;
 }
 /* ── Inside her ──
    From the helm, tap the deck pod (or "Go inside"): you step across the aft
@@ -22007,8 +22032,8 @@ function ensureShorebirds() {
   B.boatMesh = boatMesh;
   // her sails, each swung to the wind on its own (their shapes come with hers), and their sheets: a length of line
   // stretched from each clew to where it's made fast
-  const sailPart = (geo, n) => {
-    const m = new THREE.InstancedMesh(geo, mat, n);
+  const sailPart = (geo, n, mt) => {
+    const m = new THREE.InstancedMesh(geo, mt || mat, n);
     m.frustumCulled = false; m.raycast = () => {}; m.matrixAutoUpdate = false; m.visible = false;
     for (let i = 0; i < n; i++) m.setMatrixAt(i, _sailI);
     group.add(m);
@@ -22047,8 +22072,10 @@ function ensureShorebirds() {
     group.add(g);
     m.userData.uw = g;
   }
-  B.lip = sailPart(surfLipGeo(), 1);                 // the curls' lips (the two nearest breaking, built each frame)
-  B.puff = sailPart(surfPuffGeo(), SURF_PN);          // and the white water bursting up where they land
+  // (each on this same program, with a picture of its own: the lip's streaked where the water draws up it, the foam's
+  // broken and full of holes)
+  B.lip = sailPart(surfLipGeo(), 1, extMaterial(surfStreakTex(), 0xffffff, { vertexColors: true }));   // the curls' lips (the two nearest breaking, built each frame)
+  B.puff = sailPart(surfPuffGeo(), SURF_PN + 28 + SPRAY.N, extMaterial(surfFoamTex(), 0xffffff, { vertexColors: true, alphaTest: 0.32 }));   // the white water bursting up where they land, and spray
   B.puff.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.visible = false;
   addToRawScene(group);
@@ -23823,7 +23850,7 @@ function surfStart(B, wx, wz, a) {
   B.surf = { mode: 'paddle', x: wx - fx * SURF_EYE.uLie, z: wz - fz * SURF_EYE.uLie, a, spd: 0.5, k: 0, f: 2, v: 0, st: 0, lean: 0, ey: null,
     go: null, wid: null, ride: null, wt: 0, pv: 0, nx: 0, nz: 0, kick: 0, ringT: 0, hudT: 0, paddling: false, splash: [0, 0],
     hitBoat: false, M: new THREE.Matrix4(), rides: 0, best: 0, tk: 0, tubeNow: 0, bestTube: 0, shx: 0, shz: 0,
-    sit: 0, sat: false, idle: 0, pa: null, pump: false, pd: false, pc: 0, pb: 0, pt0: 0, pl: -9, duckUp: -9, lab: '' };
+    sit: 0, sat: false, idle: 0, pa: null, pump: false, pd: false, pc: 0, pb: 0, pt0: 0, pl: -9, duckUp: -9, lab: '', trim: true, hand: 0, spA: 0, lookT: 0, tH: 10 };
   B.surf.M.compose(_sfB.set(B.surf.x, 0, B.surf.z), _sfQ.setFromEuler(_sfE.set(0, a + Math.PI / 2, 0)), _sfS);   // (till its first tick)
   pitch = -0.13;                                               // eyes up, out over the nose (and your hands going in)
   fishRing(wx, wz, 1.0);                                       // the splash going in
@@ -23885,8 +23912,9 @@ function surfMove(B, F, S, dx, dz) {
 function surfCatch(B, I, wid, Rc) {
   const S = B.surf;
   S.mode = 'ride'; S.f = Math.max(0.6, Rc - I.R); S.v = (I.R > I.rw + 1 ? 6.2 : 4.2) * swellV(); S.go = null; S.kick = 0;
-  S.ride = { wid, t0: _beachTime.value, d: 0, green: I.R > I.rw + 1, tube: 0 }; S.tk = 0; S.tubeNow = 0;
+  S.ride = { wid, t0: _beachTime.value, d: 0, green: I.R > I.rw + 1, tube: 0 }; S.tk = 0; S.tubeNow = 0; S.trim = true; S.hand = 0.45; S.tH = 10;
   fishRing(S.x, S.z, 0.8);
+  if (S.ride.green && !arsenal.trimHinted) { arsenal.trimHinted = true; flashCustomHint('up and riding — leave the pad alone and the board finds its line along the face; steer to draw your own', 4200); }
 }
 // the ride's over: down on the board again, and how it went
 function surfEnd(B, why) {
@@ -24096,8 +24124,44 @@ function surfUnder(dep, roll, foam, dt, t) {
   // the surface itself, where it crosses your eyes: a bright line
   if (dep <= 0.15) { g.fillStyle = 'rgba(240,255,252,0.9)'; g.fillRect(-R, yl - 0.8, 2 * R, 1.7); }
 }
+// Hands off the pad, the board finds its own line, as it will under a surfer who's just trimming: a moment after you're
+// up it comes round off the bottom, along the face the way it's peeling, high or low as it needs to keep the curl just
+// behind you (or, where the wave barrels, over you). How far it turns this frame. Steer and it's all yours; let go
+// again angling along the face and it holds that wave from there; run it straight for the beach, or back at the white
+// water, and it leaves you to it
+function surfTrim(S, I, n, rud, Rc, q, dt, t) {
+  const fx = -Math.sin(S.a), fz = -Math.cos(S.a), dpm = surfPhase(I.m + 0.5, t) - surfPhase(I.m - 0.5, t), sg = dpm > 0 ? -1 : 1;
+  const F = arsenal.boat.hole._frame, ln = F.L.x * n.x + F.L.z * n.z, lx = F.L.x - n.x * ln, lz = F.L.z - n.z * ln, ll = sg / Math.hypot(lx, lz);
+  const sx = lx * ll, sz = lz * ll, along = fx * sx + fz * sz, k = Rc - I.rw;   // (along the reef, square to the shore just here)
+  if (Math.abs(rud) > 0.05) { S.hand = 0; S.trim = along > 0.3; return 0; }
+  S.hand += dt;
+  const on = swellSm(0.3, 0.7, S.hand) * swellSm(-0.5, 1.5, k);
+  if (!S.trim || on <= 0) return 0;
+  // the pace the break's coming along the reef at, and what it takes to hold your place ahead of it (k: how far the crest
+  // is yet from the reef's edge here; it throws at about five, and it's a tube over you at about three)
+  const vp = swellK() / 9 / Math.max(0.004, Math.abs(dpm)), k0 = surfBrlK(I.m) > 0.3 ? 3.3 + 2.0 * (1 - swellSm(1.95, 2.35, S.tH > 9 ? surfFace(I.m, t) : S.tH)) : 4.8;
+  const need = (Math.min(vp, 9) + 1.5 * (k0 - k)) / Math.max(4, S.v), th = Math.asin(Math.max(0.15, Math.min(0.955, need))) * swellSm(0.7, 1.7, k);   // (left behind by it: straight in, out ahead of it as it shuts)
+  const gx = n.x * Math.cos(th) + sx * Math.sin(th), gz = n.z * Math.cos(th) + sz * Math.sin(th);
+  const a = Math.atan2(-gx, -gz) - S.a, da = Math.atan2(Math.sin(a), Math.cos(a));
+  return Math.max(-1.7, Math.min(1.7, 3.2 * da)) * on * dt;
+}
+// …and your eyes go where a surfer's do, down the line: along the face ahead, and in the barrel out through its mouth (not
+// at the wall of it, where the board points). Look about yourself, or steer, and they're yours again for a while
+function surfLook(S, n, rud, dt) {
+  if (touchLook || mouseLook || MOTION.on) { S.lookT = 2.2; return; }
+  S.lookT = Math.max(0, S.lookT - dt);
+  if (S.lookT > 0 || !S.trim || S.hand < 0.7) return;
+  const ln = S.shx * n.x + S.shz * n.z, lx = S.shx - n.x * ln, lz = S.shz - n.z * ln, l = Math.hypot(lx, lz), o = 0.3 - 0.56 * S.tk;
+  const gx = lx / l + n.x * o, gz = lz / l + n.z * o, a = Math.atan2(-gx, -gz) - yaw, da = Math.atan2(Math.sin(a), Math.cos(a));
+  const k = (1 - Math.exp(-dt * 2.4)) * swellSm(0.7, 1.3, S.hand), lim = 1.6 * dt;
+  lookAdd(Math.max(-lim, Math.min(lim, da * k)), Math.max(-lim, Math.min(lim, (-0.1 + 0.06 * S.tk - pitch) * k)));
+}
 // out the end of the tube on a blast of spray
 function surfSpit(B, S) {
+  for (let i = 0; i < 46; i++) {
+    const h = Math.random(), w = 2 * Math.random() - 1, v = 9 + 6 * Math.random(), b = 1.5 + 3 * Math.random();
+    spray(S.x - S.shx * b + S.nx * w, (S.ey || 1) - 0.7 + 1.3 * h, S.z - S.shz * b + S.nz * w, S.shx * v + S.nx * w, 0.4 + 1.6 * h, S.shz * v + S.nz * w, 0.03 + 0.08 * Math.random(), 0.7 + 0.5 * h);
+  }
   fishRing(S.x, S.z, 1.2); fishRing(S.x - S.shx * 1.5, S.z - S.shz * 1.5, 0.9);
   const el = document.getElementById('surf-foam');
   if (el) { el.classList.add('spit'); void el.offsetWidth; el.classList.remove('spit'); }
@@ -24182,12 +24246,20 @@ function surfTick(B, dt, t) {
   } else if (S.mode === 'ride') {
     const R = S.ride;
     S.paddling = false;
-    turn(-rud * 1.8 * dt);
+    // (angling high along the face already, she comes round further only slowly: a touch too much doesn't throw you off
+    // over the back; held, it does)
+    const up = rud * (fz * n.x - fx * n.z) > 0;
+    turn(-rud * 1.8 * (up ? 0.3 + 0.7 * swellSm(0.15, 0.55, fx * n.x + fz * n.z) : 1) * dt);
+    if (S.ride.green) turn(surfTrim(S, I, n, rud, Rc, q, dt, t));
     const c = fx * n.x + fz * n.z;                          // how straight in you're heading
-    S.kick = c < 0.2 - 0.17 * S.tk ? S.kick + dt : 0;      // too far round, up the face: over the back (in the tube you trim higher)
+    if (S.ride.green) surfLook(S, n, rud, dt);
+    S.kick = c < 0.2 - 0.17 * S.tk ? S.kick + (up ? dt : S.ride.green && S.trim ? 0 : c < -0.3 ? dt : 0.4 * dt) : 0;      // too far round, up the face: over the back (in the tube you trim higher)
     // the barrel here: its lip out over you, as you angle along the face under it (not running straight in)
     const Tb = surfLipAt(F, I.m, t, _sfLip), xb = Rc - I.R;
-    const inT = R.green && Tb.ok && Tb.thr > 0.7 && Tb.col < 0.45 && xb > Math.max(Tb.xr + 0.5, Tb.xa) && xb < Tb.xt - 0.2 && c < 0.88;
+    // (and only one you'd fit in: under about head high the lip comes over at your shoulders, and you stay out ahead of it)
+    if (Tb.ok) S.tH += (Tb.H - S.tH) * (1 - Math.exp(-dt * (S.tH > 9 ? 1e3 : 6)));
+    const fits = swellSm(1.95, 2.35, S.tH);
+    const inT = R.green && fits > 0.3 && Tb.ok && Tb.thr > 0.7 && Tb.col < 0.45 && xb > Math.max(Tb.xr + 0.5, Tb.xa) && xb < Tb.xt - 0.2 && c < 0.88;
     S.tk += ((inT ? 1 : 0) - S.tk) * (1 - Math.exp(-dt * 5));
     // which way the open face lies: along the reef toward the shoulder it hasn't broken on yet (it peels the other way)
     const dpm = surfPhase(I.m + 0.5, t) - surfPhase(I.m - 0.5, t), sg = dpm > 0 ? -1 : 1;
@@ -24217,8 +24289,8 @@ function surfTick(B, dt, t) {
     // (in the tube it carries you a little: on toward the shoulder as you drop back into the curl, holding you as you
     // run out ahead of it — so a line that's about right stays in; and out on the shoulder just ahead of where it's
     // starting to throw, it draws you back into the pocket, as stalling would, so the barrel catches you up)
-    const pre = R.green && Tb.ok ? 0.7 * surfBrlK(I.m) * swellSm(4.2, 5.2, Tb.k) : 0, wA = Math.max(S.tk, pre);
-    if (wA > 0.05) { const a = Math.max(-2.5, Math.min(2.5, 1.3 * (3.0 - Tb.k))) * wA * dt; surfMove(B, F, S, S.shx * a, S.shz * a); }
+    const pre = R.green && Tb.ok ? 0.7 * fits * surfBrlK(I.m) * swellSm(4.2, 5.2, Tb.k) : 0, wA = Math.max(S.tk, pre);
+    if (wA > 0.05) { const a = Math.max(-2.5, Math.min(2.5, 1.3 * (3.0 + 2.2 * (1 - fits) - Tb.k))) * wA * dt; surfMove(B, F, S, S.shx * a, S.shz * a); }
     // …and held on its face ahead of the crest: low on it heading straight in, high angling along it; deep in the tube
     const fT = 0.8 + 2.3 * Math.max(0, c), fB = Tb.ok ? Tb.xa + 0.4 * (Tb.xt - Tb.xa) : fT;   // (in the tube: low in its hollow, where its roof is highest over you)
     const fP = (0.85 * S.pc - 0.4 * S.pb * (1 - S.pc)) * (1 - 0.7 * S.tk);                   // (pumping: down the face, and up it)
@@ -24231,6 +24303,15 @@ function surfTick(B, dt, t) {
     S.ringT -= dt;
     if (S.ringT <= 0) { S.ringT = 0.17; fishRing(S.x - fx * 1.0, S.z - fz * 1.0, 0.5); }     // spray off the tail
     S.lean += (rud * 0.26 - S.lean) * (1 - Math.exp(-dt * 6));
+    // …and off the rail that's cutting the water, more the faster you go, a fan of it off a hard turn or a good pump
+    S.nx = n.x; S.nz = n.z;
+    S.spA += dt * swellSm(4, 8, S.v) * (16 + 46 * Math.abs(rud) + 40 * S.pb * (1 - S.pc));
+    while (S.spA >= 1) {
+      S.spA--;
+      const rl = Math.abs(rud) > 0.05 ? -Math.sign(rud) : Math.random() < 0.5 ? -1 : 1, u = 0.9 - 1.8 * Math.random(), h = Math.random(), sx = -fz * rl, sz = fx * rl;
+      const px = S.x + fx * u + sx * 0.27, pz = S.z + fz * u + sz * 0.27, o = 0.5 + (1.2 + 1.8 * Math.abs(rud)) * h, vf = S.vt * (0.25 + 0.3 * Math.random());
+      spray(px, surfH(F, px, pz, t) + 0.03, pz, fx * vf + sx * o, 0.6 + (1.2 + 1.3 * Math.abs(rud)) * h, fz * vf + sz * o, 0.014 + 0.03 * Math.random(), 0.35 + 0.35 * h);
+    }
     // time in the tube; out the end of it on the spray, or caught as it lands on you
     let clamp = false;
     if (inT) { R.tube += dt; S.tubeNow += dt; }
@@ -24242,7 +24323,7 @@ function surfTick(B, dt, t) {
     else if (w2 !== R.wid || Rc2 < BORE_IN[1] - 10 || I2.D < 1.5) surfEnd(B, 'done');   // (the white water carries you on into the lagoon till it's spent)
     else if (I2.ch > 0.65) surfEnd(B, 'pass');
     else if (S.hitBoat) surfEnd(B, 'boat');
-    else if (thr < -0.5 || S.kick > 0.35) surfEnd(B, 'kick');
+    else if (thr < -0.5 || S.kick > 0.55) surfEnd(B, 'kick');
   } else if (S.mode === 'wipe') {
     // under, and carried in with it, less and less; then up, a moment getting your breath, and onto the board again
     const W = S.wp;
@@ -24620,6 +24701,7 @@ function surfLipGeo() {
   const nv = 2 * SURF_BN;
   g.setIndex(idx);
   for (const n of ['position', 'normal', 'color']) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nv * 2), 2).setUsage(THREE.DynamicDrawUsage));
   return g;
 }
 const surfLipO = () => ({ h: new Float32Array(SURF_BX), px: new Float32Array(SURF_BC), py: new Float32Array(SURF_BC), st: 0, sz: 1 });
@@ -24830,6 +24912,10 @@ for (let k = 0; k < SURF_BC; k++) {
   // still the wave's own back seen from behind it)
   _brKw[k] = ins || tip ? 1 : 0.25 + 0.75 * tt * tt;
 }
+// (and how far each point round it is from its tip, in lengths of the streaks' picture: the water runs on up its inside
+// and over its top, both to the tip)
+const _brV = new Float32Array(SURF_BC), _brUv = new Float32Array(SURF_BA * SURF_BC * 2);
+for (let k = 0; k < SURF_BC; k++) _brV[k] = k < SURF_LI ? 0.9 * (1 - k / (SURF_LI - 1)) : k < SURF_LI + SURF_LT ? 0 : 0.8 * (k - SURF_LI - SURF_LT + 1) / SURF_LO;
 const _brS = [];
 for (let i = 0; i < SURF_BA; i++) _brS.push(surfLipO());
 // Each frame: the runs of the reef nearest you where a wave's throwing its lip now (two at most), each as a skin of
@@ -24853,15 +24939,16 @@ function surfCurlRuns(t, camM) {
   R.sort((x, y) => x.d - y.d);
   _brPick[0] = R.length > 0 ? R[0] : null; _brPick[1] = R.length > 1 ? R[1] : null;
 }
-function surfBarrels(BR, t) {
+function surfBarrels(BR, dt, t) {
   const Lm = BR.lip;
   if (!Lm) return;
   const h = activeBreach();
   if (!h || !arsenal.outside) { Lm.visible = false; if (BR.puff) BR.puff.visible = false; return; }
   const F = h._frame || (h._frame = beachFrame(h)), cl = F.C.dot(F.L), cp = camera.position;
+  foamEye();
   const camM = cp.x * F.L.x + cp.z * F.L.z - cl, camS = (cp.x - F.C.x) * F.O.x + (cp.z - F.C.z) * F.O.z;
   let np = 0;
-  const G = Lm.geometry, P = G.attributes.position.array, N = G.attributes.normal.array, C = G.attributes.color.array;
+  const G = Lm.geometry, P = G.attributes.position.array, N = G.attributes.normal.array, C = G.attributes.color.array, UV = G.attributes.uv.array;
   const per = SURF_BA * SURF_BC * 3;
   // which of a skin's two copies faces out depends on which way the curl runs: try the first, swap if it's wrong
   // (summed along it, so a section shrunk to nothing can't decide it)
@@ -24890,14 +24977,16 @@ function surfBarrels(BR, t) {
     if (!ok) { if (on[b]) { P.fill(0, o0, o0 + SURF_BN * 3); on[b] = false; dirty = true; } continue; }
     any = on[b] = dirty = true;
     put(o0, per, _brT, _brT, _brNo, _brCo, _brCo, flipOf(_brT, _brNo, SURF_BC, SURF_LI - 4));
-    if (BR.puff) np = surfPuffs(BR.puff, F, np, r.ma, r.mb, t);
+    UV.set(_brUv, b * SURF_BN * 2); UV.set(_brUv, b * SURF_BN * 2 + _brUv.length);
+    if (BR.puff) np = surfPuffs(BR.puff, F, np, r.ma, r.mb, t, dt);
   }
-  if (dirty) G.attributes.position.needsUpdate = G.attributes.normal.needsUpdate = G.attributes.color.needsUpdate = true;
+  if (dirty) G.attributes.position.needsUpdate = G.attributes.normal.needsUpdate = G.attributes.color.needsUpdate = G.attributes.uv.needsUpdate = true;
   Lm.visible = any;
   const Pm = BR.puff;
+  if (Pm && camS < 200) np = surfBoreFoam(Pm.instanceMatrix.array, np, F, camM, camS, t);
+  if (Pm) np = sprayTick(Pm.instanceMatrix.array, boatFoam(BR, Pm.instanceMatrix.array, np, dt, t), dt);
   if (Pm && (np || Pm.visible)) {
     Pm.count = np; Pm.visible = np > 0;
-    if (np) surfPuffLight(Pm.geometry);
     Pm.instanceMatrix.updateRange.count = np * 16; Pm.instanceMatrix.needsUpdate = true;
   }
 }
@@ -24907,26 +24996,120 @@ function surfBarrels(BR, t) {
    reef (fixed there, so each bursts in its turn as the break peels past), three to a place: one low and broad on the
    water, one heaped on it and a smaller one thrown up on top, each a little to one side. */
 const SURF_PG = 1.6, SURF_PP = 8, SURF_PN = 2 * 56 * SURF_PP;
+// (each a flat tuft of it turned to face you, drawn from both sides so that half of them can be mirrored. Nothing in it
+// lies off its plane, so the third axis of a puff's place in the mesh isn't needed to place it: it's the way it faces
+// for the light instead, set for each by foamPut)
 function surfPuffGeo() {
-  const g = new THREE.SphereGeometry(1, 12, 8);
-  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
-  g.userData.sun = new THREE.Vector3(0, -2, 0);
+  const g = new THREE.BufferGeometry(), P = [], N = [], U = [], C = [];
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, y, 0); N.push(0, 0.3 * y, 1); U.push((x + 1) / 2, (y + 1) / 2); C.push(1.24, 1.25, 1.17); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]);
   return g;
 }
-// (foam's lit through: the light runs on into it and out again, so even its shade is pale and luminous, blue-grey, not
-// the dull grey of a solid in shadow. The light it's lit by can't know that, so the shade side is lifted in its colour,
-// as the sun stands: the puffs are never turned, so each point of the ball always faces the same way)
-function surfPuffLight(g) {
-  const L = EXT_SUN.value, u = g.userData.sun;
-  if (Math.abs(L.x - u.x) + Math.abs(L.y - u.y) + Math.abs(L.z - u.z) < 0.01) return;
-  u.copy(L);
-  const p = g.attributes.position.array, c = g.attributes.color.array;
-  for (let i = 0; i < p.length; i += 3) {
-    const ny = p[i + 1], sh = 1 - Math.max(0, p[i] * L.x + ny * L.y + p[i + 2] * L.z), lo = 0.82 + 0.18 * (0.5 + 0.5 * ny);
-    const w = 0.9 * (1 + 0.8 * sh) * lo;
-    c[i] = w * (1 - 0.09 * sh); c[i + 1] = w * (1 - 0.02 * sh); c[i + 2] = w * (1 + 0.05 * sh);
+// What a tuft of foam looks like: a heap of small round billows, each lit from above and blue-grey down between them, its
+// edge ragged and breaking up into flecks
+let _foamTex = null, _streakTex = null;
+function surfTexOf(W, H, f) {
+  const px = new Uint8Array(W * H * 4);
+  for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 4) f(x, y, px, o);
+  const T = new THREE.DataTexture(px, W, H, THREE.RGBAFormat);
+  T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter;
+  T.generateMipmaps = true; T.anisotropy = 4; T.needsUpdate = true;
+  return T;
+}
+function surfFoamTex() {
+  if (_foamTex) return _foamTex;
+  const W = 128, Z = new Float32Array(W * W).fill(-9), Li = new Float32Array(W * W), hs = (i) => _h3(i, 7, 31);
+  for (let i = 0; i < 330; i++) {
+    // (big ones in the middle, smaller toward the edge, and flecks thrown clear of it, more of them above than below)
+    const big = i < 34, fl = i >= 170, a = 6.2832 * hs(i), u = Math.sqrt(hs(i + 400)), d = big ? 0.5 * u : fl ? 0.58 + 0.4 * hs(i + 400) : 0.22 + 0.48 * u;
+    const r = (big ? 0.11 + 0.1 * hs(i + 800) : fl ? 0.009 + 0.024 * hs(i + 800) ** 2 : 0.035 + 0.06 * hs(i + 800)) * W / 2;
+    const cx = W / 2 * (1 + d * Math.cos(a)), cy = W / 2 * (0.94 + 0.86 * d * Math.sin(a) + (fl ? 0.1 * Math.abs(Math.sin(a)) : 0)), cz = (big ? 0.3 : 0.4) * (1 - d) * W / 2;
+    for (let y = Math.max(1, Math.floor(cy - r)); y <= Math.min(W - 2, cy + r); y++) for (let x = Math.max(1, Math.floor(cx - r)); x <= Math.min(W - 2, cx + r); x++) {
+      const dx = (x - cx) / r, dy = (y - cy) / r, q = dx * dx + dy * dy, o = y * W + x;
+      if (q >= 1) continue;
+      const nz = Math.sqrt(1 - q), z = cz + r * nz;
+      if (z <= Z[o]) continue;
+      Z[o] = z;
+      Li[o] = 0.72 + 0.2 * dy + 0.18 * nz + 0.2 * (cy / W - 0.5) - 0.24 * (1 - nz) * (1 - nz) + (fl ? 0.12 : 0);
+    }
   }
-  g.attributes.color.needsUpdate = true;
+  return (_foamTex = surfTexOf(W, W, (x, y, px, o) => {
+    // (drawn a little out of true, or it's all perfect little balls)
+    const wx = 8 * (vn3(x * 0.1, y * 0.1, 1.5) - 0.5) + 5 * (vn3(x * 0.27, y * 0.27, 2.5) - 0.5), wy = 8 * (vn3(x * 0.1, y * 0.1, 5.5) - 0.5) + 5 * (vn3(x * 0.27, y * 0.27, 6.5) - 0.5);
+    const i = Math.max(0, Math.min(W - 1, Math.round(y + wy))) * W + Math.max(0, Math.min(W - 1, Math.round(x + wx))), on = Z[i] > -9;
+    let l = 0.86;
+    if (on) l = Math.max(0.5, Math.min(1, 0.26 + 0.74 * Li[i] + 0.2 * (vn3(x * 0.33, y * 0.33, 4.5) - 0.5) + 0.14 * (vn3(x * 0.9, y * 0.9, 8.5) - 0.5)));
+    px[o] = 255 * (1 - (1 - l) * 1.02); px[o + 1] = 255 * (1 - (1 - l) * 0.86); px[o + 2] = 255 * (1 - (1 - l) * 0.78); px[o + 3] = on ? 255 : 0;
+  }));
+}
+// …and the water drawn up into the lip: fine streaks running the way it flows (v), close together along the reef (u)
+function surfStreakTex() {
+  if (_streakTex) return _streakTex;
+  const W = 128, H = 64, tau = 2 * Math.PI;
+  return (_streakTex = surfTexOf(W, H, (x, y, px, o) => {
+    // (on a torus, so it meets itself both ways)
+    const u = tau * x / W, v = tau * y / H, cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
+    const n = (k, j, s) => { const w = j * cv; return 0.5 * vn3(cu * k + s, su * k + 2 * s, w + 3 * s) + 0.5 * vn3(cu * k + 5 * s, su * k + 7 * s, j * sv + 11 * s); };
+    const h = 0.45 * n(4.5, 0.9, 2.3) + 0.55 * n(11, 1.4, 4.1), k = swellSm(0.34, 0.66, h), g = Math.pow(swellSm(0.58, 0.74, h), 2);
+    px[o] = 255 * Math.min(1, 0.6 + 0.24 * k + 0.16 * g); px[o + 1] = 255 * Math.min(1, 0.7 + 0.2 * k + 0.1 * g); px[o + 2] = 255 * Math.min(1, 0.73 + 0.18 * k + 0.09 * g); px[o + 3] = 255;
+  }));
+}
+/* Spray: bits of white water thrown clear — off her bows as they cut in, off the board's rail and tail, out of the lip
+   where it lands, out the end of the tube — each flung up and falling back, drawn with the foam (the same mesh: nothing
+   more to draw, and nothing at all while there's none). */
+const SPRAY = { N: 220, n: 0, i: 0, d: null };
+function spray(x, y, z, vx, vy, vz, r, T) {
+  const Q = SPRAY, d = Q.d || (Q.d = new Float32Array(Q.N * 9)), o = Q.i * 9;
+  Q.i = (Q.i + 1) % Q.N; Q.n = Math.min(Q.N, Q.n + 1);
+  d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = vx; d[o + 4] = vy; d[o + 5] = vz; d[o + 6] = r; d[o + 7] = 0; d[o + 8] = T;
+}
+// move it all on, and put what's in the air after the n puffs already in A
+function sprayTick(A, n, dt) {
+  const Q = SPRAY, d = Q.d;
+  if (!Q.n) return n;
+  const wk = 2.2 * _beachAtmo.value.z, wx = -Math.sin(WIND.dir) * wk, wz = Math.cos(WIND.dir) * wk, dk = Math.min(1, dt * 1.1);
+  let live = 0;
+  for (let i = 0; i < Q.n; i++) {
+    const o = i * 9;
+    if (d[o + 7] >= d[o + 8]) continue;
+    d[o + 7] += dt;
+    const u = d[o + 7] / d[o + 8];
+    if (u >= 1) continue;
+    live++;
+    d[o + 3] += (wx - d[o + 3]) * dk; d[o + 5] += (wz - d[o + 5]) * dk; d[o + 4] -= 9.0 * dt;
+    d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt;
+    const r = d[o + 6] * Math.min(1, 0.45 + 4 * u) * (1 - u * u);
+    foamPut(A, n++, d[o], d[o + 1], d[o + 2], r, (i & 1 ? 1 : -1) * (0.15 + 1.2 * d[o + 7]), 0.62);
+  }
+  if (!live) Q.n = Q.i = 0;
+  return n;
+}
+// Where you're seeing it all from (over her stern, watching her sail)
+const _foamEye = { x: 0, y: 0, z: 0 };
+function foamEye() {
+  const E = _foamEye;
+  if (!boatChaseOn()) { E.x = camera.position.x; E.y = camera.position.y; E.z = camera.position.z; return; }
+  const p = boatChaseEye(_dkB); E.x = p.x; E.y = p.y; E.z = p.z;
+}
+// A tuft's place in the mesh: r big at x, y, z, facing you, leaning over by a (mirrored for a below 0), lit as b has it
+// (how square to the sun: 1 full in it, 0 in shade); shrunk away to nothing as it comes up to your eyes, so none's ever
+// drawn over all you see
+function foamPut(A, n, x, y, z, r, a, b) {
+  const L = EXT_SUN.value, E = _foamEye, dx = E.x - x, dy = E.y - y, dz = E.z - z, dh = Math.sqrt(dx * dx + dz * dz) + 1e-4, d = Math.sqrt(dh * dh + dy * dy);
+  r *= 1.22 * swellSm(r * 1.05 + 0.12, r * 1.9 + 0.75, d);
+  // across you, and up square to that and to the way to your eye
+  const rx = dz / dh, rz = -dx / dh, ux = -dx * dy / (dh * d), uy = dh / d, uz = -dz * dy / (dh * d);
+  const c = Math.cos(a) * r, s = Math.sin(a) * r, m = a < 0 ? -1 : 1, o = n * 16;
+  A[o] = m * (c * rx + s * ux); A[o + 1] = m * s * uy; A[o + 2] = m * (c * rz + s * uz); A[o + 3] = 0;
+  A[o + 4] = c * ux - s * rx; A[o + 5] = c * uy; A[o + 6] = c * uz - s * rz; A[o + 7] = 0;
+  // (seen toward the sun it's the shaded side that faces you; away from it, the lit one)
+  b = Math.max(0.04, Math.min(0.5, b + 0.3 * (dx * L.x + dz * L.z) / dh));
+  // (between the way to the sun and one square to it that leans to the sky)
+  const w = Math.sqrt(Math.max(0, 1 - b * b)), hl = Math.max(1e-3, Math.sqrt(L.x * L.x + L.z * L.z)), k = Math.max(1e-3, r);
+  A[o + 8] = k * (b * L.x - w * L.x * L.y / hl); A[o + 9] = k * (b * L.y + w * hl); A[o + 10] = k * (b * L.z - w * L.z * L.y / hl); A[o + 11] = 0;
+  A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
 }
 const surfHash = (x) => { const v = Math.sin(x * 12.9898) * 43758.5453; return v - Math.floor(v); };
 // each puff about a place: [across (shoreward, in its size), up (how far it's thrown up, in its size), its size, how far
@@ -24934,7 +25117,7 @@ const surfHash = (x) => { const v = Math.sin(x * 12.9898) * 43758.5453; return v
 // and a little one bulging out of the heap
 const SURF_PF = [[0.15, 0.1, 1.0, 0], [1.35, 0.05, 0.95, 0.5], [0.75, 0.95, 0.85, 0.6], [0.45, 1.6, 0.64, 0.7], [1.2, 1.35, 0.42, 0.8],
   [1.75, 0.55, 0.45, 0.9], [-0.25, 0.75, 0.4, 0.9], [0.85, 1.9, 0.38, 1.0]];
-function surfPuffs(Pm, F, n, ma, mb, t) {
+function surfPuffs(Pm, F, n, ma, mb, t, dt) {
   const A = Pm.instanceMatrix.array, step = (mb - ma) / (SURF_BA - 1);
   for (let mg = Math.ceil(ma / SURF_PG) * SURF_PG; mg <= mb && n + SURF_PP <= SURF_PN; mg += SURF_PG) {
     // (the sections either side, as far as each is there)
@@ -24951,6 +25134,14 @@ function surfPuffs(Pm, F, n, ma, mb, t) {
     // (riding on in, only where there's a wall under them to ride: none left bobbing by the pass, where there isn't)
     const h1 = surfHash(mg), Rb = H * 0.26 * Math.pow(sz, 0.35) * env * (0.75 + 0.5 * h1) * (1 - swellSm(-1, -3.5, k) * (1 - swellSm(0.8, 1.4, H) * swellSm(22, 34, Math.abs(mg - ISLE.ch))));
     if (Rb < 0.06) continue;
+    // the lip landing throws bits of it clear, up and on ahead
+    if (ld > 0.55 && k > 0.4 && dt > 0 && H > 1 && Math.random() < dt * 5 * sz * swellSm(2.8, 1.8, k)) {
+      const S0 = wa > wb ? Sa : Sb, sx = xt + 0.5 + Math.random(), gx = S0.qx + S0.nx * sx + F.L.x * (mg - S0.m), gz = S0.qz + S0.nz * sx + F.L.z * (mg - S0.m);
+      if (Math.hypot(gx - camera.position.x, gz - camera.position.z) < 45) for (let j = 0; j < 7; j++) {
+        const u = Math.random(), w = 3 * (Math.random() - 0.5), vo = 1 + 3 * u;
+        spray(gx, surfFaceH(S0, Math.min(8, sx)) + 0.2, gz, S0.nx * vo + F.L.x * w, 1.5 + 1.5 * H * Math.random(), S0.nz * vo + F.L.z * w, 0.014 + 0.05 * Math.random() ** 3, 0.6 + 0.6 * u);
+      }
+    }
     const rs = swellSm(3.8, 2.2, k) * (1 - 0.5 * sk), x0 = xt + 0.3 + 0.35 * Math.max(0, 3.6 - k);
     for (let p = 0; p < SURF_PP; p++) {
       const P = SURF_PF[p], hp = surfHash(mg + 3.1 * p + 1.7), hq = surfHash(mg + 5.3 * p + 4.1);
@@ -24958,15 +25149,37 @@ function surfPuffs(Pm, F, n, ma, mb, t) {
       if (r < 0.04) continue;
       const x = x0 + Rb * (P[0] + 0.3 * (hq - 0.5) + 0.08 * wob), dm = P[3] * (hp - 0.5) * SURF_PG;
       const wy = (wa ? surfFaceH(Sa, x) * ka : 0) + (wb ? surfFaceH(Sb, x) * kb : 0);
-      const y = wy + Rb * (P[1] * (p === 0 || p === 1 ? 1 : rs) + 0.06 * wob);
+      const y = wy + Rb * (P[1] * (p === 0 || p === 1 ? 1 : rs) + 0.06 * wob) + (p < 2 ? 0.55 * r : 0.25 * r);
       const qx = (wa ? (Sa.qx + Sa.nx * x) * ka : 0) + (wb ? (Sb.qx + Sb.nx * x) * kb : 0) + F.L.x * dm;
       const qz = (wa ? (Sa.qz + Sa.nz * x) * ka : 0) + (wb ? (Sb.qz + Sb.nz * x) * kb : 0) + F.L.z * dm;
-      const o = n * 16;
-      A[o] = r; A[o + 1] = 0; A[o + 2] = 0; A[o + 3] = 0;
-      A[o + 4] = 0; A[o + 5] = 0.92 * r; A[o + 6] = 0; A[o + 7] = 0;
-      A[o + 8] = 0; A[o + 9] = 0; A[o + 10] = r; A[o + 11] = 0;
-      A[o + 12] = qx; A[o + 13] = y; A[o + 14] = qz; A[o + 15] = 1;
-      n++;
+      // (rocking over one way and the other as it goes; the higher on the heap, the more sun it has)
+      foamPut(A, n++, qx, y, qz, r, (hp < 0.5 ? -1 : 1) * (0.42 + 0.4 * Math.sin(6.28 * hq + t * (0.6 + 0.8 * hp))), 0.34 + 0.14 * P[1] + 0.1 * hq);
+    }
+  }
+  return n;
+}
+// …and on in across the flat: the wall of white water tumbling over itself, tufts of it heaped along its front as far
+// as it still stands (every place along the reef near you where a wave's that far in), sinking back into it as it dies
+function surfBoreFoam(A, n, F, camM, camS, t) {
+  const cl = F.C.dot(F.L);
+  for (let mg = Math.ceil(Math.max(-345, camM - 48) / SURF_PG) * SURF_PG; mg <= Math.min(385, camM + 48) && n + 5 <= SURF_PN; mg += SURF_PG) {
+    const rw = isleRW(mg), p = surfPhase(mg, t), Rc = surfCrest(rw, p - Math.floor(p)), k = Rc - rw;
+    if (k > -3.2 || Rc < BORE_IN[1] - 3) continue;
+    const w = swellSm(-3.2, -5.2, k) * swellSm(BORE_IN[1] - 3, BORE_IN[1] + 9, Rc) * swellSm(22, 34, Math.abs(mg - ISLE.ch));
+    if (w < 0.05) continue;
+    let s = beachShore(cl + mg) + isleW(100, mg) + Rc;
+    if (Math.abs(s - camS) > 60) continue;
+    s = beachShore(cl + mg) + isleW(s, mg) + Rc;
+    const Q = isleToWorld(F, s, mg), qx = Q.x, qz = Q.z, N = surfShore(F, qx, qz, _lsN), nx = N.x, nz = N.z;
+    const h0 = surfH(F, qx, qz, t), H = h0 - surfH(F, qx + nx * 5, qz + nz * 5, t);
+    if (H < 0.35) continue;
+    for (let j = 0; j < 5; j++) {
+      const a = surfHash(mg * 1.3 + 2.7 * j + 0.6), b = surfHash(mg * 0.7 + 4.9 * j + 2.2), wob = Math.sin(t * (2.2 + 1.8 * a) + 6.28 * b);
+      const r = Math.min(0.95, 0.42 * H + 0.1) * (j < 2 ? 0.95 + 0.3 * a : 0.5 + 0.45 * a) * (1 + 0.1 * wob) * w, x = (j < 2 ? 1.7 + 0.5 * a : j === 2 ? 2.7 + a : 0.5 + 0.9 * a) * Math.min(1.25, 0.5 + 0.35 * H) + 0.18 * wob;
+      const dm = j < 2 ? (j - 0.5) * 0.5 * SURF_PG : (b - 0.5) * 1.3 * SURF_PG;
+      if (r < 0.05) continue;
+      const px = qx + nx * x + F.L.x * dm, pz = qz + nz * x + F.L.z * dm;
+      foamPut(A, n++, px, surfH(F, px, pz, t) + (j > 2 ? 0.2 : 0.72) * r, pz, r, (a < 0.5 ? -1 : 1) * (0.4 + 0.4 * Math.sin(6.28 * b + t * (0.8 + a))), 0.42 + 0.1 * b);
     }
   }
   return n;
@@ -25025,9 +25238,10 @@ function surfBarrelBuild(F, run, camM, t) {
     const S = _brS[i];
     if (S.ok) { const w = S.thr * (0.1 + S.ld) * surfBrlK(S.m); xs += S.xt * w; ms += S.m * w; ws += w; }   // (where a barrel's come down, mostly)
     // the lip, round its section
-    const px = S.px, py = S.py;
+    const px = S.px, py = S.py, uu = S.m / 5.5, vf = (t * 0.55) % 1;
     for (let k = 0; k < SURF_BC; k++) {
-      const j = (i * SURF_BC + k) * 3;
+      const j = (i * SURF_BC + k) * 3, jv = (i * SURF_BC + k) * 2;
+      _brUv[jv] = uu; _brUv[jv + 1] = _brV[k] + vf;
       _brT[j] = S.qx + S.nx * px[k]; _brT[j + 1] = py[k]; _brT[j + 2] = S.qz + S.nz * px[k];
       // its normal, out of the water: to the right of the way round it runs
       const a = k > 0 ? k - 1 : 0, b = k < SURF_BC - 1 ? k + 1 : k;
@@ -25041,6 +25255,40 @@ function surfBarrelBuild(F, run, camM, t) {
   // (and the sea's own white water where a barrel lands: how far ahead of the crest that is, on average, along its stretch)
   if (ws > 0) _beachBrlX.value.setComponent(ms / ws > ISLE.ch ? 0 : 1, Math.max(0.5, xs / ws));
   return true;
+}
+
+/* Her bows cutting in: a curl of white at each stem and back along the hull, more the faster she goes; and as a bow
+   comes down into the sea, a burst of spray flung up and out from it. */
+const BOW = { u: 6.3, acc: [0, 0], y: [0, 0] };
+function boatFoam(BR, A, n, dt, t) {
+  const B = arsenal.boat;
+  if (!B || !B.placed || !B.aboard || B.surf || B.speed < 0.9 || !B.hole) return n;
+  const v = B.speed, sk = Math.min(1.35, v / 7), S = B.sw, e = _bM.elements, fx = S.fx, fz = S.fz, rx = -fz, rz = fx;
+  for (let j = 0; j < 2; j++) {
+    const hz = j ? TIKI_HZ : -TIKI_HZ;
+    // the stem in the world, the sea's height there, and how fast the one's coming down on the other
+    const X = e[0] * BOW.u + e[8] * hz + e[12], Y = e[1] * BOW.u + e[9] * hz + e[13], Z = e[2] * BOW.u + e[10] * hz + e[14];
+    const ys = seaSwellAt(B.hole, X, Z), dip = ys - Y, vd = dt > 1e-4 ? Math.max(-3, Math.min(3, (dip - BOW.y[j]) / dt)) : 0;
+    BOW.y[j] = dip;
+    const slam = Math.max(0, vd) * swellSm(-0.5, 0.25, dip), wet = swellSm(-1.0, -0.2, dip);
+    // the bone in her teeth: lumps of it either side of the stem, back along the hull
+    for (let k = 0; k < 14; k++) {
+      const h1 = surfHash(k * 3.7 + j * 1.9), sd = k & 1 ? 1 : -1, back = (k >> 1) * 0.3 + 0.25 * h1, w = Math.sin(t * (5 + 3 * h1) + k * 2.1);
+      const r = (0.06 + 0.13 * sk) * (1.1 - 0.1 * (k >> 1)) * (0.6 + 0.8 * h1 + 0.18 * w) * wet * swellSm(1, 4, v);
+      if (r < 0.03) continue;
+      const o = 0.12 + 0.24 * back + 0.05 * w, px = X - fx * back + rx * sd * o, pz = Z - fz * back + rz * sd * o;
+      foamPut(A, n++, px, seaSwellAt(B.hole, px, pz) + r * (0.32 * h1 - 0.12), pz, r, sd * (0.4 + 0.3 * w), 0.16 - 0.1 * h1);
+    }
+    if (dt <= 0) continue;
+    BOW.acc[j] += dt * wet * (30 * sk * sk + 80 * Math.min(1.6, slam) * sk);
+    while (BOW.acc[j] >= 1) {
+      BOW.acc[j]--;
+      const sd = Math.random() < 0.5 ? -1 : 1, q = Math.random(), up = (1.0 + 2.2 * q) * (0.45 + 0.55 * sk) + 2.0 * Math.min(1.4, slam) * q, out = 0.7 + 1.5 * Math.random();
+      const bk = 0.8 * Math.random(), ox = X - fx * bk + rx * sd * 0.18, oz = Z - fz * bk + rz * sd * 0.18;
+      spray(ox, ys + 0.1, oz, fx * v * 0.45 + rx * sd * out, up, fz * v * 0.45 + rz * sd * out, 0.02 + 0.06 * Math.random() ** 2 * (1 + 0.6 * slam), 0.5 + 0.5 * q);
+    }
+  }
+  return n;
 }
 
 /* ── The view from astern ──
@@ -25063,14 +25311,18 @@ function boatViewToggle() {
   }
   return true;
 }
+// (where it's seen from, and in C.tgt what it looks at)
+function boatChaseEye(o) {
+  const B = arsenal.boat, C = _chase, sx = worldRoot.scale.x < 0 ? -1 : 1, cw = worldRoot.localToWorld(_dkA.set(B.lx, 0, B.lz)), y0 = B.bob || 0;
+  C.tgt.set(cw.x + B.hx * sx * 2.2, y0 + 3.4, cw.z + B.hz * 2.2);
+  const e = Math.max(0.05, Math.min(1.15, 0.34 - pitch)), D = 21;
+  return o.set(C.tgt.x + Math.sin(yaw) * Math.cos(e) * D, Math.max(C.tgt.y + Math.sin(e) * D, y0 + 2.4), C.tgt.z + Math.cos(yaw) * Math.cos(e) * D);
+}
 function boatChaseBegin() {
   if (!boatChaseOn()) return false;
-  const B = arsenal.boat, C = _chase, sx = worldRoot.scale.x < 0 ? -1 : 1, fx = B.hx * sx, fz = B.hz;
+  const C = _chase;
   C.pos.copy(camera.position); C.quat.copy(camera.quaternion);
-  const cw = worldRoot.localToWorld(_dkA.set(B.lx, 0, B.lz)), y0 = B.bob || 0;
-  C.tgt.set(cw.x + fx * 2.2, y0 + 3.4, cw.z + fz * 2.2);
-  const e = Math.max(0.05, Math.min(1.15, 0.34 - pitch)), D = 21;
-  camera.position.set(C.tgt.x + Math.sin(yaw) * Math.cos(e) * D, Math.max(C.tgt.y + Math.sin(e) * D, y0 + 2.4), C.tgt.z + Math.cos(yaw) * Math.cos(e) * D);
+  camera.position.copy(boatChaseEye(_dkB));
   camera.lookAt(C.tgt);
   C.hid.length = 0;
   for (const c of camera.children) if (c.visible) { c.visible = false; C.hid.push(c); }
@@ -25217,6 +25469,7 @@ function updateSail(dt, t) {
     }
   }
   boatUI();
+  boatHud(B, dt);
   // draw her, and tell the sea where her wake goes
   if (!B.placed || !BR.group.visible) { _beachBoat.value.set(1e5, 1e5, 1, 0); _beachBoatV.value = 0; return; }
   const sx = worldRoot.scale.x < 0 ? -1 : 1;
@@ -25244,7 +25497,7 @@ function updateSail(dt, t) {
   B.bob = _bP.y;
   sailTrim(B, BR, dt, t);
   surfPose(B, BR);
-  surfBarrels(BR, t);
+  surfBarrels(BR, dt, t);
   const CB = arsenal.cabin;
   if (CB) {
     // the cabin rides with her; the saloon is put together once you're within reach of her
@@ -27116,9 +27369,14 @@ function startBeachAmbience() {
   const lfo3G = ctx.createGain(); lfo3G.gain.value = 500;
   lfo3.connect(lfo3G); lfo3G.connect(bp.frequency);
   windSrc.connect(bp); bp.connect(windG); windG.connect(master);
+  // (the water rushing past, under way or on a wave: seaRush opens it up)
+  const rushSrc = ctx.createBufferSource(); rushSrc.buffer = noise; rushSrc.loop = true; rushSrc.playbackRate.value = 1.13;
+  const rushF = ctx.createBiquadFilter(); rushF.type = 'bandpass'; rushF.frequency.value = 700; rushF.Q.value = 0.45;
+  const rush = ctx.createGain(); rush.gain.value = 0;
+  rushSrc.connect(rushF); rushF.connect(rush); rush.connect(master);
   const t = ctx.currentTime;
-  for (const n of [surfSrc, windSrc, lfo, lfo2, lfo3]) n.start(t);
-  arsenal.surf = { master, uw, swell, lfo, nodes: [surfSrc, windSrc, lfo, lfo2, lfo3], level: 0 };
+  for (const n of [surfSrc, windSrc, rushSrc, lfo, lfo2, lfo3]) n.start(t);
+  arsenal.surf = { master, uw, swell, lfo, rush, rushF, nodes: [surfSrc, windSrc, rushSrc, lfo, lfo2, lfo3], level: 0 };
   SURF_UW.muf = false;
   arsenal.gullNext = performance.now() / 1000 + 4 + Math.random() * 6;
 }
@@ -27153,6 +27411,16 @@ function playGull(level) {
     o.start(t); vib.start(t); o.stop(t + 0.34); vib.stop(t + 0.34);
   }
 }
+// The water going by: her bows and her wake, louder and brighter the faster she goes (from below, dulled through the
+// hull); on the board, its hiss under you, and in the barrel all of it roaring round you
+function seaRush(s) {
+  const B = arsenal.boat, S = B && B.surf, T = _audioCtx.currentTime;
+  let g = 0, f = 700;
+  if (S && S.mode === 'ride') { const v = Math.min(1.4, (S.vt || 0) / 8); g = 0.25 + 0.5 * v + 0.9 * S.tk; f = 1500 + 900 * v - 1500 * S.tk; }
+  else if (S) { g = 0.12 * Math.min(1, (S.spd || 0) / 2); f = 1100; }
+  else if (B && B.aboard) { const v = Math.min(1.5, Math.max(0, B.speed || 0) / 7); g = (0.75 * v * v + 0.12 * v) * (B.inside ? 0.45 : 1); f = B.inside ? 320 : 480 + 620 * v; }
+  s.rush.gain.setTargetAtTime(g, T, 0.25); s.rushF.frequency.setTargetAtTime(f, T, 0.25);
+}
 function updateBeachAmbience(nowS) {
   if (nowS < arsenal.surfNext) return;
   arsenal.surfNext = nowS + 0.2;
@@ -27174,6 +27442,7 @@ function updateBeachAmbience(nowS) {
   // the roar of the reef rises as a set comes through and falls away in the lull, on the swell's beat
   s.lfo.frequency.setTargetAtTime(1.2 / SWELL.T, _audioCtx.currentTime, 1);
   s.swell.gain.setTargetAtTime(0.55 * (0.62 + 0.4 * swellSet(surfPhase(-40, _beachTime.value) - 0.5)), _audioCtx.currentTime, 1.5);
+  seaRush(s);
   if (nowS > arsenal.gullNext) {
     arsenal.gullNext = nowS + 9 + Math.random() * 16;
     if (lvl > 0.25) playGull(lvl);
