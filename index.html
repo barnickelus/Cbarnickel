@@ -471,6 +471,17 @@ body { overscroll-behavior: none; }
 /* held under: the green murk and the bubbles, and the waterline across your eyes as you come up (a small canvas, stretched) */
 .surf-under { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 37; pointer-events: none; display: none; }
 .surf-foam.spit { opacity: 0.45; transition: none; }
+/* out on the board, by your right thumb: duck dive paddling, pump riding (held: compress; let go: extend) */
+.surf-ui { position: fixed; z-index: 41; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(150px + env(safe-area-inset-bottom, 0px)); display: none; }
+.surf-ui.show { display: block; }
+.boat-btn.surf-act {
+  width: 92px; height: 92px; padding: 0 8px; border-radius: 50%; white-space: normal; line-height: 1.35; letter-spacing: 0.14em;
+  background: rgba(10, 9, 8, 0.5); border: 1px solid rgba(201, 169, 110, 0.38);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.boat-btn.surf-act.on { background: rgba(201, 169, 110, 0.32); color: var(--gold); }
+.boat-btn.surf-act.hot { color: #e4fbf5; border-color: rgba(120, 220, 200, 0.85); background: rgba(16, 70, 68, 0.62); animation: surf-go 0.45s ease-in-out infinite alternate; }
+.boat-btn.surf-act.dim { opacity: 0.4; }
 
 /* ─── Prev/Next painting tour pill ─── */
 .paint-nav {
@@ -1680,6 +1691,7 @@ body { overscroll-behavior: none; }
 <div class="surf-hud" id="surf-hud" aria-live="polite"></div>
 <canvas class="surf-under" id="surf-under" width="96" height="64" aria-hidden="true"></canvas>
 <div class="surf-foam" id="surf-foam" aria-hidden="true"></div>
+<div class="surf-ui" id="surf-ui" role="group" aria-label="Surfing"><button class="boat-btn surf-act" id="surf-act" aria-label="Duck dive under the next wave">Duck dive</button></div>
 
 <div class="paint-nav" id="paint-nav">
   <button class="paint-nav-btn" id="prev-paint" aria-label="Previous painting">&lsaquo;</button>
@@ -17049,11 +17061,13 @@ function seaSwell(s, l, cl, t) {
   return swellAm() * (grp * (E * (2 * h * aw - tr) + (0.45 - 0.29 * G) * a0 * c2) + 1.5 * bo * E * swellBore(x, ph.k));
 }
 // Once broken, each wave runs on in across the reef flat as a wall of white water (a bore): thrown up where the lip
-// lands, steep at its front, its back running long behind it. It keeps on right across the flat, losing height as it
-// goes (to a third of it by the lagoon's edge), and spends the last of itself in the lagoon's deeper water (the
-// shader's swBoreH, swBore). BORE_L: how far it runs to lose 63% of its height; BORE_IN: where in the lagoon it dies
-// (past the reef's inner edge: gone, all there); BORE_BK, BORE_TL: its back, how long, and where it's cut off.
-const BORE_L = 15, BORE_IN = [-30, -8], BORE_BK = 6, BORE_TL = [8, 18];
+// lands, steep at its front, its back running long behind it. It keeps on right across the flat, losing height slowly
+// as it goes (still more than half of it at the lagoon's edge), and goes down in the lagoon's deeper water — but its
+// foam rolls on, flat, a long way in, most of the way to the beach (the shader's swBoreH, swBore). BORE_L: how far it
+// runs to lose 63% of its height; BORE_IN: where in the lagoon its height's gone (past the reef's inner edge: gone, all
+// there) — the sea's moving surface is marched no further in than that, so the view across the lagoon costs no more;
+// BORE_FM: where its foam's gone; BORE_BK, BORE_TL: its back, how long, and where it's cut off.
+const BORE_L = 34, BORE_IN = [-30, -8], BORE_FM = [-58, -22], BORE_BK = 6, BORE_TL = [8, 18];
 // (where it can be: from where the lip lands, in to the lagoon)
 function swellBoreAt(r, rw) { return swellSm(BORE_IN[0], BORE_IN[1], r) * (1 - swellSm(rw + 4, rw + 9, r)); }
 // (how much of it is left with its crest k past the reef's edge)
@@ -18420,6 +18434,8 @@ function boatUI() {
     'boat-unwheel': m === 'wheel', 'boat-radio': !!m && m !== 'lie' && m !== 'surf', 'boat-out': m === 'in', 'boat-surf': m === 'deck', 'boat-back': m === 'surf',
     'boat-motion': m === 'surf' && motionAvail() };
   for (const id in vis) { const b = document.getElementById(id); if (b) b.style.display = vis[id] ? '' : 'none'; }
+  const su = document.getElementById('surf-ui');
+  if (su) { su.classList.toggle('show', m === 'surf'); surfActUI(B && B.surf); }
   const v = document.getElementById('boat-view');
   if (v) { const w = chase ? (m === 'wheel' ? 'Wheel' : 'Helm') : 'Chase'; v.innerHTML = w + '<span class="bl"> view</span>'; v.setAttribute('aria-label', w + ' view'); v.setAttribute('aria-pressed', chase ? 'true' : 'false'); }
   fishUI();
@@ -18444,6 +18460,15 @@ function setupBoatUI() {
   on('boat-wheel', takeInsideHelm);
   on('boat-unwheel', leaveInsideHelm);
   on('boat-radio', radioOpen);
+  // the surf button acts on press (a duck dive, or compressing), and pumping lets go on release
+  const sa = document.getElementById('surf-act');
+  if (sa) {
+    sa.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { sa.setPointerCapture(e.pointerId); } catch (er) {} sa.classList.add('on'); surfAct(true); });
+    const up = (e) => { e.stopPropagation(); sa.classList.remove('on'); surfAct(false); };
+    sa.addEventListener('pointerup', up); sa.addEventListener('pointercancel', up); sa.addEventListener('lostpointercapture', up);
+    sa.addEventListener('click', (e) => e.stopPropagation());
+    sa.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   setupSeaUI();
   setupCrabUI();
   // a drawing in progress is kept if the page is put away
@@ -19365,6 +19390,7 @@ function seaKey(e, down) {
     else fishAct(true);
     return true;
   }
+  if (k === ' ' && arsenal.boat && arsenal.boat.surf) { e.preventDefault(); if (!e.repeat) surfAct(down); return true; }
   if (k === 'm' && down) { if (CHART.open) chartClose(); else chartOpen(); return true; }
   if (k === 'k' && down) { if (!e.repeat) skyNext(); return true; }
   if (k === 'c' && down && !e.repeat && crabKey()) return true;
@@ -21999,7 +22025,28 @@ function ensureShorebirds() {
   B.arms = sailPart(surfArmGeo('upper'), 2);
   B.fore = sailPart(surfArmGeo('fore'), 2);
   B.hands = [sailPart(surfArmGeo('hand', -1), 1), sailPart(surfArmGeo('hand', 1), 1)];
-  for (const m of [B.arms, B.fore, ...B.hands]) m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // …and your legs: astride it waiting, in the water either side, and stood on it riding
+  B.thigh = sailPart(surfLegGeo('thigh'), 2);
+  B.shin = sailPart(surfLegGeo('shin'), 2);
+  B.feet = [sailPart(surfLegGeo('foot', -1), 1), sailPart(surfLegGeo('foot', 1), 1)];
+  for (const m of [B.arms, B.fore, ...B.hands, B.thigh, B.shin, ...B.feet]) m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // What of them is under the water, seen down through it: drawn again, faint and sea-tinted, and only where it lies
+  // behind the sea's own surface (the dome writes that depth: GreaterDepth passes just there). Drawn after the dome and
+  // before the board and the rest of you (renderOrder), so that those, in front, still cover it; the same program as
+  // everything else here (blending and the depth test aren't part of it)
+  const gm = extMaterial(null, 0xb8e4da, { vertexColors: true });
+  gm.depthFunc = THREE.GreaterDepth; gm.depthWrite = false;
+  gm.blending = THREE.CustomBlending; gm.blendSrc = THREE.SrcAlphaFactor; gm.blendDst = THREE.OneMinusSrcAlphaFactor;
+  gm.blendSrcAlpha = THREE.ZeroFactor; gm.blendDstAlpha = THREE.OneFactor;
+  gm.uniforms.uAlpha.value = 0.62;
+  for (const m of [B.board, B.arms, B.fore, ...B.hands, B.thigh, B.shin, ...B.feet]) m.renderOrder = 0.6;
+  for (const m of [B.fore, ...B.hands, B.thigh, B.shin, ...B.feet]) {
+    const g = new THREE.InstancedMesh(m.geometry, gm, m.count);
+    g.instanceMatrix = m.instanceMatrix;
+    g.frustumCulled = false; g.raycast = () => {}; g.matrixAutoUpdate = false; g.visible = false; g.renderOrder = 0.55;
+    group.add(g);
+    m.userData.uw = g;
+  }
   B.lip = sailPart(surfLipGeo(), 1);                 // the curls' lips (the two nearest breaking, built each frame)
   B.puff = sailPart(surfPuffGeo(), SURF_PN);          // and the white water bursting up where they land
   B.puff.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -23481,7 +23528,7 @@ const SURF_L = 2.45;                                     // an eight-footer
 const SURF_RACK = { u: 4.85, y: 1.462, v: -1.85 };        // where she carries it: on the net, by the port hull
 const SURF_STAND = { u: 5.55, v: -1.2 };                  // where you stand to take it (on the net)
 const SURF_IN = { u: 8.4, v: -1.2 };                      // in the water ahead of her bows: where you go in, and climb out
-const SURF_EYE = { lie: 0.42, stand: 1.55, uLie: -0.12, uStand: -0.28 };   // your eyes over the water, and along the board
+const SURF_EYE = { lie: 0.42, stand: 1.55, sit: 0.72, uLie: -0.12, uStand: -0.28, uSit: -0.5 };   // your eyes over the water, and along the board
 const SURF_SIZE = [[0.7, 'knee-high'], [1.0, 'waist-high'], [1.4, 'chest-high'], [1.9, 'head-high'], [2.6, 'overhead'], [3.4, 'well overhead'], [4.6, 'double overhead'], [99, 'triple overhead']];
 // The board: a glossy cream deck with teal rails, a coral pinstripe and a wooden stringer, a dark pad on the tail,
 // a single fin. Its nose is +x, starboard +z; its bottom sits at y = 0 amidships, nose and tail kicked up (the rocker).
@@ -23545,17 +23592,17 @@ function surfboardGeo() {
   M.tri([fx0 + 0.24, 0.015, 0], [fx0, 0.022, 0], [fx0 - 0.05, -0.19, 0], finC, true);
   return M.geometry();
 }
-// Your arms, a joint at a time, each along +x from the joint it hangs from: the upper arm (shoulder to elbow: a short
-// sleeve of rash vest, then wet skin), the forearm (elbow to wrist), and a hand (wrist to fingertips, its back +y, the
-// thumb on the inside: side −1 the left hand, +1 the right)
+// Your arms, a joint at a time, each along +x from the joint it hangs from: the upper arm (shoulder to elbow), the
+// forearm (elbow to wrist), and a hand (wrist to fingertips, its back +y, the thumb on the inside: side −1 the left
+// hand, +1 the right). Bare and wet: no wetsuit in water this warm
 const SURF_ARM = { a: 0.29, b: 0.27 };
+const SURF_SKIN = '#a8765a';
 function surfArmGeo(part, side) {
-  const M = tikiMB(), vest = crHex('#22384f'), cuff = crHex('#2f8c96'), skin = crGloss(crHex('#a8765a')), A = SURF_ARM;
+  const M = tikiMB(), skin = crGloss(crHex(SURF_SKIN)), A = SURF_ARM;
   if (part === 'upper') {
-    M.ell([0.01, 0, 0], 0.08, 0.072, 0.074, vest, 8, 5);                 // the shoulder
-    M.cyl([0, 0, 0], [0.15, 0, 0], 0.066, 0.058, 8, vest);
-    M.cyl([0.15, 0, 0], [0.17, 0, 0], 0.06, 0.059, 8, cuff);
-    M.cyl([0.17, 0, 0], [A.a, 0, 0], 0.05, 0.043, 8, skin);
+    M.ell([0.01, 0, 0], 0.075, 0.068, 0.07, skin, 8, 5);                 // the shoulder
+    M.ell([0.11, 0.008, 0], 0.11, 0.052, 0.05, skin, 8, 5);              // (its muscle)
+    M.cyl([0, 0, 0], [A.a, 0, 0], 0.054, 0.042, 8, skin);
     M.ell([A.a, 0, 0], 0.045, 0.043, 0.045, skin, 7, 5);                  // the elbow
   } else if (part === 'fore') {
     M.ell([0.085, 0.004, 0], 0.095, 0.045, 0.047, skin, 8, 5);            // (the muscle below the elbow)
@@ -23568,6 +23615,31 @@ function surfArmGeo(part, side) {
     M.ell([0.118, -0.006, 0.003 * zi], 0.042, 0.0125, 0.036, skin, 10, 5);  // the fingers…
     M.ell([0.158, -0.017, 0.004 * zi], 0.024, 0.0105, 0.032, skin, 8, 4);   // …curling down at the tips
     M.ell([0.05, -0.006, 0.033 * zi], 0.034, 0.012, 0.014, skin, 8, 4);    // the thumb, along the palm
+  }
+  return M.geometry();
+}
+// …and your legs, the same way: the thigh (hip to knee, in board shorts to above the knee), the shin (knee to ankle,
+// the calf behind, −y), and a bare foot (from the ankle: toes along +x, its top +y, the big toe on the inside)
+const SURF_LEG = { a: 0.45, b: 0.44 };
+function surfLegGeo(part, side) {
+  const M = tikiMB(), skin = crGloss(crHex(SURF_SKIN)), shorts = crHex('#2c5d78'), hem = crHex('#d8c59a'), L = SURF_LEG;
+  if (part === 'thigh') {
+    M.ell([0.02, 0, 0], 0.092, 0.085, 0.087, shorts, 9, 5);              // the hip, in the shorts
+    M.cyl([0, 0, 0], [0.26, 0, 0], 0.087, 0.077, 9, shorts);
+    M.cyl([0.26, 0, 0], [0.285, 0, 0], 0.078, 0.076, 9, hem);
+    M.cyl([0.285, 0, 0], [L.a, 0, 0], 0.064, 0.05, 8, skin);
+    M.ell([L.a, 0.006, 0], 0.056, 0.055, 0.058, skin, 7, 5);              // the knee
+  } else if (part === 'shin') {
+    M.ell([0.14, -0.018, 0], 0.13, 0.05, 0.05, skin, 8, 5);              // the calf
+    M.cyl([0, 0, 0], [L.b, 0, 0], 0.048, 0.031, 8, skin);
+    M.ell([L.b, 0, 0], 0.034, 0.038, 0.04, skin, 6, 4);                   // the ankle
+  } else {
+    const zi = -side;
+    M.ell([-0.015, -0.045, 0], 0.045, 0.036, 0.034, skin, 8, 5);          // the heel
+    M.ell([0.075, -0.042, 0.004 * zi], 0.105, 0.03, 0.043, skin, 10, 5);  // the foot, its arch
+    M.ell([0.165, -0.05, 0.006 * zi], 0.04, 0.018, 0.047, skin, 8, 4);    // the ball of it
+    M.ell([0.2, -0.052, 0.025 * zi], 0.026, 0.016, 0.015, skin, 7, 4);    // the toes: the big one…
+    for (let k = 1; k < 5; k++) M.ell([0.19 - 0.01 * k, -0.056, (0.026 - 0.0155 * k) * zi], 0.016, 0.011, 0.0085, skin, 6, 3);   // …and the rest
   }
   return M.geometry();
 }
@@ -23750,7 +23822,8 @@ function surfStart(B, wx, wz, a) {
   const fx = -Math.sin(a), fz = -Math.cos(a);
   B.surf = { mode: 'paddle', x: wx - fx * SURF_EYE.uLie, z: wz - fz * SURF_EYE.uLie, a, spd: 0.5, k: 0, f: 2, v: 0, st: 0, lean: 0, ey: null,
     go: null, wid: null, ride: null, wt: 0, pv: 0, nx: 0, nz: 0, kick: 0, ringT: 0, hudT: 0, paddling: false, splash: [0, 0],
-    hitBoat: false, M: new THREE.Matrix4(), rides: 0, best: 0, tk: 0, tubeNow: 0, bestTube: 0, shx: 0, shz: 0 };
+    hitBoat: false, M: new THREE.Matrix4(), rides: 0, best: 0, tk: 0, tubeNow: 0, bestTube: 0, shx: 0, shz: 0,
+    sit: 0, sat: false, idle: 0, pa: null, pump: false, pd: false, pc: 0, pb: 0, pt0: 0, pl: -9, duckUp: -9, lab: '' };
   B.surf.M.compose(_sfB.set(B.surf.x, 0, B.surf.z), _sfQ.setFromEuler(_sfE.set(0, a + Math.PI / 2, 0)), _sfS);   // (till its first tick)
   pitch = -0.13;                                               // eyes up, out over the nose (and your hands going in)
   fishRing(wx, wz, 1.0);                                       // the splash going in
@@ -23758,7 +23831,8 @@ function surfStart(B, wx, wz, a) {
   if (!arsenal.surfHinted) {
     arsenal.surfHinted = true;
     flashCustomHint((hasTouch ? 'on the board — ▲ paddles, ◀ ▶ turn, or tap the water to paddle there' : 'on the board — W / ▲ paddles, A D / ◀ ▶ turn')
-      + ' · the surf peaks on the reef either side of the pass, and off its points: wait just past where it breaks, and when one comes, face the beach and paddle', 7000);
+      + ' · the surf peaks on the reef either side of the pass, and off its points: wait just past where it breaks, and when one comes, face the beach and paddle'
+      + ' · ' + (hasTouch ? 'the round button' : 'space') + ' duck dives under the white water, and riding, pumps for speed', 8000);
   }
 }
 // home: paddle back to her bows and climb up onto the net
@@ -23834,33 +23908,118 @@ function surfEnd(B, why) {
    you sit in its way, or its white water running you down: you're off the board and under. Driven down as hard as the
    wave is big, turned over and over, and carried in with it; held there a second or two for a small one, three or four
    for a set wave; then up through the foam to the light, and your head breaks out. The board, torn off, comes back on
-   its leash and you're on it again, some way inside where you were. Only a wall of white water you meet head on and
-   paddling can be got under: a breath, down and through, and it's gone over.
+   its leash and you're on it again, some way inside where you were. A wave can be got under, though: duck dive (the
+   button, or space) as it reaches you, nose pointed into it, and you go down under it with the board and it passes
+   over; up too soon, or too late, and it has you after all (surfDuck).
    pw: how hard (1: a set wave's lip; a foot of white water, about a third). What you see meanwhile is surfUnder's. */
 function surfWipe(B, n, why, pw) {
   const S = B.surf, R = S.ride, duck = why === 'duck';
   if (R && R.tube > 0.3) S.bestTube = Math.max(S.bestTube, R.tube);
   pw = Math.max(0.25, Math.min(1.7, pw == null ? 1 : pw));
-  const heavy = why !== 'bore' && !duck, T = duck ? 0.8 : Math.min(4, 0.9 + 1.4 * pw + (heavy ? 0.5 : 0));
-  S.mode = 'wipe'; S.why = why; S.wt = 0; S.spd = duck ? S.spd * 0.5 : 0; S.go = null; S.ride = null; S.nx = n.x; S.nz = n.z; S.tk = 0; S.tubeNow = 0;
-  S.wp = { T, pw, duck, up: false, dmax: duck ? 0.6 : Math.min(2.3, 0.6 + 0.95 * pw), turns: duck ? 0 : pw < 0.5 ? 1 : pw < 1.1 ? 2 : 3,
-    sg: surfHash(S.x * 0.37 + S.z * 0.61) < 0.5 ? -1 : 1, v0: duck ? 0.9 : 3.2 + 2.4 * pw };
-  fishRing(S.x, S.z, duck ? 0.8 : 1.3);
+  const heavy = why !== 'bore' && !duck, T = duck ? SURF_DUCK_T : Math.min(4, 0.9 + 1.4 * pw + (heavy ? 0.5 : 0));
+  S.mode = 'wipe'; S.why = why; S.wt = 0; S.spd = duck ? S.spd * 0.6 : 0; S.go = null; S.ride = null; S.nx = n.x; S.nz = n.z; S.tk = 0; S.tubeNow = 0;
+  S.sit = 0; S.pump = false;
+  S.wp = { T, pw, duck, up: false, thru: false, tt: 0, dmax: duck ? 0.65 : Math.min(2.3, 0.6 + 0.95 * pw), turns: duck ? 0 : pw < 0.5 ? 1 : pw < 1.1 ? 2 : 3,
+    sg: surfHash(S.x * 0.37 + S.z * 0.61) < 0.5 ? -1 : 1, v0: duck ? 0 : 3.2 + 2.4 * pw };
+  fishRing(S.x, S.z, duck ? 0.6 : 1.3);
+  if (duck) {
+    surfThump(0.18, true);
+    if (!arsenal.duckHinted) { arsenal.duckHinted = true; flashCustomHint('duck dive — nose down and under: time it so the white water goes over you while you\'re down', 3600); }
+    return;
+  }
   const el = document.getElementById('surf-foam');
-  if (el) { const c = duck ? 'spit' : 'hit'; el.classList.add(c); void el.offsetWidth; el.classList.remove(c); }
-  surfThump(duck ? 0.35 : 0.5 + 0.4 * pw);
-  flashCustomHint(duck ? 'under it — a breath, down, and through'
-    : why === 'clamp' ? 'closed out — the lip landed on you' + (R && R.tube > 0.3 ? ' after ' + R.tube.toFixed(1) + ' s in the barrel' : '')
+  if (el) { el.classList.add('hit'); void el.offsetWidth; el.classList.remove('hit'); }
+  surfThump(0.5 + 0.4 * pw);
+  const sinceUp = _beachTime.value - (S.duckUp || -9), late = sinceUp >= 0 && sinceUp < 0.7;
+  flashCustomHint(why === 'clamp' ? 'closed out — the lip landed on you' + (R && R.tube > 0.3 ? ' after ' + R.tube.toFixed(1) + ' s in the barrel' : '')
     + ' · stay ahead of the curl: angle up toward the open face as it pinches'
-    : why === 'lip' ? 'the lip came down on you — wait out past where it throws, or come out round by the pass'
-    : why === 'bore' ? 'rolled by the white water — meet it head on and paddling to get under it, or go out by the pass'
+    : late ? 'up too soon — it caught you as you came up: duck dive just as it reaches you'
+    : why === 'lip' ? 'the lip came down on you — duck dive under it as it lands, or wait out past where it throws'
+    : why === 'bore' ? 'rolled by the white water — face it and duck dive (' + surfActKey() + ') just as it reaches you, or go out by the pass'
     : 'over the falls — that one was already breaking; take off further out, just before it stands up', 4200);
 }
 // your head breaks out
 function surfSurface(B, S, W) {
-  fishRing(S.x, S.z, 1.2);
-  surfThump(0.3, true);
+  fishRing(S.x, S.z, W.duck ? 0.8 : 1.2);
+  surfThump(W.duck ? 0.2 : 0.3, true);
+  if (W.duck) S.duckUp = _beachTime.value;
   if (!W.duck && W.T > 1.2) flashCustomHint('up for air — ' + W.T.toFixed(1) + ' s under' + (W.pw > 1.05 ? ', and that was a set wave' : ''), 2600);
+}
+// What a wave reaching you brings down on you: its lip, where it's throwing and you're in its way (lip: how hard),
+// and once it's broken its white water (hb: how high the wall; past 1, a wall that rolls you)
+const SURF_DUCK_T = 1.1;                                     // how long a duck dive keeps you under, if nothing goes over
+function surfActKey() { return hasTouch ? 'the round button' : 'space'; }
+const _sfHB = { lip: 0, hb: 0 };
+function surfHitBy(F, I, t, dR, kc, pw) {
+  const o = _sfHB;
+  o.lip = 0; o.hb = 0;
+  if (kc < 4.2 && kc > -1.5 && dR > 0) {
+    const Tb = surfLipAt(F, I.m, t, _sfLip, surfCurlK(I.m));
+    if (Tb.ok && Tb.st > 0.8 && Tb.ld > 0.4 && dR > Tb.xa - 0.3 && dR < Tb.xt + 0.9) o.lip = pw * (0.55 + 0.45 * Tb.sz);
+  }
+  if (!o.lip && dR < 1.4) o.hb = 1.5 * pw * 1.115 * swellBoreK(kc) * swellBoreAt(I.R, I.rw);
+  return o;
+}
+// Seconds till the wave coming in reaches you, near enough (the call to duck dive): its white water as its crest
+// comes within a metre and a half of you, or, where it'll be throwing as it gets to you, its lip, landing a few metres
+// ahead of its crest (q: the reef's clock where you are, as surfTick has it)
+const SURF_LIP_D = 3.6;
+function surfHitIn(I, q) {
+  const Wv = (I.rw + 26) / swellG(), c = Wv / SWELL.T;
+  let dR = surfCrest(I.rw, q) - I.R;
+  if (dR < 1) dR += Wv;                                      // (that one's on you, or gone by: the next)
+  const kl = I.R + SURF_LIP_D - I.rw, D = kl > -1.5 && kl < 4.2 ? SURF_LIP_D : 1.4;
+  return (dR - D) / c;
+}
+// Duck dive: push the nose down and go under with the board, and come up a second later — behind the wave, if it went
+// over meanwhile (surfDuckThru); from sitting up you're down on it and under in one
+function surfDuck(B, S) {
+  const F = B.hole && (B.hole._frame || (B.hole._frame = beachFrame(B.hole)));
+  if (!F) return;
+  surfWipe(B, surfShore(F, S.x, S.z, _sfN), 'duck', 0.5);
+}
+// a wave reaching you while you're under: nose into it, and not too big, it goes over and you come up behind it; from
+// behind, or a set wave too big to get under, it has you anyway (if a little less hard)
+function surfDuckThru(B, S, n, o, facing) {
+  const W = S.wp, big = o.lip || o.hb / 1.6;
+  if (big < 0.12) return;                                  // (a ripple of it: it goes over unfelt)
+  if (facing > 0.15 && big > 0.5) {
+    surfWipe(B, n, o.lip ? 'lip' : 'bore', big);
+    flashCustomHint('it took you from behind — duck dive with the nose pointed into it', 4200);
+    return;
+  }
+  if (big > 1.45) {
+    surfWipe(B, n, o.lip ? 'lip' : 'bore', 0.6 * big);
+    flashCustomHint('too big to get under clean — it took you anyway (on a set like this, go out round by the pass)', 4200);
+    return;
+  }
+  W.thru = true; W.tt = S.wt; W.T = Math.max(W.T, S.wt + 0.3 + 0.35 * big); W.dmax = Math.max(W.dmax, 0.55 + 0.45 * big);
+  S.nx = n.x; S.nz = n.z; S.pv = 0.25 + 0.8 * big;              // (and a shove back in as it goes over)
+  const el = document.getElementById('surf-foam');
+  if (el) { el.classList.add('spit'); void el.offsetWidth; el.classList.remove('spit'); }
+  surfThump(0.25 + 0.2 * big);
+  flashCustomHint(o.lip ? 'under the lip as it lands — and through' : 'under the white water — and through', 2400);
+}
+// The button by your right thumb (and space): paddling, a duck dive; riding, pump — held, you compress; let go, extend
+function surfAct(down) {
+  const B = arsenal.boat, S = B && B.surf;
+  if (!S) return false;
+  if (!down) { S.pump = false; return true; }
+  noteUserInput();
+  if (S.mode === 'ride') S.pump = true;
+  else if (S.mode === 'paddle') surfDuck(B, S);
+  return true;
+}
+function surfActUI(S) {
+  const el = document.getElementById('surf-act');
+  if (!el) return;
+  const lab = !S ? '' : S.mode === 'ride' ? 'pump' : S.mode === 'paddle' ? 'duck' : 'off';
+  if (lab === el.dataset.lab) return;
+  el.dataset.lab = lab;
+  el.textContent = lab === 'pump' ? 'Pump' : 'Duck dive';
+  el.setAttribute('aria-label', lab === 'pump' ? 'Pump: hold to compress, let go to extend' : 'Duck dive under the next wave');
+  el.classList.toggle('dim', lab === 'off');
+  if (lab !== 'duck') el.classList.remove('hot');
 }
 // (the wave's blow, and the splash coming up: a burst of noise into the sea's own sound, so the mute button holds for it)
 function surfThump(g, splash) {
@@ -23988,33 +24147,35 @@ function surfTick(B, dt, t) {
     turn(-rud * (thr < -0.2 ? 2.0 : 1.3) * dt);
     const vmax = S.go && S.go.boat ? Math.min(6, 2.1 + S.go.d / 20) : 2.1;
     S.paddling = thr > 0.05;
-    if (S.paddling) { S.st += dt * (0.8 + 0.4 * thr); S.spd += (vmax * thr - S.spd) * (1 - Math.exp(-dt * 1.1)); }
+    // stopped and drifting, you sit up astride it to wait, legs down in the water either side; paddle, and you're down
+    // on it again (quicker than you got up)
+    S.idle = S.paddling || S.go ? 0 : (S.idle || 0) + dt;
+    const sitT = S.idle > 0.9 && S.spd < 0.8 ? 1 : 0;
+    S.sit += Math.sign(sitT - S.sit) * Math.min(Math.abs(sitT - S.sit), dt / (sitT ? 0.8 : 0.3));
+    if (sitT && !S.sat) { S.sat = true; if (pitch > -0.3) S.pa = -0.36; }        // (and your eyes go down the board, to the water ahead)
+    else if (!sitT && S.sat) { S.sat = false; if (pitch < -0.25) S.pa = -0.13; }
+    if (S.paddling) { S.st += dt * (0.8 + 0.4 * thr); S.spd += (vmax * thr - S.spd) * (1 - Math.exp(-dt * 1.1 * (1 - 0.7 * S.sit))); }
     else if (thr < -0.2) S.spd *= Math.exp(-dt * 2.6);
-    else S.spd *= Math.exp(-dt * 0.5);
+    else S.spd *= Math.exp(-dt * (0.5 + 1.2 * S.sit));
     const v = S.spd * (S.paddling ? 0.8 + 0.43 * (surfPull(S.st % 1) + surfPull((S.st + 0.5) % 1)) : 1);   // (it surges with each pull)
     surfMove(B, F, S, fx * v * dt, fz * v * dt);
     // a wave reaching you: paddling for the beach as it comes, you're on it (or, where it's already throwing, over
     // the falls); otherwise it lifts you and goes on under, and once broken its white water shoves you back in
-    if (wid !== S.wid && I.ch < 0.5 && I.R > -8 && I.R < I.rw + 15) {
+    if (wid !== S.wid && I.ch < 0.5 && I.R > BORE_IN[1] && I.R < I.rw + 15) {
       const facing = fx * n.x + fz * n.z, kc = Rc - I.rw, pw = surfFace(I.m, t) / 2.9;
       if (dR > 0 && dR < 2.5 && facing > 0.3 && (thr > 0.2 || S.spd > 1.0)) {
         S.wid = wid;
         if (I.R > I.rw + 0.5 && I.R < I.rw + 3) surfWipe(B, n, 'falls', pw); else surfCatch(B, I, wid, Rc);
       } else if (dR < 6 && dR > -3) {
-        // (not on it:) where it's throwing, its lip coming down on you…
-        let hit = false;
-        if (kc < 4.2 && kc > -1.5 && dR > 0) {
-          const Tb = surfLipAt(F, I.m, t, _sfLip, surfCurlK(I.m));
-          if (Tb.ok && Tb.st > 0.8 && Tb.ld > 0.4 && dR > Tb.xa - 0.3 && dR < Tb.xt + 0.9) { hit = true; S.wid = wid; surfWipe(B, n, 'lip', pw * (0.55 + 0.45 * Tb.sz)); }
-        }
-        // …or once it's broken, its white water reaching you: a wall of it rolls you (head on to it and paddling, you
-        // get under it and through, unless it's over your head); less, and it just shoves you back in, harder the
-        // more of it there is: it's still a wall right across the flat. Unbroken, it lifts you and goes on under
-        if (!hit && dR < 1.4) {
+        // (not on it:) where it's throwing, its lip coming down on you; or once it's broken, its white water reaching
+        // you: a wall of it rolls you (unless you're under it: surfDuck); less, and it just shoves you back in, harder
+        // the more of it there is: it's still a wall right across the flat. Unbroken, it lifts you and goes on under
+        const o = surfHitBy(F, I, t, dR, kc, pw);
+        if (o.lip) { S.wid = wid; surfWipe(B, n, 'lip', o.lip); }
+        else if (dR < 1.4) {
           S.wid = wid;
-          const hb = 1.5 * pw * 1.115 * swellBoreK(kc) * swellBoreAt(I.R, I.rw);
-          if (hb > 1.0) surfWipe(B, n, facing < -0.55 && (thr > 0.2 || S.spd > 1.2) && hb < 1.9 ? 'duck' : 'bore', hb / 1.6);
-          else if (hb > 0.1) { S.pv = 1.0 + 2.8 * hb; S.spd *= 0.35; fishRing(S.x, S.z, 0.9); }
+          if (o.hb > 1.0) surfWipe(B, n, 'bore', o.hb / 1.6);
+          else if (o.hb > 0.1) { S.pv = 1.0 + 2.8 * o.hb; S.spd *= 0.35; fishRing(S.x, S.z, 0.9); }
         }
       }
     }
@@ -24033,7 +24194,22 @@ function surfTick(B, dt, t) {
     S.shx = F.L.x * sg; S.shz = F.L.z * sg;
     // (trimming along a green face makes speed; the white water just shoves. Each wave breaks and peels at its own
     // pace whatever the period, a shorter one's hurried: you ride it keeping pace with the curl)
-    S.v += ((Rc > I.rw + 1.5 ? 7.0 + 2.2 * (1 - Math.max(0, c)) : 4.6) * swellV() - S.v) * (1 - Math.exp(-dt * 1.5));
+    // Pumping: held, you compress — weight forward, down the face; let go and you extend — weight back, rising up it,
+    // the rail turning the water's flow into speed — then compress again as you come off it. Each one timed about
+    // right (held a little under half a second, a second or so apart) adds to it; on the white water there's little to gain
+    const green = Rc > I.rw + 1.5;
+    if (S.pump && !S.pd) { S.pd = true; S.pt0 = t; }
+    else if (!S.pump && S.pd) {
+      S.pd = false;
+      // (mashed — too short, too quick — they're worth little; the first after a while, most of one)
+      const hold = t - S.pt0, per = t - S.pl, gh = Math.exp(-(((hold - 0.42) / 0.3) ** 2)), gp = per > 2.2 ? 0.75 : Math.exp(-(((per - 0.95) / 0.5) ** 2));
+      const g = gh * (per > 1.4 ? Math.max(0.35, gp) : gp) * (green ? 1 : 0.55);
+      S.pl = t; S.pb = Math.min(1, S.pb + 0.34 * g); S.v += 0.6 * g * swellV();
+      if (g > 0.3) fishRing(S.x - fx * 0.6, S.z - fz * 0.6, 0.45 + 0.3 * g);
+      if (!arsenal.pumpHinted && S.pb > 0.5) { arsenal.pumpHinted = true; flashCustomHint('pumping — compress dropping down the face, extend rising up it, and again: speed to make the section', 3400); }
+    }
+    S.pb *= Math.exp(-dt / 3.0);
+    S.v += ((green ? 7.0 + 2.2 * (1 - Math.max(0, c)) : 4.6) * swellV() * (1 + 0.45 * S.pb) - S.v) * (1 - Math.exp(-dt * (1.5 + 1.2 * S.pb)));
     // along the wave as you angle across it…
     const lx = fx - n.x * c, lz = fz - n.z * c, st = S.v * dt;
     const x0 = S.x, z0 = S.z;
@@ -24045,7 +24221,8 @@ function surfTick(B, dt, t) {
     if (wA > 0.05) { const a = Math.max(-2.5, Math.min(2.5, 1.3 * (3.0 - Tb.k))) * wA * dt; surfMove(B, F, S, S.shx * a, S.shz * a); }
     // …and held on its face ahead of the crest: low on it heading straight in, high angling along it; deep in the tube
     const fT = 0.8 + 2.3 * Math.max(0, c), fB = Tb.ok ? Tb.xa + 0.4 * (Tb.xt - Tb.xa) : fT;   // (in the tube: low in its hollow, where its roof is highest over you)
-    S.f += (fT + (fB - fT) * S.tk - S.f) * (1 - Math.exp(-dt * 2));
+    const fP = (0.85 * S.pc - 0.4 * S.pb * (1 - S.pc)) * (1 - 0.7 * S.tk);                   // (pumping: down the face, and up it)
+    S.f += (Math.max(0.55, fT + fP) + (fB - fT) * S.tk - S.f) * (1 - Math.exp(-dt * (2 + 2 * S.pb)));
     const I2 = surfIsle(F, S.x, S.z, _sfK), p2 = surfPhase(I2.m, t), w2 = Math.floor(p2), Rc2 = surfCrest(I2.rw, p2 - w2);
     const off = Math.max(-14 * dt, Math.min(14 * dt, I2.R - (Rc2 - S.f)));
     surfMove(B, F, S, n.x * off, n.z * off);
@@ -24062,7 +24239,7 @@ function surfTick(B, dt, t) {
       else if (S.tk < 0.25) { if (S.tubeNow > 0.6) surfSpit(B, S); S.tubeNow = 0; }
     }
     if (clamp) surfWipe(B, n, 'clamp', surfFace(I.m, t) / 2.9);
-    else if (w2 !== R.wid || Rc2 < -18 || I2.D < 1.5) surfEnd(B, 'done');   // (the white water carries you on into the lagoon till it's spent)
+    else if (w2 !== R.wid || Rc2 < BORE_IN[1] - 10 || I2.D < 1.5) surfEnd(B, 'done');   // (the white water carries you on into the lagoon till it's spent)
     else if (I2.ch > 0.65) surfEnd(B, 'pass');
     else if (S.hitBoat) surfEnd(B, 'boat');
     else if (thr < -0.5 || S.kick > 0.35) surfEnd(B, 'kick');
@@ -24073,9 +24250,19 @@ function surfTick(B, dt, t) {
     S.wt += dt;
     const v = W.v0 * Math.exp(-S.wt / (0.45 * W.T));
     surfMove(B, F, S, S.nx * v * dt, S.nz * v * dt);
-    if (S.wt >= W.T && !W.up) { W.up = true; surfSurface(B, S, W); }
-    if (S.wt >= W.T + (W.duck ? 0.12 : 0.9)) { S.mode = 'paddle'; if (!W.duck) S.spd = 0; S.wp = null; }
+    // ducked under, a wave reaching you goes over (or, wrong way round or too big, has you anyway: surfDuckThru)
+    if (W.duck && !W.thru && !W.up && S.wt > 0.06 && wid !== S.wid && I.ch < 0.5 && I.R > BORE_IN[1] && I.R < I.rw + 15 && dR < 6 && dR > -3) {
+      const o = surfHitBy(F, I, t, dR, Rc - I.rw, surfFace(I.m, t) / 2.9);
+      if (o.lip || dR < 1.4) { S.wid = wid; surfDuckThru(B, S, n, o, fx * n.x + fz * n.z); }
+    }
+    const W2 = S.wp;                                           // (a new one, if it had you after all)
+    if (S.wt >= W2.T && !W2.up) { W2.up = true; surfSurface(B, S, W2); }
+    if (S.wt >= W2.T + (W2.duck ? 0.12 : 0.9)) { S.mode = 'paddle'; if (!W2.duck) S.spd = 0; S.wp = null; S.idle = 0; }
   }
+  // (compressed while the pump's held, riding; easing out of it otherwise)
+  S.pc += ((S.mode === 'ride' && S.pump ? 1 : 0) - S.pc) * (1 - Math.exp(-dt * (S.pump ? 7 : 5)));
+  if (S.mode !== 'ride') { S.pb = 0; S.pd = false; }
+  if (S.mode !== 'paddle') { S.sit = 0; S.sat = false; }
   if (S.mode !== 'ride') S.lean *= Math.exp(-dt * 4);
   // the white water's shove
   if (S.pv > 0.02) { surfMove(B, F, S, n.x * S.pv * dt, n.z * S.pv * dt); S.pv *= Math.exp(-dt * 2.5); }
@@ -24089,8 +24276,14 @@ function surfTick(B, dt, t) {
   const hs = surfH(F, S.x + rx * 0.3, S.z + rz * 0.3, t), hp = surfH(F, S.x - rx * 0.3, S.z - rz * 0.3, t);
   // (on a face that curves up, like a barrel's, its rails and ends would dip under: it rides up on the water there)
   const conc = Math.max(0, (hs + hp) / 2 - hb, (hn + ht) / 2 - hb);
-  let bx = S.x, by = (2 * hb + hn + ht) / 4 + conc + 0.02 * e - 0.012 * (1 - e) + 0.008 * Math.sin(t * 1.7), bz = S.z, br = -Math.atan2(hs - hp, 0.6) + S.lean, bp = Math.atan2(hn - ht, 2);
-  if (S.mode === 'wipe' && !S.wp.duck) {
+  // (sitting up on it, its tail sinks under you and its nose lifts; compressing, your weight's forward on it)
+  const sk = S.sit * S.sit * (3 - 2 * S.sit);
+  let bx = S.x, by = (2 * hb + hn + ht) / 4 + conc + 0.02 * e - 0.012 * (1 - e) - 0.035 * sk + 0.008 * Math.sin(t * 1.7), bz = S.z, br = -Math.atan2(hs - hp, 0.6) + S.lean, bp = Math.atan2(hn - ht, 2) + 0.1 * sk - 0.05 * S.pc * e;
+  if (S.mode === 'wipe' && S.wp.duck) {
+    // duck diving: its nose pushed under first, then all of it, and up again behind
+    const W = S.wp, d = swellSm(0, 0.28, S.wt) * (1 - swellSm(W.T - 0.25, W.T + 0.1, S.wt));
+    by -= 0.5 * d; bp -= 0.32 * Math.sin(Math.PI * Math.min(1, S.wt / 0.55)) * (S.wt < 0.55 ? 1 : 0) - 0.12 * swellSm(W.T - 0.3, W.T + 0.1, S.wt) * (1 - swellSm(W.T + 0.1, W.T + 0.3, S.wt));
+  } else if (S.mode === 'wipe') {
     // over the falls the board's torn away, cartwheeling in the white water, and the leash hauls it back
     const w = Math.min(1, S.wt / (S.wp.T + 0.9)), j = Math.sin(w * Math.PI);
     bx += (n.x * 2.6 + rx * 0.7) * j; bz += (n.z * 2.6 + rz * 0.7) * j; by += 0.75 * j * (1 - 0.5 * w); br += 2 * Math.PI * w; bp += 0.9 * j;
@@ -24098,10 +24291,12 @@ function surfTick(B, dt, t) {
   _sfE.set(br, S.a + Math.PI / 2, bp);
   _sfQ.setFromEuler(_sfE);
   S.M.compose(_sfB.set(bx, by, bz), _sfQ, _sfS);
-  // your eyes: low over the board's middle paddling, up over its tail standing (in the water, tumbling)
-  const eu = SURF_EYE.uLie + (SURF_EYE.uStand - SURF_EYE.uLie) * e;
+  // your eyes: low over the board's middle paddling, up over its tail standing (in the water, tumbling); sitting up,
+  // up over its back half, the nose out ahead
+  const eu = SURF_EYE.uLie + (SURF_EYE.uSit - SURF_EYE.uLie) * sk + (SURF_EYE.uStand - SURF_EYE.uLie) * e;
   const ex = S.x + fx * eu, ez = S.z + fz * eu, hE = surfH(F, ex, ez, t);
-  const ty = hE + (S.mode === 'wipe' ? 0.3 : SURF_EYE.lie + (SURF_EYE.stand - SURF_EYE.lie - 0.55 * S.tk) * e)   // (crouched in the tube)
+  const ty = hE + (S.mode === 'wipe' ? 0.3 : SURF_EYE.lie + (SURF_EYE.sit - SURF_EYE.lie) * sk
+      + (SURF_EYE.stand - SURF_EYE.lie - Math.min(0.75, 0.55 * S.tk + 0.36 * S.pc)) * e)   // (crouched in the tube; compressed, pumping)
     + 0.014 * (S.pw || 0) * (1 - e) * (surfPull(S.st % 1) + surfPull((S.st + 0.5) % 1)) + 0.012 * Math.sin(t * 1.4);
   if (S.ey == null) S.ey = ty;
   S.ey += (ty - S.ey) * Math.min(1, dt * 12);
@@ -24119,15 +24314,33 @@ function surfTick(B, dt, t) {
     // through the last of it, and out
     const W = S.wp, u = Math.min(1, S.wt / W.T);
     roll += W.sg * 2 * Math.PI * W.turns * (1 - Math.exp(-3.4 * u)) / (1 - Math.exp(-3.4));
-    dp = W.duck ? -0.3 * Math.sin(Math.PI * u) : -0.5 * Math.sin(3 * Math.PI * u) * (1 - u);
-    dep = u < 1 ? W.dmax * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 0.7) : -0.3 * (1 - Math.exp(-(S.wt - W.T) / 0.1));
-    surfUnder(dep, roll, 0.12 + 0.88 * Math.exp(-S.wt / 0.9), dt, t);
+    if (W.duck) {
+      // (down nose first, held under while it goes over, and up behind it: by the clock, so a wave going over and
+      // keeping you down longer doesn't jolt it; the water clear, but for the foam going over)
+      const dn = swellSm(0, 0.3, S.wt), upk = swellSm(W.T - 0.3, W.T, S.wt);
+      dp = -0.3 * Math.sin(Math.PI * Math.min(1, S.wt / 0.6)) * (S.wt < 0.6 ? 1 : 0) + 0.16 * Math.sin(Math.PI * Math.min(1, Math.max(0, (S.wt - W.T + 0.35) / 0.5)));
+      dep = S.wt < W.T ? W.dmax * dn * (1 - upk) + 0.05 * dn * (1 - upk) * Math.sin(S.wt * 5) : -0.3 * (1 - Math.exp(-(S.wt - W.T) / 0.1));
+      surfUnder(dep, roll, W.thru ? 0.1 + 0.9 * Math.exp(-(S.wt - W.tt) / 0.6) : 0.06, dt, t);
+    } else {
+      dp = -0.5 * Math.sin(3 * Math.PI * u) * (1 - u);
+      dep = u < 1 ? W.dmax * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 0.7) : -0.3 * (1 - Math.exp(-(S.wt - W.T) / 0.1));
+      surfUnder(dep, roll, 0.12 + 0.88 * Math.exp(-S.wt / 0.9), dt, t);
+    }
   } else if (SURF_UW.on || SURF_UW.muf) surfUnderOff();
+  if (S.mode === 'ride') dp -= 0.07 * S.pc;                 // (weight forward)
+  // (your eyes going down the board as you sit up, and back out ahead as you lie down to paddle; if you look about
+  // meanwhile, that's where you look)
+  if (S.pa != null) {
+    if (touchLook || mouseLook || MOTION.on || S.mode !== 'paddle') S.pa = null;
+    else { lookAdd(0, (S.pa - pitch) * Math.min(1, dt * 2.4)); if (Math.abs(S.pa - pitch) < 0.004) S.pa = null; }
+  }
   roll += motionLook(dt);                                // (the device as your head, where there's one in your hands)
   camera.rotation.set(pitch + dp, yaw, roll);
-  surfArms(arsenal.birds, S, F, t, fx, fz, dt, (S.mode === 'paddle' || S.mode === 'ride') && e < 0.3, e);
+  surfArms(arsenal.birds, S, F, t, fx, fz, dt, e, sk);
+  surfLegs(arsenal.birds, S, F, t, fx, fz, e, sk, by, bp);
+  if (S.lab !== S.mode) { S.lab = S.mode; surfActUI(S); }
   // (lying on it the view opens out a little: your hands are at its edges, as they are at a paddler's)
-  S.fov = FOV + (1 - e) * (camera.aspect < 1 ? 22 : 9);
+  S.fov = FOV + (1 - e) * (camera.aspect < 1 ? 22 : 9 + 9 * sk);   // (sat up, wider again: your legs and hands in it)
   S.hudT -= dt;
   if (S.hudT <= 0) { S.hudT = 0.2; surfHud(B, S, F, I, q, fx * n.x + fz * n.z, t); }
 }
@@ -24156,64 +24369,154 @@ function syncFov() {
   const B = arsenal.boat, S = B && B.surf, f = S && S.fov && arsenal.outside ? S.fov : FOV;
   if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
 }
+// (and its ghost under the sea with it, wherever some of it might be under the water: not stood up riding, where
+// none of you is)
+function surfShow(m, v) { m.visible = v; if (m.userData.uw) { const S = arsenal.boat && arsenal.boat.surf; m.userData.uw.visible = v && !(S && S.mode === 'ride'); } }
 function surfArmsHide(BR) {
   if (!BR || !BR.arms) return;
-  BR.arms.visible = BR.fore.visible = BR.hands[0].visible = BR.hands[1].visible = false;
+  surfShow(BR.arms, false); surfShow(BR.fore, false); surfShow(BR.hands[0], false); surfShow(BR.hands[1], false);
 }
+function surfLegsHide(BR) {
+  if (!BR || !BR.thigh) return;
+  surfShow(BR.thigh, false); surfShow(BR.shin, false); surfShow(BR.feet[0], false); surfShow(BR.feet[1], false);
+}
+// Two bones from a joint at s reaching for w (lengths a, b; w pulled in if it's out of reach), the joint between bent
+// toward p: each bone's frame (along +x from its joint, +y the bend's outer side) into Ma, Mb; the end into o. Leaves
+// the second bone's direction in _saX and the bend's in (o.px, o.py, o.pz)
+const _ikO = { x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0 };
+function surfIK(sx, sy, sz, wx, wy, wz, px, py, pz, a, b, Ma, Mb) {
+  const o = _ikO;
+  let dx = wx - sx, dy = wy - sy, dz = wz - sz, d = Math.hypot(dx, dy, dz);
+  const dm = (a + b) * 0.995;
+  if (d > dm) { const k = dm / d; dx *= k; dy *= k; dz *= k; d = dm; }
+  d = Math.max(d, 0.1);
+  const ux = dx / d, uy = dy / d, uz = dz / d;
+  const pd = px * ux + py * uy + pz * uz;
+  px -= pd * ux; py -= pd * uy; pz -= pd * uz;
+  const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+  const ca = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))), sa = Math.sqrt(1 - ca * ca);
+  const jx = sx + a * (ca * ux + sa * px), jy = sy + a * (ca * uy + sa * py), jz = sz + a * (ca * uz + sa * pz);
+  o.x = sx + dx; o.y = sy + dy; o.z = sz + dz; o.px = px; o.py = py; o.pz = pz;
+  _saX.set(ca * ux + sa * px, ca * uy + sa * py, ca * uz + sa * pz); _saY.set(ca * px - sa * ux, ca * py - sa * uy, ca * pz - sa * uz); _saZ.crossVectors(_saX, _saY);
+  Ma.makeBasis(_saX, _saY, _saZ).setPosition(sx, sy, sz);
+  _saX.set(o.x - jx, o.y - jy, o.z - jz).normalize();
+  _saY.set(px, py, pz).addScaledVector(_saX, -(px * _saX.x + py * _saX.y + pz * _saX.z)).normalize(); _saZ.crossVectors(_saX, _saY);
+  Mb.makeBasis(_saX, _saY, _saZ).setPosition(jx, jy, jz);
+  return o;
+}
+const _saM2 = new THREE.Matrix4();
 // Your arms: a shoulder, an elbow and a wrist each, the wrist following the stroke and the elbow found to suit it (out
 // and high, as a paddler's is), the two arms half a stroke apart and the shoulders rolling with them. Stopping, they
-// ease to rest in the water by the rails, sculling; getting up, the hands go flat on the deck by your chest and push.
-function surfArms(BR, S, F, t, fx, fz, dt, show, e) {
+// ease to rest in the water by the rails, sculling; sat up, leaning on forward, out over the water ahead either side,
+// hands flat, sculling at the top of it; getting up, the hands go flat on the deck by your chest and push. Riding,
+// the leading arm's out ahead of you low, the other back and out, and both go down as you compress
+// (sk: how far you're sat up; e: how far stood up)
+function surfArms(BR, S, F, t, fx, fz, dt, e, sk) {
   if (!BR || !BR.arms) return;
-  if (!show) { surfArmsHide(BR); return; }
-  const rx = -fz, rz = fx, c0 = camera.position, A = SURF_ARM, K = _saK;
+  const ride = S.mode === 'ride' && e > 0.5;
+  if (!ride && !((S.mode === 'paddle' || S.mode === 'ride') && e < 0.3)) { surfArmsHide(BR); return; }
+  const rx = -fz, rz = fx, c0 = camera.position, A = SURF_ARM, K = _saK, pc = S.pc;
   S.pw = (S.pw || 0) + ((S.paddling ? 1 : 0) - (S.pw || 0)) * (1 - Math.exp(-dt * 5));
-  const pw = S.pw, up = swellSm(0, 0.16, e);
+  const pw = S.pw * (1 - 0.8 * sk), up = ride ? 0 : swellSm(0, 0.16, e);
   for (let i = 0; i < 2; i++) {
     const sd = i ? 1 : -1, ph = (S.st + i * 0.5) % 1;
-    const pull = surfPull(ph) * pw, reach = (ph > 0.7 ? swellSm(0.7, 0.98, ph) : 1 - swellSm(0.0, 0.12, ph)) * pw, pb = surfPalmBack(ph) * pw * (1 - up);
-    // the shoulder: reaching forward with the arm, dropping a little as it pulls
-    const fo = -0.06 + 0.05 * reach, sx = c0.x + fx * fo + rx * sd * 0.19, sy = c0.y - 0.24 - 0.025 * pull, sz = c0.z + fz * fo + rz * sd * 0.19;
-    // the wrist: on the stroke, or resting (sculling a little), or flat on the deck pushing up
-    surfStrokeAt(ph, K);
-    let a = 0.27 + 0.03 * Math.sin(t * 1.1 + i * 1.7), o = 0.15, h = -0.03 + 0.02 * Math.sin(t * 1.3 + i * 2.1);
-    a += (K[0] - a) * pw; o += (K[1] - o) * pw; h += (K[2] - h) * pw;
-    a += (-0.02 - a) * up; o += (0.07 - o) * up; h += (0.09 - h) * up;
-    const wx0 = sx + fx * a + rx * sd * o, wz0 = sz + fz * a + rz * sd * o, wy0 = surfH(F, wx0, wz0, t) + h;
-    // the elbow (two bones): out to the side and up, and back a little as it pulls (back and out pushing up)
-    let dx = wx0 - sx, dy = wy0 - sy, dz = wz0 - sz, d = Math.hypot(dx, dy, dz);
-    const dm = (A.a + A.b) * 0.995;
-    if (d > dm) { const k = dm / d; dx *= k; dy *= k; dz *= k; d = dm; }
-    d = Math.max(d, 0.1);
-    const ux = dx / d, uy = dy / d, uz = dz / d;
-    let px = rx * sd * (0.8 - 0.3 * up) - fx * (0.2 * pb + 0.8 * up), py = 0.55 + 0.25 * (1 - pb) - 0.25 * up, pz = rz * sd * (0.8 - 0.3 * up) - fz * (0.2 * pb + 0.8 * up);
-    const pd = px * ux + py * uy + pz * uz;
-    px -= pd * ux; py -= pd * uy; pz -= pd * uz;
-    const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
-    const ca = Math.max(-1, Math.min(1, (A.a * A.a + d * d - A.b * A.b) / (2 * A.a * d))), sa = Math.sqrt(1 - ca * ca);
-    const ex = sx + A.a * (ca * ux + sa * px), ey = sy + A.a * (ca * uy + sa * py), ez = sz + A.a * (ca * uz + sa * pz);
-    const wx = sx + dx, wy = sy + dy, wz = sz + dz;
+    let sx, sy, sz, wx0, wy0, wz0, px, py, pz, pb = 0;
+    if (ride) {
+      sx = c0.x - fx * 0.06 + rx * sd * 0.19; sy = c0.y - 0.24; sz = c0.z - fz * 0.06 + rz * sd * 0.19;
+      const a = i ? -0.04 + 0.04 * pc : 0.52 - 0.05 * pc, o = (i ? 0.44 : 0.1) * sd + 0.5 * S.lean;
+      const h = (i ? -0.27 - 0.12 * pc : -0.12 - 0.24 * pc) + 0.025 * Math.sin(t * 0.9 + i * 2);
+      wx0 = sx + fx * a + rx * o; wy0 = sy + h; wz0 = sz + fz * a + rz * o;
+      px = rx * sd * 0.55 - fx * 0.2; py = -0.75; pz = rz * sd * 0.55 - fz * 0.2;
+    } else {
+      const pull = surfPull(ph) * pw, reach = (ph > 0.7 ? swellSm(0.7, 0.98, ph) : 1 - swellSm(0.0, 0.12, ph)) * pw;
+      pb = surfPalmBack(ph) * pw * (1 - up);
+      // the shoulder: reaching forward with the arm, dropping a little as it pulls (sat up, leaning on forward)
+      const fo = -0.06 + 0.05 * reach + 0.14 * sk;
+      sx = c0.x + fx * fo + rx * sd * 0.19; sy = c0.y - 0.24 - 0.025 * pull + 0.04 * sk; sz = c0.z + fz * fo + rz * sd * 0.19;
+      // the wrist: on the stroke, or resting (sculling a little), or flat on the deck pushing up
+      surfStrokeAt(ph, K);
+      const sc = Math.sin(t * 1.5 + i * 2.4);
+      let a = 0.27 + 0.03 * Math.sin(t * 1.1 + i * 1.7), o = 0.15, h = -0.03 + 0.02 * Math.sin(t * 1.3 + i * 2.1);
+      a += (0.42 + 0.05 * sc - a) * sk; o += (0.3 + 0.03 * sc - o) * sk; h += (0.08 + 0.03 * Math.sin(t * 1.5 + i * 2.4 + 1.3) - h) * sk;
+      a += (K[0] - a) * pw; o += (K[1] - o) * pw; h += (K[2] - h) * pw;
+      a += (-0.02 - a) * up; o += (0.07 - o) * up; h += (0.09 - h) * up;
+      wx0 = sx + fx * a + rx * sd * o; wz0 = sz + fz * a + rz * sd * o; wy0 = surfH(F, wx0, wz0, t) + h;
+      // the elbow: out to the side and up, and back a little as it pulls (back and out pushing up; sat up, out and a
+      // little down)
+      px = rx * sd * (0.8 - 0.3 * up) - fx * (0.2 * pb + 0.8 * up); py = 0.55 + 0.25 * (1 - pb) - 0.25 * up; pz = rz * sd * (0.8 - 0.3 * up) - fz * (0.2 * pb + 0.8 * up);
+      px += (rx * sd * 0.8 - px) * sk; py += (-0.25 - py) * sk; pz += (rz * sd * 0.8 - pz) * sk;
+    }
     // the upper arm, the forearm…
-    _saX.set(ca * ux + sa * px, ca * uy + sa * py, ca * uz + sa * pz); _saY.set(ca * px - sa * ux, ca * py - sa * uy, ca * pz - sa * uz); _saZ.crossVectors(_saX, _saY);
-    BR.arms.setMatrixAt(i, _saM.makeBasis(_saX, _saY, _saZ).setPosition(sx, sy, sz));
-    _saX.set(wx - ex, wy - ey, wz - ez).normalize();
-    _saY.set(px, py, pz).addScaledVector(_saX, -(px * _saX.x + py * _saX.y + pz * _saX.z)).normalize(); _saZ.crossVectors(_saX, _saY);
-    BR.fore.setMatrixAt(i, _saM.makeBasis(_saX, _saY, _saZ).setPosition(ex, ey, ez));
+    const w = surfIK(sx, sy, sz, wx0, wy0, wz0, px, py, pz, A.a, A.b, _saM, _saM2);
+    BR.arms.setMatrixAt(i, _saM); BR.fore.setMatrixAt(i, _saM2);
     // …and the hand: fingers on from the forearm, bent down into the pull with the palm turned back against the water;
-    // flat, fingers forward, pushing up
+    // flat, fingers forward, pushing up; flat over the water, sat up or riding
+    const fl = Math.max(up, sk * (1 - pw), ride ? 1 : 0);
     _saX.y -= 0.55 * pb;
-    _saX.x += (fx - _saX.x) * up; _saX.y += (0 - _saX.y) * up; _saX.z += (fz - _saX.z) * up; _saX.normalize();
+    _saX.x += (fx - _saX.x) * up; _saX.y += (0 - _saX.y) * fl; _saX.z += (fz - _saX.z) * up; _saX.normalize();
     _saY.set(fx * pb, 1 - pb, fz * pb);
     _saY.addScaledVector(_saX, -_saY.dot(_saX)).normalize(); _saZ.crossVectors(_saX, _saY);
     const Hm = BR.hands[i];
-    Hm.setMatrixAt(0, _saM.makeBasis(_saX, _saY, _saZ).setPosition(wx, wy, wz));
-    Hm.instanceMatrix.needsUpdate = true; Hm.visible = true;
+    Hm.setMatrixAt(0, _saM.makeBasis(_saX, _saY, _saZ).setPosition(w.x, w.y, w.z));
+    Hm.instanceMatrix.needsUpdate = true; surfShow(Hm, true);
     // a hand going in
     const cyc = Math.floor(S.st + i * 0.5);
-    if (cyc !== S.splash[i]) { S.splash[i] = cyc; if (pw > 0.6) fishRing(wx + _saX.x * 0.12, wz + _saX.z * 0.12, 0.22); }
+    if (cyc !== S.splash[i]) { S.splash[i] = cyc; if (pw > 0.6) fishRing(w.x + _saX.x * 0.12, w.z + _saX.z * 0.12, 0.22); }
   }
   BR.arms.instanceMatrix.needsUpdate = BR.fore.instanceMatrix.needsUpdate = true;
-  BR.arms.visible = BR.fore.visible = true;
+  surfShow(BR.arms, true); surfShow(BR.fore, true);
+}
+// Your legs. Sat up astride the board, they're down in the water either side of it, out ahead a little, feet just under
+// the surface and kicking slowly (seen down through the water: the ghosts drawn under the sea, BR.*.userData.uw).
+// Riding, your feet are on it — the front one ahead of you across the stringer, angled to the nose, the back one on
+// the tail — and your knees bend as you compress. Lying down to paddle, they're out behind you and out of sight.
+// (by, bp: the board's height and pitch, under your feet)
+function surfLegs(BR, S, F, t, fx, fz, e, sk, by, bp) {
+  if (!BR || !BR.thigh) return;
+  const ride = S.mode === 'ride' && e > 0.5;
+  if (!ride && !(S.mode === 'paddle' && sk > 0.02)) { surfLegsHide(BR); return; }
+  const rx = -fz, rz = fx, c0 = camera.position, L = SURF_LEG;
+  const eu = ride ? SURF_EYE.uStand : SURF_EYE.uSit;
+  for (let i = 0; i < 2; i++) {
+    const sd = i ? 1 : -1;
+    let hx, hy, hz, ax, ay, az, px, py, pz, X0, X1, X2, Y0, Y1, Y2;
+    if (ride) {
+      // (stood as a regular foot: the left foot forward)
+      const front = !i, uf = (front ? 0.34 : -0.3) + 0.03 * S.pc * (front ? 1 : -1), ho = front ? 0.1 : -0.1;
+      hx = c0.x + fx * ho + rx * sd * 0.05; hy = c0.y - 0.72 + 0.04 * S.pc; hz = c0.z + fz * ho + rz * sd * 0.05;
+      const fu = eu + uf, vv = front ? 0.03 : -0.01;
+      ax = S.x + fx * fu + rx * vv; az = S.z + fz * fu + rz * vv; ay = by + 0.075 + bp * fu + 0.06;
+      // (the knees over the toes: the front one toward the nose, the back one in toward it)
+      const kf = front ? 0.75 : 0.45, kr = front ? 0.6 : 0.75;
+      px = rx * kr + fx * kf; py = 0.1; pz = rz * kr + fz * kf;
+      // (the foot flat on the deck, across the board, the front one turned toward the nose)
+      const k = front ? 0.5 : 0.12, l = Math.hypot(1, k);
+      X0 = (rx + fx * k) / l; X1 = 0; X2 = (rz + fz * k) / l; Y0 = 0; Y1 = 1; Y2 = 0;
+    } else {
+      // (hips on the deck either side of the stringer; feet out ahead in the water by the rails, kicking slowly)
+      const ph = t * 1.25 + i * 2.6, kk = Math.sin(ph);
+      hx = c0.x - fx * 0.02 + rx * sd * 0.11; hy = c0.y - 0.66; hz = c0.z - fz * 0.02 + rz * sd * 0.11;
+      const fa = 0.84 + 0.04 * Math.cos(ph), fo = 0.38 + 0.02 * Math.sin(ph * 0.7 + 1);
+      ax = c0.x + fx * fa + rx * sd * fo; az = c0.z + fz * fa + rz * sd * fo;
+      ay = surfH(F, ax, az, t) - 0.14 + 0.075 * kk;
+      ay += (hy - 0.15 - ay) * (1 - sk);                    // (sitting up: drawn up out of the water from under you)
+      // (nearly straight, the knees just at the water, turned out a little)
+      px = rx * sd * 0.8; py = 0.6; pz = rz * sd * 0.8;
+      // (the foot relaxed, toes on from the shin and up a little, out a little; lifting as it kicks up)
+      X0 = fx * 0.85 + rx * sd * 0.2; X1 = 0.1 + 0.2 * kk; X2 = fz * 0.85 + rz * sd * 0.2;
+      const l = Math.hypot(X0, X1, X2); X0 /= l; X1 /= l; X2 /= l;
+      Y0 = -fx * 0.4; Y1 = 1; Y2 = -fz * 0.4;
+    }
+    const w = surfIK(hx, hy, hz, ax, ay, az, px, py, pz, L.a, L.b, _saM, _saM2);
+    BR.thigh.setMatrixAt(i, _saM); BR.shin.setMatrixAt(i, _saM2);
+    _saX.set(X0, X1, X2);
+    _saY.set(Y0, Y1, Y2).addScaledVector(_saX, -(Y0 * X0 + Y1 * X1 + Y2 * X2)).normalize(); _saZ.crossVectors(_saX, _saY);
+    const Fm = BR.feet[i];
+    Fm.setMatrixAt(0, _saM.makeBasis(_saX, _saY, _saZ).setPosition(w.x, w.y, w.z));
+    Fm.instanceMatrix.needsUpdate = true; surfShow(Fm, true);
+  }
+  BR.thigh.instanceMatrix.needsUpdate = BR.shin.instanceMatrix.needsUpdate = true;
+  surfShow(BR.thigh, true); surfShow(BR.shin, true);
 }
 // the board: under you, under your arm, or on the net
 function surfPose(B, BR) {
@@ -24228,21 +24531,23 @@ function surfPose(B, BR) {
   } else bd.matrix.copy(_bM).multiply(_sfT.makeTranslation(SURF_RACK.u, SURF_RACK.y, SURF_RACK.v));
   bd.matrixWorldNeedsUpdate = true;
   bd.visible = true;
-  if (!B.surf) surfArmsHide(BR);
+  if (!B.surf) { surfArmsHide(BR); surfLegsHide(BR); }
 }
 // the line up top: where the surf is, how long till the next one and how big, when to go; riding, how fast
 function surfHud(B, S, F, I, q, facing, t) {
   const el = document.getElementById('surf-hud');
   if (!el) return;
-  let txt, go = false;
+  let txt, go = false, duck = false;
   const next = () => { const qs = swellG() * (I.rw + 14 - I.R) / (I.rw + 26); return SWELL.T * ((((qs - q) % 1) + 1) % 1); };
   if (S.mode === 'ride') {
     // which way the open face lies (the break peels the other way): ▶ turns you right
     const fx = -Math.sin(S.a), fz = -Math.cos(S.a), side = (-fz * S.shx + fx * S.shz) > 0 ? '▶' : '◀';
     if (S.tk > 0.5) { go = true; txt = 'in the barrel! ' + S.tubeNow.toFixed(1) + ' s'; }
     else txt = 'riding — ' + Math.round((S.vt || 0) * 3.6) + ' km/h · ' + (t - S.ride.t0).toFixed(1) + ' s'
-      + (facing > 0.75 && t - S.ride.t0 < 3.5 ? (surfBrlK(I.m) > 0.4 && S.ride.green ? ' · barrelling: angle ' + side + ' under the lip' : ' · angle ' + side + ' along the face') : '');
-  } else if (S.mode === 'wipe') txt = S.wp && S.wp.up ? 'up for air' : S.why === 'duck' ? 'under it…' : S.why === 'clamp' ? 'clamped! — held under' : S.why === 'lip' ? 'the lip! — held under' : S.why === 'bore' ? 'rolled — held under' : 'over the falls! — held under';
+      + (facing > 0.75 && t - S.ride.t0 < 3.5 ? (surfBrlK(I.m) > 0.4 && S.ride.green ? ' · barrelling: angle ' + side + ' under the lip' : ' · angle ' + side + ' along the face')
+        : S.pb > 0.15 ? ' · pumping ' + '▮▮▮▮▮'.slice(0, Math.ceil(S.pb * 5)) : t - S.ride.t0 < 6 ? ' · pump for speed' : '');
+  } else if (S.mode === 'wipe') txt = S.wp && S.wp.up ? (S.wp.duck ? (S.wp.thru ? 'through — and up behind it' : 'up') : 'up for air')
+    : S.why === 'duck' ? (S.wp && S.wp.thru ? 'under it — and it goes over…' : 'duck diving…') : S.why === 'clamp' ? 'clamped! — held under' : S.why === 'lip' ? 'the lip! — held under' : S.why === 'bore' ? 'rolled — held under' : 'over the falls! — held under';
   else if (S.go && S.go.boat) txt = 'paddling back to the boat — ' + Math.round(S.go.d) + ' m';
   else if (I.ch >= 0.5 && I.R > -12) txt = 'in the pass — the surf breaks on the reef either side of it';
   else if (I.R >= I.rw + 5 && I.R < I.rw + 14) {
@@ -24263,11 +24568,17 @@ function surfHud(B, S, F, I, q, facing, t) {
       txt = 'in the line-up · next wave in ' + Math.ceil(w) + ' s · ' + surfSizeWord(surfFace(I.m, t + w)) + ' · ' + tail;
     }
   } else if (I.R >= I.rw + 14 && I.R < I.rw + 40) txt = 'too far out — come in a little, to just past where they break';
-  else if (I.R > I.rw + 0.5 && I.R < I.rw + 15) txt = 'in the impact zone — out past the white water, quick';
-  else if (I.R > -6 && I.R <= I.rw + 0.5) {
+  else if (I.R > I.rw + 0.5 && I.R < I.rw + 15) {
+    // (where it's breaking on you: the call to go under comes as it's a second off — under for about a second, it goes
+    // over while you're down)
+    const w = surfHitIn(I, q);
+    if (w < 1.05 && w > 0.06) { go = duck = true; txt = facing > 0.15 ? 'it\'s breaking on you — turn into it and duck dive!' : 'breaking on you — duck dive now!'; }
+    else txt = 'in the impact zone — out past the white water, quick · duck dive each one as it reaches you';
+  } else if (I.R > BORE_IN[1] + 2 && I.R <= I.rw + 0.5) {
     const w = next();
     if (w < 1.4 && facing > 0.3) { go = true; txt = 'white water coming — paddle ▲ to ride it in'; }
-    else txt = 'inside, on the reef — take the white water in, or paddle out past the break';
+    else if (I.R > -4) { const wh = surfHitIn(I, q); if (wh < 1.05 && wh > 0.06) { go = duck = true; txt = 'white water — duck dive now!'; } }
+    if (!txt) txt = 'inside, on the reef — take the white water in, or paddle out past the break, ducking under it';
   } else {
     const P = surfPeaks(F);
     let best = null, bd = 1e9;
@@ -24277,6 +24588,8 @@ function surfHud(B, S, F, I, q, facing, t) {
   if (el.textContent !== txt) el.textContent = txt;
   el.classList.toggle('go', go);
   el.classList.add('show');
+  const ab = document.getElementById('surf-act');
+  if (ab) ab.classList.toggle('hot', duck && S.mode === 'paddle');
 }
 function surfHudHide() { const el = document.getElementById('surf-hud'); if (el) el.classList.remove('show', 'go'); }
 
@@ -25999,7 +26312,7 @@ const BEACH_HOLE_FRAG = [
   // in across the flat to die in the lagoon; between sets the flat stays
   // streaked with old foam. None in the pass. Far off, where a few metres of
   // water fall inside one pixel, the bands widen so they never flicker.
-  '      if ( rR > ' + (BORE_IN[0] - 2).toFixed(1) + ' && rR < rw + 26.0 && chan < 0.99 ) {',
+  '      if ( rR > ' + (BORE_FM[0] - 2).toFixed(1) + ' && rR < rw + 26.0 && chan < 0.99 ) {',
   '        float gq = min( uBrlX.w, 1.0 ), Pq = uBrlX.z + gq * Tm, q = fract( Pq );',
   // (how big the wave breaking here is: a set wave white right across, a small one in a lull breaking thin; bigger
   // off the points)
@@ -26024,7 +26337,7 @@ const BEACH_HOLE_FRAG = [
   // sea's own height there): solid at its front, breaking up into patches and lace behind as it thins. The wave this
   // follows (Rc) is the one coming over the reef's edge; well ahead of it, what's there is the one before's: its wall
   // still running in, and the foam it left (xb, kb: from that one's crest, and where that stands; Ew: how big it was)
-  '        float xb = x, kb = k, Ew = Eb, bm = smoothstep( ' + BORE_IN[0].toFixed(1) + ', ' + BORE_IN[1].toFixed(1) + ', rR );',
+  '        float xb = x, kb = k, Ew = Eb, bm = smoothstep( ' + BORE_FM[0].toFixed(1) + ', ' + BORE_FM[1].toFixed(1) + ', rR );',
   '        if ( x < -5.0 ) { float Wv = ( rw + 26.0 ) / gq; xb += Wv; kb -= Wv; Ew = 0.3 + 0.7 * smoothstep( 0.4, 0.95, swSet( Pq - q - 1.0 ) * Fm ); }',
   '        float bh = swBoreH( xb, kb ) * bm, bj = swBoreH( xb + 2.4 * ( nf - 0.5 ) + 0.9 * ( n2 - 0.5 ), kb ) * bm, wall = smoothstep( 0.06, 0.2, bj );',
   '        float lc = 1.0;',
@@ -26037,7 +26350,7 @@ const BEACH_HOLE_FRAG = [
   // Behind the wall the foam it churned up lies on the water where it was made (it doesn't run in with the wave), most
   // where the wall stood highest, and goes slowly: the sheet of it opens into holes, the holes into patches ringed
   // with lace, the patches away to nothing, some seven seconds on (ff: the flat's own drifting streaks of old foam)
-  '        float ff = fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ), age = smoothstep( 1.0, 34.0, xb ), fth = 0.24 + 0.52 * age;',
+  '        float ff = fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ), age = smoothstep( 1.0, 56.0, xb ), fth = 0.24 + 0.52 * age;',
   '        float lie = swBoreK( rR - rw ) * bm * smoothstep( -0.5, 2.5, xb ) * ( 1.0 - age ) * ( 1.0 - smoothstep( rw + 2.0, rw + 6.0, rR ) );',
   '        float lf = lie > 0.004 ? max( smoothstep( fth, fth + 0.1, ff ), 0.7 * ( 1.0 - smoothstep( 0.0, 0.03, abs( ff - fth + 0.07 ) ) ) ) * smoothstep( 0.0, 0.12, lie ) * ( 0.55 + 0.45 * ( 1.0 - age ) ) : 0.0;',
   '        float wf = max( cur * Eb, max( max( wall, trail * 0.8 ), lf * 0.9 ) * Ew ) * fade;',
