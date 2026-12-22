@@ -16006,7 +16006,7 @@ const EXT_SUN = { value: new THREE.Vector3(0.3, 0.5, -0.8) };
 const EXT_COMIC = { value: 0 };
 const _extGlow = { value: 0 };   // the weather crab's glow, breathing (EXT_FRAG: a vertex colour past 4 is a light)
 const EXT_VERT = `
-  uniform float uComic; uniform vec3 uSun;
+  uniform float uComic; uniform vec3 uSun; uniform float uWeather;
   varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying float vDist; varying vec3 vWp;
   varying vec3 vFogT; varying vec3 vFogA; varying float vSk;
 ${ATMO_GLSL}
@@ -16023,6 +16023,13 @@ ${ATMO_GLSL}
       vCol = vec3( 1.0 );
     #endif
     vec4 wp = modelMatrix * vec4( p, 1.0 );
+    if ( uWeather < 0.0 ) {
+      // the island's green in the wind (its clock the cloud deck's drift, so it blows as the wind does): the trunks
+      // give a little, the more the higher; the leaves, light and thin, stir on their own
+      float h = clamp( wp.y, 0.0, 22.0 ), lf = step( vCol.r * 1.04, vCol.g ) * min( h * 1.5, 1.0 );
+      vec2 w = uAtmoB.xy * 0.26 + wp.xz * 0.11;
+      wp.xz += ( vec2( sin( w.x + w.y * 0.4 ), sin( w.y * 1.1 - w.x * 0.3 ) ) * 0.0005 * h * h + sin( vec2( w.x * 3.1 + wp.z * 1.9, w.y * 2.7 + wp.x * 2.3 ) + wp.y ) * 0.022 * lf ) * uAtmo.z;
+    }
     vWp = wp.xyz;
     vec4 mv = viewMatrix * wp;
     vDist = length( mv.xyz );
@@ -16056,7 +16063,7 @@ ${ATMO_GLSL}
     float sk = vSk;
     vec3 amb = mix( vec3( 0.5, 0.44, 0.36 ), vec3( 0.52, 0.6, 0.72 ), 0.5 + 0.5 * n.y ) * 0.9 * ( 1.0 + 0.14 * ( 1.0 - sk ) - 0.12 * uAtmo.w );
     vec3 sunC = atmoSunC();
-    vec3 lit = amb + sunC * ndl * 0.85 * sk;
+    vec3 lit = amb + sunC * ndl * 0.85 * sk; float inK = 1.0;
     if ( uInside > 0.5 ) {
       // in the catamaran's saloon: soft daylight from the windows all round, the oil lamp, and the sun where it falls
       // through the glass (traced back out to the windows in her own frame: u forward, v across)
@@ -16075,9 +16082,18 @@ ${ATMO_GLSL}
         sun += ( 1.0 - smoothstep( 0.38, 0.44, h.x ) ) * ( 1.0 - smoothstep( 3.25, 3.31, h.y ) );
       }
       vec3 tl = uLamp - vWp; float dl = length( tl );
-      lit = mix( vec3( 0.44, 0.35, 0.27 ), vec3( 0.58, 0.62, 0.68 ), 0.5 + 0.5 * n.y ) * 0.66
-          + vec3( 1.0, 0.7, 0.4 ) * ( 0.35 + 0.65 * max( dot( n, tl / max( dl, 0.001 ) ), 0.0 ) ) * 0.6 / ( 1.0 + dl * dl * 1.4 ) / max( uExpo.rgb, vec3( 0.25 ) )
-          + sunC * ndl * min( sun, 1.0 ) * 0.95 * sk;
+      // (daylight comes in level through the glass and off the sole and the varnish, warm from below)
+      inK = min( sun, 1.0 );
+      float dy = clamp( ( vWp.y - 1.45 ) / 1.6, 0.0, 1.0 );
+      lit = mix( vec3( 0.66, 0.5, 0.36 ), vec3( 0.68, 0.7, 0.72 ), 0.5 + 0.5 * n.y ) * ( 0.7 + 0.16 * dy )
+          + vec3( 1.0, 0.7, 0.4 ) * ( 0.35 + 0.65 * max( dot( n, tl / max( dl, 0.001 ) ), 0.0 ) ) * 0.72 / ( 1.0 + dl * dl * 1.2 ) / max( uExpo.rgb, vec3( 0.25 ) )
+          + sunC * ndl * inK * 1.05 * sk;
+      // (after dark the lamp and the small lights strung along the grab rails are all there is, and enough: the eye opens up)
+      float nt = 1.0 - smoothstep( 0.25, 0.8, uExpo.g );
+      if ( nt > 0.0 ) {
+        vec2 ds = vec2( abs( m.z ) - 0.9, m.y - 3.2 ); float q = dot( ds, ds );
+        lit += nt * vec3( 1.0, 0.64, 0.34 ) * ( 0.34 / ( 0.55 + q ) * ( 0.65 + 0.35 * n.y * sign( ds.y ) * -1.0 ) + 0.5 / ( 1.0 + dl * dl * 0.45 ) * ( 0.5 + 0.5 * max( dot( n, tl / max( dl, 0.001 ) ), 0.0 ) ) ) / max( uExpo.rgb, vec3( 0.1 ) );
+      }
     }
     if ( uComic > 0.5 ) lit = vec3( ndl > 0.3 ? 1.0 : 0.82 );
     // a colour lifted past 4 is a part that glows (the weather crab): it makes its own light; one lifted past 2 is
@@ -16086,11 +16102,23 @@ ${ATMO_GLSL}
     if ( em ) vc -= 5.0; else if ( gl ) vc -= 2.5;
     vec3 c = diffuse * tx.rgb * vc * lit;
     // (a light keeps its brightness in the dusk and the dark, when the grade takes the daylight down)
-    if ( em ) c = vc * ( 0.8 + 0.45 * uGlow ) / max( uExpo.rgb, vec3( 0.2 ) );
+    if ( em ) c = vc * ( uInside > 0.5 ? 0.95 : 0.8 + 0.45 * uGlow ) / max( uExpo.rgb, vec3( uInside > 0.5 ? 0.09 : 0.2 ) );
     if ( gl ) {
       vec3 vd = normalize( cameraPosition - vWp ), hv = normalize( vd + uSun );
       float sp = pow( max( dot( n, hv ), 0.0 ), 70.0 ), fr = pow( 1.0 - max( dot( n, vd ), 0.0 ), 3.0 );
-      c += sunC * sp * 1.8 * sk + atmoAir() * fr * 0.3 + vc * ( 0.12 + 0.16 * uGlow );
+      c += sunC * sp * 1.8 * sk * inK + atmoAir() * fr * 0.3 + vc * ( 0.12 + 0.16 * uGlow );
+    }
+    if ( uWeather < 0.0 && uComic < 0.5 ) {
+      // the island's green: a leaf with the sun behind it glows yellow-green, and one facing it shines, waxy; the
+      // trunks are fibrous close to
+      float lf = smoothstep( 1.02, 1.3, vc.g / max( vc.r, 0.02 ) );
+      if ( lf > 0.0 ) {
+        vec3 vd = normalize( cameraPosition - vWp );
+        c += sunC * sk * lf * ( vc * vec3( 1.5, 1.3, 0.5 ) * 0.62 * max( -dot( n, uSun ), 0.0 ) + 0.09 * pow( max( dot( n, normalize( vd + uSun ) ), 0.0 ), 14.0 ) );
+      } else if ( vDist < 40.0 ) {
+        float hz = vWp.x + vWp.z;
+        c *= 1.0 + ( 0.42 * vn2( vec2( hz * 13.0, vWp.y * 2.2 ) ) + 0.24 * vn2( vec2( hz * 3.0, vWp.y * 9.0 ) ) - 0.33 ) * ( 1.0 - vDist * 0.025 );
+      }
     }
     // snow lying on whatever faces the sky out of doors (not on the wet and glossy, nor on a light)
     if ( uAtmoC.z > 0.0 && uInside < 0.5 && !em && !gl )
@@ -17147,27 +17175,118 @@ function tikiRand(seed) {
   let s = seed | 0;
   return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+/* What she's made of, up close: one texture of strips, each running (and repeating) along its length — varnished wood,
+   weathered deck teak, canvas, painted planking, non-skid, rope — and a plain white one for everything else. A colour
+   with a `k` naming its strip gets it laid on by the builder along the grain of each part (its longest edge), at its
+   true size, starting somewhere of its own; the strips multiply the colour, so it's all still one mesh and one draw.
+   per: what its length stands for (m); ac: what its height does; g: makes up for the strip being darker than white.
+   Painted as she's being built, a strip at a time (tikiSkinJob). */
+const TSK = { W: 512, H: 1024, plain: { y: 0, h: 24 },
+  wood: { y: 32, h: 256, per: 1.6, ac: 0.5, g: 1.2 }, teak: { y: 296, h: 128, per: 1.7, ac: 0.24, g: 1.2 },
+  cloth: { y: 432, h: 192, per: 0.9, ac: 0.36, g: 1.14 }, paint: { y: 632, h: 256, per: 3.2, ac: 1.15, g: 1.06 },
+  grit: { y: 896, h: 64, per: 1.0, ac: 0.12, g: 1.12 }, rope: { y: 968, h: 48, per: 0.3, ac: 0.1, g: 1.25 } };
+for (const k in TSK) if (TSK[k].h) { TSK[k].v0 = (TSK[k].y + 2) / TSK.H; TSK[k].vh = (TSK[k].h - 4) / TSK.H; }
+const tk = (c, k) => { const o = [c[0], c[1], c[2]]; o.k = k; return o; };
+let _tikiTex = null;
+function tikiTex() {
+  if (!_tikiTex) {
+    _tikiTex = new THREE.DataTexture(new Uint8Array(TSK.W * TSK.H * 4).fill(255), TSK.W, TSK.H, THREE.RGBAFormat);
+    _tikiTex.wrapS = THREE.RepeatWrapping; _tikiTex.magFilter = THREE.LinearFilter; _tikiTex.minFilter = THREE.LinearMipmapLinearFilter;
+    _tikiTex.generateMipmaps = true;
+  }
+  return _tikiTex;
+}
+function* tikiSkinJob() {
+  const T = tikiTex();
+  if (T.done) return;
+  const D = T.image.data, W = TSK.W, Z = new Float32Array(4096), R = tikiRand(77);
+  for (let i = 0; i < 4096; i++) Z[i] = R();
+  // smooth noise, repeating every P across
+  const nz = (u, v, P) => { const a = Math.floor(u), b = Math.floor(v), i = ((a % P) + P) % P, k = (i + 1) % P, j = (b & 63) << 6, l = ((b + 1) & 63) << 6; let f = u - a, g = v - b; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const p = Z[i + j], q = Z[i + l]; return p + (Z[k + j] - p) * f + (q + (Z[k + l] - q) * f - p - (Z[k + j] - p) * f) * g; };
+  const strip = function* (S, f) {
+    const c = [0, 0, 0];
+    for (let y = 0; y < S.h; y++) {
+      let o = (S.y + y) * W * 4;
+      for (let x = 0; x < W; x++, o += 4) { f(x / W, y / S.h, x, y, c); D[o] = c[0] * 255; D[o + 1] = c[1] * 255; D[o + 2] = c[2] * 255; }
+      if (y % 24 === 23) yield;
+    }
+    // (a strip's edges run on a little past it, so that seen small it doesn't pick up its neighbour)
+    for (let k = 1; k <= 4; k++) for (const [a, b] of [[S.y, S.y - k], [S.y + S.h - 1, S.y + S.h - 1 + k]]) if (b >= 0 && b < TSK.H) D.copyWithin(b * W * 4, a * W * 4, (a + 1) * W * 4);
+  };
+  // varnished wood: the year rings cut lengthwise (bold and wavering), fine fibre, dark pores
+  yield* strip(TSK.wood, (u, v, x, y, c) => {
+    const w = nz(u * 3, v * 5, 3) * 2.6 + nz(u * 9, v * 15 + 5, 9) * 0.3, r = 0.5 + 0.5 * Math.sin((v * 12 + w) * 6.283), rg = r * r * (0.35 + 0.65 * nz(u * 4, v * 9 + 50, 4));
+    const fb = nz(u * 13, v * 118, 13), po = nz(u * 41, v * 128 + 9, 41), d = 0.92 - 0.19 * rg - 0.17 * (fb - 0.5) - (po > 0.8 ? (po - 0.8) * 1.1 : 0) + 0.1 * (nz(u * 3, v * 4 + 30, 3) - 0.5);
+    c[0] = Math.min(1, d + 0.03); c[1] = Math.min(1, d * (0.99 - 0.06 * rg)); c[2] = Math.min(1, d * (0.97 - 0.13 * rg)); });
+  // deck teak, silvered by the weather: straight raised grain, checks, a darker stain here and there
+  yield* strip(TSK.teak, (u, v, x, y, c) => {
+    const fb = nz(u * 9, v * 62, 9), f2 = nz(u * 23, v * 64 + 20, 23), w = nz(u * 4, v * 7, 4), r = 0.5 + 0.5 * Math.sin((v * 13 + w * 1.6) * 6.283), st = nz(u * 5, v * 2 + 40, 5);
+    const d = 0.94 - 0.26 * r * r * fb - 0.24 * (f2 - 0.45) - 0.14 * st * st;
+    c[0] = Math.min(1, d); c[1] = Math.min(1, d * 0.99); c[2] = Math.min(1, d * (0.95 + 0.06 * fb)); });
+  // canvas: threads over and under, slubs in them, a little faded unevenly
+  yield* strip(TSK.cloth, (u, v, x, y, c) => {
+    const a = x >> 1, b = y >> 1, ov = (a + b) & 1, s1 = nz(u * 21, b * 0.9, 21), s2 = nz(a * 0.25, v * 12 + 9, 64), m = nz(u * 5, v * 3, 5);
+    const d = 0.9 + (ov ? 0.07 : -0.07) + 0.12 * ((ov ? s1 : s2) - 0.5) + 0.13 * (m - 0.5);
+    c[0] = c[1] = c[2] = Math.min(1, d); });
+  // painted planking (topsides, the pod, the deckhead): seams with a soft shadow, butts, brush marks, a weep below a seam
+  yield* strip(TSK.paint, (u, v, x, y, c) => {
+    const P = 8, pv = v * P, k = Math.floor(pv), f = pv - k, e = Math.min(f, 1 - f) * 32, seam = e < 2.6 ? 1 - e / 2.6 : 0, bu = Math.abs(((u + k * 0.37) % 1) - 0.5) * W, butt = bu < 1.3 ? 1 - bu / 1.3 : 0;
+    const br = nz(u * 7, v * 96, 7), wp = nz(u * 60, v * 3, 60), pt = Z[(k * 37 + (((u + k * 0.37) % 1) < 0.5 ? 0 : 11)) & 4095];
+    const d = 1.0 - 0.24 * seam - 0.16 * butt + (f > 0.1 && f < 0.2 ? 0.02 : 0) - 0.05 * (br - 0.4) - 0.07 * Math.max(0, wp - 0.62) * 2.6 * (1 - f) - 0.05 * pt;
+    c[0] = Math.min(1, d); c[1] = Math.min(1, d * 0.997); c[2] = Math.min(1, d * (0.985 - 0.05 * Math.max(0, wp - 0.6))); });
+  // non-skid: paint with sand in it, scuffed
+  yield* strip(TSK.grit, (u, v, x, y, c) => {
+    const g = Z[(x * 13 + y * 61 + (x * y & 31)) & 4095], m = nz(u * 9, v * 4, 9), d = 0.8 + 0.2 * g + 0.12 * (m - 0.5);
+    c[0] = c[1] = c[2] = Math.min(1, d); });
+  // rope: three strands laid up, the fibres along them
+  yield* strip(TSK.rope, (u, v, x, y, c) => {
+    const s = u * 12 + v * 3, f = s - Math.floor(s), d = 0.5 + 0.48 * Math.pow(Math.sin(f * Math.PI), 0.6) - 0.1 * (nz(x * 0.5 - y * 0.8 + 64, (x + y) * 0.12, 64) - 0.4);
+    c[0] = Math.min(1, d); c[1] = Math.min(1, d * 0.985); c[2] = Math.min(1, d * 0.95); });
+  T.done = true; T.needsUpdate = true;
+}
 // A mesh builder: triangles straight into position / normal / colour arrays.
 // `ao(p, n)` (optional) darkens each corner's colour where it sits.
-function tikiMB(ao) {
+// `skin`: colours with a `k` are laid with that strip of tikiTex.
+function tikiMB(ao, skin) {
   const P = [], N = [], C = [], U = [];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0]; };
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  const put = (p, n, c) => {
-    const k = ao ? ao(p, n) : 1;
-    P.push(p[0], p[1], p[2]); N.push(n[0], n[1], n[2]); C.push(c[0] * k, c[1] * k, c[2] * k); U.push(0.5, 0.5);
+  // (a glossy colour, or one that's a light, is lifted by 2.5 or 5: only what's under that is shaded)
+  const put = (p, n, c, uv) => {
+    const S = uv && TSK[c.k], o = c[0] > 4 ? 5 : c[0] > 2 ? 2.5 : 0, k = (ao && o < 5 ? ao(p, n) : 1) * (S ? S.g : 1);
+    P.push(p[0], p[1], p[2]); N.push(n[0], n[1], n[2]); C.push((c[0] - o) * k + o, (c[1] - o) * k + o, (c[2] - o) * k + o);
+    if (uv) U.push(uv[0], uv[1]); else U.push(0.5, skin ? 0.012 : 0.5);
   };
+  let nth = 0;
+  const rnd = () => { const x = Math.sin(++nth * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  // where a flat face lies on its strip: along its grain (g, or its longest edge), across it scaled down if it's too wide
+  const lay = (k, pts, g, r0) => {
+    const S = TSK[k];
+    if (!g) { let L = -1; for (let i = 0; i < pts.length; i++) { const e = sub(pts[(i + 1) % pts.length], pts[i]), l = dot(e, e); if (l > L) { L = l; g = e; } } g = nrm(g); }
+    let n = [0, 0, 0]; for (let i = 1; i < pts.length - 1; i++) n = add(n, crs(sub(pts[i], pts[0]), sub(pts[i + 1], pts[0])));
+    const a = nrm(crs(nrm(n), g)), q = pts.map(p => dot(p, a)), lo = Math.min(...q), w = (Math.max(...q) - lo) / S.ac, sc = w > 1 ? 1 / w : 1, off = rnd() * Math.max(0, 1 - w), ru = r0 == null ? rnd() : r0;
+    return pts.map((p, i) => [dot(p, g) / S.per + ru, S.v0 + S.vh * (off + (q[i] - lo) / S.ac * sc)]);
+  };
+  const strips = (c) => skin && c.k && TSK[c.k];
   const M = { P, N, C, U, sub, add, mul, dot, crs, nrm, lerp,
     // flat triangle, facing the side its corners run anticlockwise from (both sides with `two`)
-    tri(a, b, c, col, two) {
-      const n = nrm(crs(sub(b, a), sub(c, a)));
-      put(a, n, col); put(b, n, col); put(c, n, col);
-      if (two) { const k = mul(n, -1); put(a, k, col); put(c, k, col); put(b, k, col); }
+    tri(a, b, c, col, two, uv) {
+      const n = nrm(crs(sub(b, a), sub(c, a))), q = uv || (strips(col) ? lay(col.k, [a, b, c]) : []);
+      put(a, n, col, q[0]); put(b, n, col, q[1]); put(c, n, col, q[2]);
+      if (two) { const k = mul(n, -1); put(a, k, col, q[0]); put(c, k, col, q[2]); put(b, k, col, q[1]); }
     },
-    quad(a, b, c, d, col, two) { M.tri(a, b, c, col, two); M.tri(a, c, d, col, two); },
+    quad(a, b, c, d, col, two, g) {
+      const q = strips(col) ? lay(col.k, [a, b, c, d], g) : null;
+      M.tri(a, b, c, col, two, q && [q[0], q[1], q[2]]); M.tri(a, c, d, col, two, q && [q[0], q[2], q[3]]);
+    },
+    // a face with its place on its strip given: along it (in lengths of the strip), across it (0 to 1)
+    quadUV(a, b, c, d, col, uv) {
+      const S = strips(col), q = S && uv.map(e => [e[0], S.v0 + S.vh * Math.min(1, Math.max(0, e[1]))]);
+      M.tri(a, b, c, col, false, q && [q[0], q[1], q[2]]); M.tri(a, c, d, col, false, q && [q[0], q[2], q[3]]);
+    },
     // the same, wound to face away from `ref` (a point inside the solid)
     quadO(a, b, c, d, col, ref) {
       const n = crs(sub(b, a), sub(c, a)), m = mul(add(add(a, b), add(c, d)), 0.25);
@@ -17187,7 +17306,10 @@ function tikiMB(ao) {
       if (dot(n, sub(m, ref)) < 0) M.tri(a, c, b, col); else M.tri(a, b, c, col);
     },
     // smooth triangle: a normal per corner
-    triS(a, b, c, na, nb, nc, col) { put(a, na, col); put(b, nb, col); put(c, nc, col); },
+    triS(a, b, c, na, nb, nc, col, uv) {
+      const q = uv || (strips(col) ? lay(col.k, [a, b, c]) : []);
+      put(a, na, col, q[0]); put(b, nb, col, q[1]); put(c, nc, col, q[2]);
+    },
     // a box: centre o, half-axes ex, ey, ez (right-handed); `skip` names faces to leave off ('-y' …)
     obox(o, ex, ey, ez, col, skip) {
       const F = [['+x', ex, ey, ez], ['-x', mul(ex, -1), ez, ey], ['+y', ey, ez, ex], ['-y', mul(ey, -1), ex, ez], ['+z', ez, ex, ey], ['-z', mul(ez, -1), ey, ex]];
@@ -17216,10 +17338,14 @@ function tikiMB(ao) {
       const ref = Math.abs(ax[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
       const u = nrm(crs(ax, ref)), v = crs(ax, u), ring = [];
       for (let i = 0; i <= seg; i++) { const t = i / seg * Math.PI * 2; ring.push(add(mul(u, Math.cos(t)), mul(v, Math.sin(t)))); }
+      const S = strips(col), u0 = S ? rnd() : 0, u1 = S ? u0 + L / (col.k === 'rope' ? S.per * Math.max(r0, 0.004) / 0.016 : S.per) : 0;
       for (let i = 0; i < seg; i++) {
         const d0 = ring[i], d1 = ring[i + 1];
         const A0 = add(a, mul(d0, r0)), A1 = add(a, mul(d1, r0)), B0 = add(b, mul(d0, r1)), B1 = add(b, mul(d1, r1));
-        M.triS(A0, A1, B1, d0, d1, d1, col); M.triS(A0, B1, B0, d0, d1, d0, col);
+        if (S) {
+          const v0 = S.v0 + S.vh * i / seg, v1 = S.v0 + S.vh * (i + 1) / seg;
+          M.triS(A0, A1, B1, d0, d1, d1, col, [[u0, v0], [u0, v1], [u1, v1]]); M.triS(A0, B1, B0, d0, d1, d0, col, [[u0, v0], [u1, v1], [u1, v0]]);
+        } else { M.triS(A0, A1, B1, d0, d1, d1, col); M.triS(A0, B1, B0, d0, d1, d0, col); }
         if (caps) { M.tri(a, A1, A0, col); M.tri(b, B0, B1, col); }
       }
     },
@@ -17232,8 +17358,11 @@ function tikiMB(ao) {
         return [[o[0] + n[0] * rx, o[1] + n[1] * ry, o[2] + n[2] * rz], nrm([n[0] / rx, n[1] / ry, n[2] / rz])];
       };
       for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-        const a = pt(i, j), b = pt(i, j + 1), c = pt(i + 1, j + 1), d = pt(i + 1, j), cc = col2 && i >= rows / 2 ? col2 : col;
-        M.triS(a[0], b[0], c[0], a[1], b[1], c[1], cc); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], cc);
+        const a = pt(i, j), b = pt(i, j + 1), c = pt(i + 1, j + 1), d = pt(i + 1, j), cc = col2 && i >= rows / 2 ? col2 : col, S = strips(cc);
+        if (S) {
+          const ln = Math.max(1, Math.round(Math.PI * 2 * Math.max(rx, rz) / S.per * 2) / 2), uv = (r, q) => [q / cols * ln, S.v0 + S.vh * r / rows];
+          M.triS(a[0], b[0], c[0], a[1], b[1], c[1], cc, [uv(i, j), uv(i, j + 1), uv(i + 1, j + 1)]); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], cc, [uv(i, j), uv(i + 1, j + 1), uv(i + 1, j)]);
+        } else { M.triS(a[0], b[0], c[0], a[1], b[1], c[1], cc); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], cc); }
       }
     },
     // turned on a lathe about the vertical through o: prof is [[radius, height], …] from the bottom up
@@ -17260,15 +17389,38 @@ function tikiMB(ao) {
         const rd = add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th))), n = add(mul(rd, Math.cos(ph)), mul(A, Math.sin(ph)));
         return [add(add(o, mul(rd, R)), mul(n, r)), n];
       };
+      const S = strips(col), ln = S ? Math.max(1, Math.round(Math.PI * 2 * R / (S.per * r / 0.016))) : 1;
       for (let i = 0; i < seg; i++) for (let j = 0; j < segr; j++) {
         const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1);
-        M.triS(a[0], b[0], c[0], a[1], b[1], c[1], col); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], col);
+        if (S) {
+          const uv = (p, q) => [p / seg * ln, S.v0 + S.vh * q / segr];
+          M.triS(a[0], b[0], c[0], a[1], b[1], c[1], col, [uv(i, j), uv(i + 1, j), uv(i + 1, j + 1)]); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], col, [uv(i, j), uv(i + 1, j + 1), uv(i, j + 1)]);
+        } else { M.triS(a[0], b[0], c[0], a[1], b[1], c[1], col); M.triS(a[0], c[0], d[0], a[1], c[1], d[1], col); }
+      }
+    },
+    // something soft and square-cornered (a cushion): a box, centre o and half-axes ex, ey, ez, blown up a little and
+    // rounded over at its edges, the cloth running round it along ez
+    soft(o, ex, ey, ez, col, nx, ny) {
+      nx = nx || 12; ny = ny || 6;
+      const S = strips(col), L = [Math.hypot(...ex), Math.hypot(...ey), Math.hypot(...ez)], X = [nrm(ex), nrm(ey), nrm(ez)], ru = rnd();
+      const e = (x, k) => Math.sign(x) * Math.pow(Math.abs(x), k), g = [];
+      for (let i = 0; i <= ny; i++) for (let j = 0; j <= nx; j++) {
+        const ph = i / ny * Math.PI, th = j / nx * Math.PI * 2, cz = Math.cos(ph), sz = Math.sin(ph), cx = Math.cos(th), sx = Math.sin(th);
+        const q = [e(cx, 0.36) * e(sz, 0.3), e(sx, 0.55) * e(sz, 0.3), e(cz, 0.24)], m = [e(cx, 1.5) * e(sz, 1.5) / L[0], e(sx, 1.4) * e(sz, 1.5) / L[1], e(cz, 1.7) / L[2]];
+        const p = add(o, add(add(mul(ex, q[0]), mul(ey, q[1])), mul(ez, q[2]))), n = nrm(add(add(mul(X[0], m[0]), mul(X[1], m[1])), mul(X[2], m[2])));
+        g.push([p, n, S ? [ru + q[2] * L[2] / S.per, S.v0 + S.vh * Math.abs(j / nx * 2 - 1)] : null]);
+      }
+      const hand = dot(crs(ex, ey), ez) > 0;
+      for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) {
+        const a = g[i * (nx + 1) + j], b = g[i * (nx + 1) + j + 1], c = g[(i + 1) * (nx + 1) + j + 1], d = g[(i + 1) * (nx + 1) + j];
+        for (const [x, y, z] of hand ? [[a, d, c], [a, c, b]] : [[a, c, d], [a, b, c]]) M.triS(x[0], y[0], z[0], x[1], y[1], z[1], col, S ? [x[2], y[2], z[2]] : undefined);
       }
     },
     // a flat wall from corner o along unit u (length lu) and up unit v (lv), facing u × v,
     // with rectangular openings [u0, u1, v0, v1]; colAt(v0, v1) colours each band
     wall(o, u, v, lu, lv, holes, colAt, breaks) {
       const vs = [0, lv].concat(breaks || []);
+      if (skin) for (let v = TSK.paint.ac; v < lv; v += TSK.paint.ac) vs.push(v);
       for (const h of holes) vs.push(h[2], h[3]);
       const V = [...new Set(vs.filter(x => x >= 0 && x <= lv).map(x => +x.toFixed(5)))].sort((a, b) => a - b);
       const p = (uu, vv) => add(o, add(mul(u, uu), mul(v, vv)));
@@ -17278,7 +17430,22 @@ function tikiMB(ao) {
         const col = colAt(va, vb);
         const hs = holes.filter(h => h[2] <= va + 1e-4 && h[3] >= vb - 1e-4).sort((a, b) => a[0] - b[0]);
         let u0 = 0;
-        const seg = (ua, ub) => { ua = Math.max(0, ua); ub = Math.min(lu, ub); if (ub - ua > 1e-4) M.quad(p(ua, va), p(ub, va), p(ub, vb), p(ua, vb), col); };
+        // (wood: upright boards, each its own shade; paint: planked right across, the seams running on past the openings)
+        const seg = (ua, ub) => {
+          ua = Math.max(0, ua); ub = Math.min(lu, ub);
+          if (ub - ua < 1e-4) return;
+          if (strips(col) && col.k === 'wood') {
+            for (let a = Math.floor(ua / 0.115) * 0.115; a < ub; a += 0.115) {
+              const x0 = Math.max(ua, a), x1 = Math.min(ub, a + 0.108), x2 = Math.min(ub, a + 0.115), f = 0.86 + 0.28 * rnd(), c = [col[0] * f, col[1] * f, col[2] * f];
+              c.k = 'wood';
+              if (x1 > x0) M.quad(p(x0, va), p(x1, va), p(x1, vb), p(x0, vb), c, false, v);
+              if (x2 > Math.max(x0, x1)) M.quad(p(Math.max(x0, x1), va), p(x2, va), p(x2, vb), p(Math.max(x0, x1), vb), [col[0] * 0.3, col[1] * 0.3, col[2] * 0.3]);
+            }
+          } else if (strips(col) && col.k === 'paint') {
+            const S = TSK.paint, nb = Math.floor(va / S.ac + 1e-3), q = [[ua, va], [ub, va], [ub, vb], [ua, vb]];
+            M.quadUV(...q.map(e => p(e[0], e[1])), col, q.map(e => [e[0] / S.per, e[1] / S.ac - nb]));
+          } else M.quad(p(ua, va), p(ub, va), p(ub, vb), p(ua, vb), col);
+        };
         for (const h of hs) { seg(u0, h[0]); u0 = Math.max(u0, h[1]); }
         seg(u0, lu);
       }
@@ -17339,13 +17506,14 @@ function podWalls(inner) {
   ];
 }
 function* tikiGeometryJob(out) {
-  const R = tikiRand(46), M = tikiMB();
-  const jit = (c, k) => { const f = 1 + (R() - 0.5) * k; return [c[0] * f, c[1] * f, c[2] * f]; };
+  yield* tikiSkinJob();
+  const R = tikiRand(46), M = tikiMB(null, true);
+  const jit = (c, k) => { const f = 1 + (R() - 0.5) * k, o = [c[0] * f, c[1] * f, c[2] * f]; o.k = c.k; return o; }, gl = (c) => { const o = crGloss(c); o.k = c.k; return o; };
   const WHITE = [0.93, 0.91, 0.85], AF = [0.4, 0.13, 0.1], BOOT = [0.07, 0.07, 0.08], TEAL = [0.06, 0.31, 0.36], OCHRE = [0.85, 0.58, 0.2];
-  const RUB = [0.48, 0.3, 0.15], DECK = [0.8, 0.74, 0.61], NONSKID = [0.71, 0.65, 0.52], CREAM = [0.91, 0.87, 0.77], WOOD = [0.5, 0.32, 0.17];
-  const ROPE = [0.8, 0.73, 0.57], ROPE2 = [0.66, 0.59, 0.45], DARK = [0.06, 0.07, 0.08], GLASS = [0.09, 0.12, 0.15], METAL = [0.6, 0.6, 0.58];
-  const TAN = [0.72, 0.42, 0.25], TAN2 = [0.66, 0.37, 0.21], SPAR = [0.62, 0.47, 0.29], WIRE = [0.3, 0.31, 0.33], POST = [0.3, 0.19, 0.11];
-  const PAINT = [0.93, 0.89, 0.79], ROOFC = [0.86, 0.84, 0.78];
+  const RUB = tk([0.56, 0.33, 0.15], 'wood'), DECK = tk([0.82, 0.76, 0.63], 'grit'), NONSKID = tk([0.71, 0.65, 0.52], 'grit'), CREAM = [0.93, 0.89, 0.79], WOOD = tk([0.58, 0.34, 0.16], 'wood');
+  const ROPE = tk([0.86, 0.78, 0.6], 'rope'), ROPE2 = tk([0.72, 0.63, 0.47], 'rope'), DARK = [0.06, 0.07, 0.08], GLASS = gl([0.05, 0.08, 0.11]), METAL = [0.6, 0.6, 0.58], BRONZE = gl([0.6, 0.42, 0.17]);
+  const TAN = tk([0.76, 0.42, 0.23], 'cloth'), TAN2 = tk([0.68, 0.35, 0.19], 'cloth'), SPAR = gl(tk([0.66, 0.44, 0.22], 'wood')), WIRE = [0.3, 0.31, 0.33], POST = tk([0.36, 0.21, 0.11], 'wood');
+  const PAINT = tk([0.95, 0.91, 0.81], 'paint'), ROOFC = tk([0.88, 0.86, 0.8], 'grit'), LEAF = [0.16, 0.4, 0.14], LEAF2 = [0.26, 0.52, 0.18], TERRA = [0.72, 0.36, 0.21];
   const HL = 7.0, NS = 48;
   // her lines: half beam at the sheer, sheer and keel heights, all by t = |x| / half length
   const hw = (t) => 0.7 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.4)), 0.6);
@@ -17377,16 +17545,19 @@ function* tikiGeometryJob(out) {
         }
         nor.push(row);
       }
-      const T = (a, b, c, col) => {
-        const A = pos(a[0], a[1]), B = pos(b[0], b[1]), Cc = pos(c[0], c[1]);
-        if (sg > 0) M.triS(A, B, Cc, nor[a[0]][a[1]], nor[b[0]][b[1]], nor[c[0]][c[1]], col);
-        else M.triS(A, Cc, B, nor[a[0]][a[1]], nor[c[0]][c[1]], nor[b[0]][b[1]], col);
+      // (the painted planking runs along her topsides, the grain along the rub rail)
+      const uvH = { w: ([i, r]) => [G[i].x / TSK.paint.per + zc + sg * 0.3, TSK.paint.v0 + TSK.paint.vh * 0.75 * [0, 0.4, 0.75, 1][r - 4]], rub: ([i, r]) => [G[i].x / TSK.wood.per, TSK.wood.v0 + TSK.wood.vh * (0.2 + 0.3 * (r - 8))] };
+      const WH = tk(WHITE, 'paint'); BC.w = WH;
+      const T = (a, b, c, col, q) => {
+        const A = pos(a[0], a[1]), B = pos(b[0], b[1]), Cc = pos(c[0], c[1]), f = uvH[q];
+        if (sg > 0) M.triS(A, B, Cc, nor[a[0]][a[1]], nor[b[0]][b[1]], nor[c[0]][c[1]], col, f && [f(a), f(b), f(c)]);
+        else M.triS(A, Cc, B, nor[a[0]][a[1]], nor[c[0]][c[1]], nor[b[0]][b[1]], col, f && [f(a), f(c), f(b)]);
       };
       for (let i = 0; i < NS; i++) for (let r = 0; r < NR - 1; r++) {
         const b = BAND[r];
         // the sheer band: a run of ochre triangles on teal, Polynesian fashion
         if (b === 'zig') { T([i, r], [i + 1, r], [i + 1, r + 1], OCHRE); T([i, r], [i + 1, r + 1], [i, r + 1], TEAL); }
-        else { T([i, r], [i + 1, r], [i + 1, r + 1], BC[b]); T([i, r], [i + 1, r + 1], [i, r + 1], BC[b]); }
+        else { T([i, r], [i + 1, r], [i + 1, r + 1], BC[b], b); T([i, r], [i + 1, r + 1], [i, r + 1], BC[b], b); }
       }
     }
     yield;
@@ -17408,7 +17579,7 @@ function* tikiGeometryJob(out) {
         return [M.add(M.add(q.c, M.mul(Fd, -a)), M.mul(S, -b)), M.add(M.add(q.c, M.mul(Fd, a)), M.mul(S, -b)),
                 M.add(M.add(q.c, M.mul(Fd, a)), M.mul(S, b)), M.add(M.add(q.c, M.mul(Fd, -a)), M.mul(S, b))];
       });
-      for (let k = 0; k < K; k++) for (let j = 0; j < 4; j++) M.quadO(Q[k][j], Q[k + 1][j], Q[k + 1][(j + 1) % 4], Q[k][(j + 1) % 4], ring[k].c[1] < top - 0.05 ? TEAL : POST, ring[k].c);
+      for (let k = 0; k < K; k++) for (let j = 0; j < 4; j++) M.quadO(Q[k][j], Q[k + 1][j], Q[k + 1][(j + 1) % 4], Q[k][(j + 1) % 4], ring[k].c[1] < top - 0.05 ? TEAL : k % 3 === 1 ? OCHRE : k % 3 === 2 ? TEAL : POST, ring[k].c);
       M.quadO(Q[K][0], Q[K][1], Q[K][2], Q[K][3], POST, ring[K - 1].c);
       const hd = M.add(ring[K].c, [0, 0.07, 0]);
       M.ell(hd, 0.075, 0.11, 0.06, POST, 8, 5);
@@ -17430,7 +17601,7 @@ function* tikiGeometryJob(out) {
           const pc = [xc, yb + 0.55 * h, zc + side * hb + 0.55 * dz], X = [1, 0, 0];
           const q = (a, b, off) => M.add(M.add(M.add(pc, M.mul(X, a)), M.mul(up, b)), M.mul(n, off));
           const inside = M.sub(pc, n);
-          M.quadO(q(-0.19, -0.075, 0.003), q(0.19, -0.075, 0.003), q(0.19, 0.075, 0.003), q(-0.19, 0.075, 0.003), METAL, inside);
+          M.quadO(q(-0.19, -0.075, 0.003), q(0.19, -0.075, 0.003), q(0.19, 0.075, 0.003), q(-0.19, 0.075, 0.003), BRONZE, inside);
           M.quadO(q(-0.16, -0.052, 0.006), q(0.16, -0.052, 0.006), q(0.16, 0.052, 0.006), q(-0.16, 0.052, 0.006), GLASS, inside);
         }
       }
@@ -17470,7 +17641,7 @@ function* tikiGeometryJob(out) {
   // ── the slatted deck, fore and aft, with the pod set down on it; netting between the bows
   const inner = TIKI_HZ - 0.72;
   for (let z = -inner + 0.05; z <= inner - 0.049; z += 0.135) {
-    const col = jit([0.62, 0.47, 0.31], 0.22);
+    const col = jit(tk([0.7, 0.56, 0.4], 'teak'), 0.26);
     const segs = Math.abs(z) < POD.z + 0.06 ? [[-5.09, POD.x0 - 0.02], [POD.x1 + 0.02, 4.49]] : [[-5.09, 4.49]];
     for (const [a, b] of segs) M.box((a + b) / 2, 1.4375, z, b - a, 0.035, 0.1, col, '-y');
   }
@@ -17496,7 +17667,7 @@ function* tikiGeometryJob(out) {
     for (let k = 0; k < NZ; k++) {
       const za = -RZ + 2 * RZ * k / NZ, zb = -RZ + 2 * RZ * (k + 1) / NZ;
       M.quad([rx0, ry(za) + 0.08, za], [rx0, ry(zb) + 0.08, zb], [rx1, ry(zb) + 0.08, zb], [rx1, ry(za) + 0.08, za], ROOFC);
-      M.quad([rx0, ry(za), za], [rx1, ry(za), za], [rx1, ry(zb), zb], [rx0, ry(zb), zb], PAINT);
+      { const v0 = (k % 4) / 4, v1 = v0 + 0.25, P = TSK.paint.per; M.quadUV([rx0, ry(za), za], [rx1, ry(za), za], [rx1, ry(zb), zb], [rx0, ry(zb), zb], PAINT, [[rx0 / P, v0], [rx1 / P, v0], [rx1 / P, v1], [rx0 / P, v1]]); }
       M.quad([rx1, ry(za), za], [rx1, ry(za) + 0.08, za], [rx1, ry(zb) + 0.08, zb], [rx1, ry(zb), zb], WOOD);
       M.quad([rx0, ry(za), za], [rx0, ry(zb), zb], [rx0, ry(zb) + 0.08, zb], [rx0, ry(za) + 0.08, za], WOOD);
     }
@@ -17504,14 +17675,15 @@ function* tikiGeometryJob(out) {
     // the gable ends between the walls and the crowned roof, and a plain sole (the saloon's own covers it once built)
     for (let k = 0; k < NZ; k++) {
       const za = -PZ + 2 * PZ * k / NZ, zb = -PZ + 2 * PZ * (k + 1) / NZ;
-      for (const x of [x0, xr]) M.quadO([x, top, za], [x, top, zb], [x, ry(zb), zb], [x, ry(za), za], PAINT, [(x0 + xr) / 2, top, 0]);
+      const gu = (z, y) => [z / TSK.paint.per, 0.625 + (y - top) / TSK.paint.ac], g = [[top, za], [top, zb], [ry(zb), zb], [ry(za), za]];
+      for (const [x, q] of [[x0, g], [xr, [g[1], g[0], g[3], g[2]]]]) M.quadUV(...q.map(([y, z]) => [x, y, z]), PAINT, q.map(([y, z]) => gu(z, y)));
     }
     M.quad([x0, floor - 0.012, -PZ], [x0, floor - 0.012, PZ], [x1, floor - 0.012, PZ], [x1, floor - 0.012, -PZ], [0.3, 0.2, 0.12]);
     // on the roof: two solar panels, a skylight, grab rails, an aerial
     for (const xc of [-2.35, -1.1]) {
       const y = ry(0) + 0.16;
       M.box(xc, y, 0, 1.12, 0.035, 1.5, [0.74, 0.75, 0.76]);
-      M.box(xc, y + 0.019, 0, 1.06, 0.004, 1.44, [0.05, 0.08, 0.19], '-y');
+      M.box(xc, y + 0.019, 0, 1.06, 0.004, 1.44, gl([0.03, 0.06, 0.17]), '-y');
       for (const z of [-0.36, 0, 0.36]) M.box(xc, y + 0.0215, z, 1.06, 0.002, 0.008, [0.3, 0.34, 0.45], '-y');
       for (const [a, b] of [[-0.5, -0.65], [0.5, -0.65], [-0.5, 0.65], [0.5, 0.65]]) M.box(xc + a, (y + ry(b * 1.0)) / 2 + 0.04, b, 0.03, y - ry(b) - 0.06, 0.03, METAL);
     }
@@ -17529,25 +17701,57 @@ function* tikiGeometryJob(out) {
     M.boxR(dcx, dcy, dcz, L, POD_DOOR_H, 0.045, da, WOOD);
     M.boxR(dcx, dcy + 0.42, dcz, 0.5, 0.5, 0.05, da, GLASS);
     M.boxR(dcx - dir[0] * 0.3, dcy - 0.05, dcz - dir[2] * 0.3, 0.03, 0.14, 0.09, da, [0.78, 0.6, 0.28]);
-    M.torus([x0 - 0.075, floor + 1.25, 1.2], 0.25, 0.062, 'x', 16, 6, [0.95, 0.38, 0.1]);
+    M.torus([x0 - 0.075, floor + 1.25, 1.2], 0.25, 0.062, 'x', 24, 8, [0.93, 0.36, 0.1]);
+    for (let k = 0; k < 4; k++) {     // (its four white bands, and the line looped round it between them)
+      const at = (a, r, o) => [x0 - 0.075 + (o || 0), floor + 1.25 + Math.cos(a) * r, 1.2 + Math.sin(a) * r], a0 = k * Math.PI / 2 + Math.PI / 4;
+      M.cyl(at(a0 - 0.13, 0.25), at(a0 + 0.13, 0.25), 0.066, 0.066, 10, [0.95, 0.93, 0.88]);
+      for (let j = 0; j < 5; j++) { const f = j / 5, g = (j + 1) / 5, q = (h) => at(a0 + h * Math.PI / 2, 0.32 + 0.045 * Math.sin(h * Math.PI), -0.02); M.cyl(q(f), q(g), 0.008, 0.008, 4, ROPE); }
+    }
   }
   yield;
   // ── the rig: two masts, each with a wingsail — a sleeve round the mast, a steep gaff, a boom — and a staysail.
   // The sails with their spars, and the burgee, are pieces of their own (out.sails), built about their mast (the
   // staysail about its tack, on the forestay), sheeted on the centreline and bellying to port: updateSail swings
   // them to the wind as she sails, and the sheets (out.rig: where they're made fast) follow them
-  const SM = { main: tikiMB(), fore: tikiMB(), jib: tikiMB(), flag: tikiMB() };
+  const SM = { main: tikiMB(null, true), fore: tikiMB(null, true), jib: tikiMB(null, true), flag: tikiMB() };
+  // a sail: cloth panels across it, one above another, each its own shade, sewn with a double-thick seam; faded toward its
+  // after edge; its curve smooth (at(a, c): a up it, c across)
+  const cloth = (S, at, NP, CL, colAt) => {
+    const T = TSK.cloth, e = 0.004, sm = 0.045, rows = [];
+    for (let q = 0; q < NP; q++) for (const f of [sm, 0.5, 1 - sm]) rows.push([(q + f) / NP, q]);
+    rows.unshift([0, 0]); rows.push([1, NP - 1]);
+    const G = rows.map(([a]) => { const L = []; for (let c = 0; c <= CL; c++) { const u = c / CL, P = at(a, u), n = S.crs(S.sub(at(a, Math.min(1, u + e)), at(a, Math.max(0, u - e))), S.sub(at(Math.min(0.995, a + e), u), at(Math.max(0, Math.min(0.99, a) - e), u))); L.push([P, S.nrm(n), [S.dot(S.sub(P, at(a, 0)), S.nrm(S.sub(at(0, 1), at(0, 0)))) / T.per, 0]]); } return L; });
+    for (let r = 0; r < rows.length - 1; r++) {
+      const q = rows[r][1], seam = rows[r + 1][0] - rows[r][0] < 1.99 * sm / NP + 1e-6, b = colAt(q);
+      const v0 = T.v0 + T.vh * (seam ? 0.1 : (r % 3 === 1 ? 0.05 : 0.5)), v1 = T.v0 + T.vh * (seam ? 0.2 : (r % 3 === 1 ? 0.5 : 0.95));
+      for (let c = 0; c < CL; c++) {
+        const k = (seam ? 0.74 : 1) * (0.93 + 0.16 * (c + 0.5) / CL) * (c === 0 || c === CL - 1 ? 0.9 : 1), col = tk([b[0] * k, b[1] * k, b[2] * k], 'cloth');
+        const A = G[r][c], B = G[r][c + 1], C = G[r + 1][c + 1], D = G[r + 1][c], uv = (p, v) => [p[2][0] + q * 0.37, v], ng = (n) => S.mul(n, -1);
+        S.triS(A[0], B[0], C[0], A[1], B[1], C[1], col, [uv(A, v0), uv(B, v0), uv(C, v1)]); S.triS(A[0], C[0], D[0], A[1], C[1], D[1], col, [uv(A, v0), uv(C, v1), uv(D, v1)]);
+        S.triS(A[0], C[0], B[0], ng(A[1]), ng(C[1]), ng(B[1]), col, [uv(A, v0), uv(C, v1), uv(B, v0)]); S.triS(A[0], D[0], C[0], ng(A[1]), ng(D[1]), ng(C[1]), col, [uv(A, v0), uv(D, v1), uv(C, v1)]);
+      }
+    }
+  };
   const wingsail = (S, mx, yb, yt, boom, gaff, belly, hy) => {
     const bd = [-1, 0, 0], lee = [0, 0, -1];
     const tack = [0, yb, 0], throat = [0, yt, 0];
     const clew = S.add(S.add(tack, S.mul(bd, boom)), [0, 0.12, 0]);
     const gd = S.nrm(S.add(S.mul(bd, 0.52), [0, 0.85, 0])), peak = S.add(throat, S.mul(gd, gaff));
-    const RW = 9, CL = 4;
-    const at = (r, c) => {
-      const a = r / RW, L = S.lerp(tack, throat, a), E = S.lerp(clew, peak, a), m = S.lerp(L, E, c / CL);
-      return S.add(m, S.mul(lee, belly * Math.sin(Math.PI * c / CL) * (0.35 + 0.65 * Math.sin(Math.PI * a)) * (1 - Math.pow(a, 6))));
+    const at = (a, u) => {
+      const L = S.lerp(tack, throat, a), E = S.lerp(clew, peak, a), m = S.lerp(L, E, u);
+      return S.add(m, S.mul(lee, belly * Math.sin(Math.PI * u) * (0.35 + 0.65 * Math.sin(Math.PI * a)) * (1 - Math.pow(a, 6))));
     };
-    for (let r = 0; r < RW; r++) for (let c = 0; c < CL; c++) S.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? TAN2 : TAN, true);
+    cloth(S, at, 9, 8, (q) => { const c = q % 3 === 1 ? TAN2 : TAN, f = 0.94 + 0.12 * R(); return [c[0] * f, c[1] * f, c[2] * f]; });
+    // two rows of reef points, and on the mainsail a sun, painted on both its sides
+    for (const a of [0.225, 0.44]) for (let c = 1; c < 8; c++) for (const z of [-1, 1]) { const q = S.add(at(a, c / 8), [0, 0, 0.014 * z]); S.cyl(q, S.add(q, [0.02 * (c % 2 ? 1 : -1), -0.2, 0.01 * z]), 0.007, 0.004, 3, ROPE2); }
+    if (mx < 3) {
+      const H = yt - yb, W0 = boom * 0.92, SUN = tk([0.96, 0.76, 0.36], 'cloth'), on = (x, y, z) => S.add(at(0.6 + y / H, 0.5 + x / W0), [0, 0, z]);
+      for (const z of [-0.012, 0.012]) {
+        const f = (a, b, c) => (z > 0 ? S.triO(a, b, c, SUN, S.add(a, [0, 0, -1])) : S.triO(a, b, c, SUN, S.add(a, [0, 0, 1]))), q = (r, t) => on(Math.cos(t) * r, Math.sin(t) * r, z);
+        for (let k = 0; k < 20; k++) { const t0 = k * Math.PI / 10, t1 = t0 + Math.PI / 10; f(q(0, 0), q(0.2, t0), q(0.2, t1)); f(q(0.4, t0), q(0.4, t1), q(0.8, t0)); f(q(0.4, t1), q(0.8, t1), q(0.8, t0)); if (k % 2 === 0) f(q(0.88, t0 - 0.13), q(0.88, t0 + 0.13), q(1.3, t0)); }
+        for (let k = 0; k < 20; k++) { const t0 = k * Math.PI / 10, t1 = t0 + Math.PI / 10; f(q(0.2, t0), q(0.32, t0), q(0.2, t1)); f(q(0.32, t0), q(0.32, t1), q(0.2, t1)); }
+      }
+    }
     S.cyl(tack, clew, 0.05, 0.045, 6, SPAR, true);
     S.cyl(throat, peak, 0.05, 0.035, 6, SPAR, true);
     S.cyl([0.1, hy, 0], S.lerp(throat, peak, 0.55), 0.006, 0.006, 3, ROPE);                      // peak halyard
@@ -17569,8 +17773,8 @@ function* tikiGeometryJob(out) {
     const J = SM.jib, jt = [6.25, 1.6, 0], jh = [4.71, 8.6, 0], jc0 = [4.05, 2.15, -1.3];
     const ax = J.nrm(J.sub(jh, jt)), r0 = J.sub(jc0, jt), ra = J.dot(r0, ax), pr = J.sub(r0, J.mul(ax, ra));
     const H = J.sub(jh, jt), Cl = J.add(J.mul(ax, ra), J.mul([-ax[1], ax[0], 0], Math.hypot(pr[0], pr[1], pr[2]))), jn = [0, 0, -1];
-    const RW = 8, at = (r, c) => { const a = r / RW, m = J.lerp(J.lerp([0, 0, 0], H, a), J.lerp(Cl, H, a), c / 3); return J.add(m, J.mul(jn, 0.3 * Math.sin(Math.PI * c / 3) * (1 - a))); };
-    for (let r = 0; r < RW; r++) for (let c = 0; c < 3; c++) J.quad(at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c), r % 3 === 1 ? [0.76, 0.58, 0.39] : [0.81, 0.63, 0.43], true);
+    const at = (a, u) => { const m = J.lerp(J.lerp([0, 0, 0], H, a), J.lerp(Cl, H, a), u); return J.add(m, J.mul(jn, 0.3 * Math.sin(Math.PI * u) * (1 - a))); };
+    cloth(J, at, 8, 6, (q) => (q % 3 === 1 ? [0.82, 0.63, 0.42] : [0.88, 0.7, 0.48]));
     jibClew = Cl;
     out.rig = { jt, ax };
   }
@@ -17595,6 +17799,34 @@ function* tikiGeometryJob(out) {
   M.cyl([1.65, 11.4, 0], [1.65, 11.9, 0], 0.01, 0.01, 4, WIRE);
   M.ell([4.4, 8.3, 0], 0.14, 0.2, 0.14, METAL, 4, 2);
   yield;
+  // coils of line hung at each mast and on the pod; two brass lanterns at the pod's after corners, a string of small lights
+  // between them under the eave; a palm and a hibiscus in pots either side of the door
+  for (const [mx, yb] of masts) for (const z of [-0.17, 0.17]) for (let k = 0; k < 3; k++) M.torus([mx + 0.02 * k, yb + 0.62 - 0.012 * k, z + 0.012 * k * Math.sign(z)], 0.12 - 0.008 * k, 0.013, 'z', 12, 4, k % 2 ? ROPE2 : ROPE);
+  {
+    const xb = POD.x0 - 0.1, yT = POD.floor + POD.wall, glow = crGlow([1.15, 0.6, 0.22], 0.95), leaf = (o, a, len, w, up, col) => {
+      let p0 = o, d = [Math.cos(a), up, Math.sin(a)], sd = [-Math.sin(a) * w, 0, Math.cos(a) * w];
+      for (let k = 0; k < 4; k++) { const f0 = Math.sin(Math.PI * (0.12 + 0.22 * k)), f1 = k === 3 ? 0 : Math.sin(Math.PI * (0.12 + 0.22 * (k + 1))), p1 = M.add(p0, M.mul(M.nrm(d), len / 4)); M.quad(M.add(p0, M.mul(sd, -f0)), M.add(p0, M.mul(sd, f0)), M.add(p1, M.mul(sd, f1)), M.add(p1, M.mul(sd, -f1)), col, true); p0 = p1; d = [d[0], d[1] - 0.55, d[2]]; }
+      return p0; };
+    for (const s of [-1, 1]) {
+      const z = s * 1.72, y = yT - 0.34;
+      M.bar([POD.x0, y + 0.24, z], [xb - 0.06, y + 0.24, z], 0.02, 0.02, BRONZE); M.cyl([xb - 0.04, y + 0.24, z], [xb - 0.04, y + 0.17, z], 0.004, 0.004, 3, BRONZE);
+      M.lathe([xb - 0.04, y, z], [[0, -0.02], [0.055, -0.02], [0.055, 0.0], [0.04, 0.0]], 8, BRONZE); M.lathe([xb - 0.04, y, z], [[0.036, 0], [0.044, 0.05], [0.032, 0.11]], 8, glow); M.lathe([xb - 0.04, y + 0.11, z], [[0.056, 0], [0.03, 0.04], [0, 0.065]], 8, BRONZE);
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.78; M.cyl([xb - 0.04 + Math.cos(a) * 0.05, y, z + Math.sin(a) * 0.05], [xb - 0.04 + Math.cos(a) * 0.05, y + 0.11, z + Math.sin(a) * 0.05], 0.004, 0.004, 3, BRONZE); }
+    }
+    let q = null;
+    for (let k = 0; k <= 16; k++) { const f = k / 16, z = -1.6 + 3.2 * f, e = Math.abs((f * 4) % 1 - 0.5) * 2, y = yT + 0.02 + 0.24 * (1 - (z / 1.9) * (z / 1.9)) - 0.09 * (1 - e * e), n = [xb - 0.05, y, z]; if (q) M.cyl(q, n, 0.004, 0.004, 3, DARK); if (k % 2) M.ell([n[0], n[1] - 0.035, n[2]], 0.02, 0.028, 0.02, glow, 6, 4); q = n; }
+    for (const [z, h] of [[1.68, 0.3], [-1.62, 0.24]]) {
+      const o = [POD.x0 - 0.3, POD.floor, z];
+      M.lathe(o, [[0, 0], [0.1, 0], [0.145, h], [0.16, h], [0.16, h + 0.03], [0.13, h + 0.03], [0.125, h - 0.02], [0, h - 0.02]], 12, z > 0 ? TERRA : gl([0.12, 0.34, 0.42]));
+      const top = [o[0], POD.floor + h, z];
+      if (z > 0) for (let k = 0; k < 11; k++) leaf(top, k * 2.4, 0.5 + 0.25 * R(), 0.055, 1.6 + 1.4 * R(), k % 3 ? LEAF : LEAF2);
+      else for (let k = 0; k < 12; k++) {
+        const t = leaf(top, k * 2.4, 0.3 + 0.2 * R(), 0.06, 1.2 + 1.8 * R(), k % 2 ? LEAF : LEAF2);
+        if (k % 3 === 0) { const c = M.add(t, [0, 0.1, 0]); for (let j = 0; j < 5; j++) { const a = j * 1.257, b = (x, r, y) => M.add(c, [Math.cos(x) * r, y, Math.sin(x) * r]); M.quad(c, b(a - 0.5, 0.05, 0.015), b(a, 0.085, 0.01), b(a + 0.5, 0.05, 0.015), [0.92, 0.2, 0.26], true); } M.cyl(c, M.add(c, [0.02, 0.06, 0.01]), 0.005, 0.004, 3, [0.98, 0.8, 0.3]); }
+      }
+    }
+  }
+  yield;
   // ── aft: an outboard on its bracket, a wind generator on a pole, fuel cans, a coil of line
   M.box(-5.12, 1.33, 0, 0.1, 0.3, 0.36, WOOD);
   M.box(-5.36, 1.32, 0, 0.42, 0.42, 0.32, [0.86, 0.87, 0.86]);
@@ -17617,8 +17849,8 @@ function* tikiGeometryJob(out) {
       const ex = Math.sign(c) * Math.pow(Math.abs(c), 0.35), ez = Math.sign(s) * Math.pow(Math.abs(s), 0.35);
       gun.push([cx + ex * L / 2, y0, ez * Wd / 2]); bot.push([cx + ex * L / 2 * 0.86, y0 + d, ez * Wd / 2 * 0.72]);
     }
-    for (let k = 0; k < 16; k++) { const k2 = (k + 1) % 16; M.quadO(gun[k], gun[k2], bot[k2], bot[k], [0.16, 0.38, 0.35], [cx, y0 + d * 0.4, 0]); M.cyl(gun[k], gun[k2], 0.03, 0.03, 4, WOOD); }
-    for (let k = 1; k < 15; k++) M.triO(bot[0], bot[k], bot[k + 1], [0.88, 0.86, 0.8], [cx, y0, 0]);
+    for (let k = 0; k < 16; k++) { const k2 = (k + 1) % 16; M.quadO(gun[k], gun[k2], bot[k2], bot[k], tk([0.14, 0.42, 0.4], 'paint'), [cx, y0 + d * 0.4, 0]); M.cyl(gun[k], gun[k2], 0.03, 0.03, 4, WOOD); }
+    for (let k = 1; k < 15; k++) M.triO(bot[0], bot[k], bot[k + 1], [0.9, 0.88, 0.82], [cx, y0, 0]);
     M.box(cx, y0 + d + 0.02, 0, L * 0.8, 0.04, 0.05, WOOD);
   }
   M.cyl([6.2, 1.6, 1.0], [6.68, 1.5, 1.0], 0.025, 0.02, 5, METAL);
@@ -17698,10 +17930,11 @@ function* tikiCabinJob(out) {
     if (y > top - 0.1) k *= 0.85 + 0.15 * ss(0, 0.5, Math.min(x - X0, xF(top) - x));
     return k;
   };
-  const M = tikiMB(ao);
-  const jit = (c, k) => { const f = 1 + (R() - 0.5) * k; return [c[0] * f, c[1] * f, c[2] * f]; };
-  const TEAK = [0.44, 0.25, 0.12], HOLLY = [0.84, 0.78, 0.64], WAINS = [0.5, 0.29, 0.14], PANEL = [0.92, 0.88, 0.78], TRIM = [0.42, 0.24, 0.11];
-  const CEIL = [0.95, 0.93, 0.87], INDIGO = [0.13, 0.18, 0.37], INDIGO2 = [0.18, 0.24, 0.45], BRASS = [0.82, 0.62, 0.28], STEEL = [0.66, 0.67, 0.68];
+  yield* tikiSkinJob();
+  const M = tikiMB(ao, true);
+  const jit = (c, k) => { const f = 1 + (R() - 0.5) * k, o = [c[0] * f, c[1] * f, c[2] * f]; o.k = c.k; return o; }, gl = (c) => { const o = crGloss(c); o.k = c.k; return o; };
+  const TEAK = tk([0.52, 0.33, 0.18], 'wood'), HOLLY = [0.84, 0.78, 0.64], WAINS = tk([0.58, 0.35, 0.19], 'wood'), PANEL = tk([0.96, 0.92, 0.82], 'paint'), TRIM = tk([0.45, 0.26, 0.13], 'wood');
+  const CEIL = tk([0.98, 0.96, 0.9], 'paint'), INDIGO = tk([0.14, 0.25, 0.47], 'cloth'), INDIGO2 = tk([0.18, 0.31, 0.55], 'cloth'), BRASS = gl([0.8, 0.56, 0.2]), STEEL = gl([0.52, 0.54, 0.56]);
   const DARK = [0.06, 0.06, 0.07], CREAM = [0.93, 0.9, 0.82], TERRA = [0.74, 0.37, 0.22], LEAF = [0.2, 0.45, 0.18], LEAF2 = [0.3, 0.56, 0.22];
   // ── the sole: teak planks with holly lines, a hatch near the door
   for (let z = -ZI; z < ZI - 1e-3; z += 0.122) {
@@ -17734,8 +17967,11 @@ function* tikiCabinJob(out) {
         for (const [a, s] of [[h[0] - 0.05, 1], [h[1] + 0.05, -1]]) {
           const c0 = p(a, h[3] + 0.04, 0.045), c1 = p(a + s * 0.02, h[2] + 0.2, 0.05), c2 = p(a, h[2] - 0.05, 0.045);
           if (c0[2] < 0 && c0[0] > -1.8 && c0[0] < -1.15) continue;      // (the bookshelf is there)
-          M.bar(c0, c1, 0.075, 0.03, [0.9, 0.85, 0.74]); M.bar(c1, c2, 0.09, 0.035, [0.86, 0.8, 0.69]);
-          M.bar(M.add(c1, [0, -0.018, 0]), M.add(c1, [0, 0.018, 0]), 0.1, 0.04, TERRA);
+          // (hanging in pleats, drawn in at the tie and falling open below it)
+          const lin = tk([0.97, 0.9, 0.76], 'cloth'), hem = tk([0.72, 0.34, 0.24], 'cloth'), sec = [[h[3] + 0.05, 0.15, a + s * 0.045], [h[2] + 0.42, 0.11, a + s * 0.03], [h[2] + 0.2, 0.05, a], [h[2] + 0.1, 0.085, a], [h[2] - 0.035, 0.11, a], [h[2] - 0.065, 0.112, a]];
+          const at = (j, r) => p(sec[r][2] + (j / 8 - 0.5) * sec[r][1], sec[r][0], 0.028 + (j % 2 ? 0.03 : 0));
+          for (let r = 0; r < 5; r++) for (let j = 0; j < 8; j++) { const f = j % 2 ? 0.94 : 1.04, b = r === 4 ? hem : lin; M.quad(at(j, r + 1), at(j + 1, r + 1), at(j + 1, r), at(j, r), tk([b[0] * f, b[1] * f, b[2] * f], 'cloth'), true, [0, 1, 0]); }
+          M.bar(p(a - 0.035, h[2] + 0.2, 0.045), p(a + 0.035, h[2] + 0.2, 0.045), 0.05, 0.03, hem);
         }
       }
     }
@@ -17752,15 +17988,16 @@ function* tikiCabinJob(out) {
       const za = -ZI + 2 * ZI * k / NZ, zb = -ZI + 2 * ZI * (k + 1) / NZ;
       for (let j = 0; j < 6; j++) {
         const x0 = xa + (xb - xa) * j / 6, x1 = xa + (xb - xa) * (j + 1) / 6;
-        M.quad([x0, ceil(za), za], [x1, ceil(za), za], [x1, ceil(zb), zb], [x0, ceil(zb), zb], CEIL);
+        const v0 = (k % 4) / 4, v1 = v0 + 0.25, P = TSK.paint.per; M.quadUV([x0, ceil(za), za], [x1, ceil(za), za], [x1, ceil(zb), zb], [x0, ceil(zb), zb], CEIL, [[x0 / P, v0], [x1 / P, v0], [x1 / P, v1], [x0 / P, v1]]);
       }
       // the curved tops of the end bulkheads, up to the crown
-      M.quad([xa, top, zb], [xa, top, za], [xa, ceil(za), za], [xa, ceil(zb), zb], PANEL);
-      M.quad([xb, top, za], [xb, top, zb], [xb, ceil(zb), zb], [xb, ceil(za), za], PANEL);
+      const gu = (z, y) => [z / TSK.paint.per, 0.625 + (y - top) / TSK.paint.ac];
+      M.quadUV([xa, top, zb], [xa, top, za], [xa, ceil(za), za], [xa, ceil(zb), zb], PANEL, [gu(zb, top), gu(za, top), gu(za, ceil(za)), gu(zb, ceil(zb))]);
+      M.quadUV([xb, top, za], [xb, top, zb], [xb, ceil(zb), zb], [xb, ceil(za), za], PANEL, [gu(za, top), gu(zb, top), gu(zb, ceil(zb)), gu(za, ceil(za))]);
       for (let x = xa + 0.45; x < xb - 0.1; x += 0.62) M.quad([x - 0.03, ceil(za) - 0.012, za], [x + 0.03, ceil(za) - 0.012, za], [x + 0.03, ceil(zb) - 0.012, zb], [x - 0.03, ceil(zb) - 0.012, zb], TRIM);
     }
     const sy = ceil(0) - 0.014;
-    M.quad([0.2, sy, -0.25], [0.7, sy, -0.25], [0.7, sy, 0.25], [0.2, sy, 0.25], [1.35, 1.4, 1.45]);
+    M.quad([0.2, sy, -0.25], [0.7, sy, -0.25], [0.7, sy, 0.25], [0.2, sy, 0.25], [1.7, 1.78, 1.85]);
     for (const [a, b, c, d] of [[0.16, 0.74, -0.29, -0.25], [0.16, 0.74, 0.25, 0.29], [0.16, 0.2, -0.29, 0.29], [0.7, 0.74, -0.29, 0.29]]) M.box((a + b) / 2, sy - 0.01, (c + d) / 2, b - a, 0.025, d - c, TRIM);
     for (const s of [-1, 1]) {
       const z = s * 0.9, y = ceil(z) - 0.09;
@@ -17774,8 +18011,12 @@ function* tikiCabinJob(out) {
     const SH = F + 0.36, ST = F + 0.46, BT = F + 0.84;
     const seat = (x0, x1, z0, z1) => {
       M.box((x0 + x1) / 2, (F + SH) / 2, (z0 + z1) / 2, x1 - x0, SH - F, z1 - z0, jit(WAINS, 0.08));
-      M.box((x0 + x1) / 2, (SH + ST) / 2 + 0.005, (z0 + z1) / 2, x1 - x0 - 0.02, ST - SH - 0.01, z1 - z0 - 0.02, INDIGO, '-y');
-      M.box((x0 + x1) / 2, ST - 0.002, (z0 + z1) / 2, x1 - x0 - 0.06, 0.012, z1 - z0 - 0.06, INDIGO2, '-y');
+      // (cushions side by side along it, plump, piped along the front)
+      const alongZ = z1 - z0 > x1 - x0, L = alongZ ? z1 - z0 : x1 - x0, D = alongZ ? x1 - x0 : z1 - z0, N = Math.round(L / 0.62), hy = (ST - SH) / 2 + 0.012;
+      for (let k = 0; k < N; k++) {
+        const c = -L / 2 + L * (k + 0.5) / N, hl = L / N / 2 - 0.004, o = [(x0 + x1) / 2 + (alongZ ? 0 : c), SH + hy, (z0 + z1) / 2 + (alongZ ? c : 0)];
+        M.soft(o, alongZ ? [D / 2 + 0.012, 0, 0] : [0, 0, D / 2 + 0.012], [0, hy, 0], alongZ ? [0, 0, hl] : [hl, 0, 0], jit(k % 2 ? INDIGO : INDIGO2, 0.08), 14, 6);
+      }
     };
     const xe = xF(SH) - 0.01;
     seat(0.74, xe, -ZI, ZI);
@@ -17787,24 +18028,31 @@ function* tikiCabinJob(out) {
     for (let k = 0; k < 4; k++) {
       const z = -ZI + 0.03 + (2 * ZI - 0.06) * (k + 0.5) / 4, yc = (ST + BT) / 2;
       const o = [xF(yc) - 0.075, yc, z];
-      M.obox(o, M.mul(nd, -0.065), M.mul(ud, (BT - ST) / 2), [0, 0, (2 * ZI - 0.06) / 8 - 0.01], k % 2 ? INDIGO2 : INDIGO);
+      M.soft(o, M.mul(nd, -0.085), M.mul(ud, (BT - ST) / 2 + 0.01), [0, 0, (2 * ZI - 0.06) / 8 - 0.004], jit(k % 2 ? INDIGO2 : INDIGO, 0.08), 14, 7);
+      for (const dz of [-0.2, 0.2]) M.ell(M.add(M.add(o, M.mul(nd, 0.083)), [0, 0.02, dz]), 0.012, 0.016, 0.016, tk([0.86, 0.7, 0.42], 'cloth'), 6, 4);
     }
     for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {
       const x = -0.6 + 0.02 + (1.34 - 0.04) * (k + 0.5) / 2;
-      M.box(x, (ST + BT) / 2, s * (ZI - 0.07), 0.64, BT - ST, 0.13, k ? INDIGO : INDIGO2);
+      M.soft([x, (ST + BT) / 2, s * (ZI - 0.08)], [0, 0, 0.085], [0, (BT - ST) / 2 + 0.01, 0], [0.33, 0, 0], jit(k ? INDIGO : INDIGO2, 0.08), 14, 7);
     }
     // throw pillows, a folded blanket
-    const pil = (x, z, col, rz) => { M.ell([x, ST + 0.13, z], 0.065, 0.12, rz, col, 12, 7); M.ell([x, ST + 0.13, z], 0.075, 0.02, rz * 1.05, col, 12, 3); };
-    pil(1.12, -1.42, [0.86, 0.6, 0.18], 0.18); pil(1.12, 1.4, [0.1, 0.42, 0.44], 0.18); pil(1.13, 0.12, [0.85, 0.42, 0.33], 0.17);
-    for (let k = 0; k < 3; k++) M.box(0.1, ST + 0.008 + k * 0.012, 1.52, 0.52, 0.012, 0.5 - k * 0.01, k % 2 ? [0.86, 0.8, 0.66] : [0.66, 0.24, 0.17]);
-    M.box(0.1, ST - 0.13, 1.262, 0.52, 0.27, 0.012, [0.66, 0.24, 0.17]);
+    // (square, leaning back against the cushions, a stripe or two woven across)
+    const pil = (x, z, col, h, tn, band) => {
+      const c = Math.cos(0.38), q = Math.sin(0.38), ct = Math.cos(tn || 0), st = Math.sin(tn || 0), ax = [c * ct, q, c * st], ay = [-q * ct, c, -q * st], az = [-st, 0, ct], o = [x, ST + h * 0.98, z];
+      M.soft(o, M.mul(ax, 0.07), M.mul(ay, h), M.mul(az, h), tk(col, 'cloth'), 14, 8);
+      if (band) for (const f of [-0.45, 0, 0.45]) M.soft(M.add(o, M.mul(ay, f * h)), M.mul(ax, 0.0735 - 0.012 * Math.abs(f)), M.mul(ay, 0.018), M.mul(az, h * 0.97), tk(band, 'cloth'), 8, 6);
+    };
+    pil(1.08, -1.42, [0.93, 0.66, 0.2], 0.17, -0.5, [0.98, 0.9, 0.72]); pil(1.02, -1.02, [0.95, 0.9, 0.78], 0.15, 0.15, [0.2, 0.4, 0.55]); pil(1.08, 1.4, [0.1, 0.48, 0.5], 0.17, 0.5, [0.95, 0.88, 0.7]);
+    pil(1.03, 0.98, [0.86, 0.36, 0.26], 0.15, -0.1); pil(1.03, 0.1, [0.92, 0.52, 0.4], 0.16, 0.1, [0.98, 0.9, 0.76]);
+    for (let k = 0; k < 3; k++) M.box(0.1, ST + 0.008 + k * 0.012, 1.52, 0.52, 0.012, 0.5 - k * 0.01, tk(k % 2 ? [0.9, 0.84, 0.7] : [0.74, 0.28, 0.2], 'cloth'));
+    M.box(0.1, ST - 0.13, 1.262, 0.52, 0.27, 0.012, tk([0.74, 0.28, 0.2], 'cloth'));
     for (let k = 0; k < 4; k++) M.box(0.1, ST - 0.04 - k * 0.06, 1.255, 0.52, 0.012, 0.004, [0.86, 0.8, 0.66]);
   }
   yield;
   // ── the rug, and the coffee table on its pedestal
   {
     const x0 = -1.0, x1 = 0.68, z0 = -0.96, z1 = 0.96, y = F + 0.005, NS = 13;
-    const STR = [[0.62, 0.25, 0.16], [0.88, 0.8, 0.64], [0.18, 0.26, 0.42], [0.88, 0.8, 0.64], [0.8, 0.55, 0.2]];
+    const STR = [[0.68, 0.27, 0.17], [0.94, 0.86, 0.7], [0.18, 0.31, 0.5], [0.94, 0.86, 0.7], [0.88, 0.6, 0.22]].map(c => tk(c, 'cloth'));
     for (let k = 0; k < NS; k++) {
       const xa = x0 + (x1 - x0) * k / NS, xb = x0 + (x1 - x0) * (k + 1) / NS, col = STR[k === 0 || k === NS - 1 ? 0 : (k % 4) + 1];
       for (let j = 0; j < 4; j++) { const za = z0 + (z1 - z0) * j / 4, zb = z0 + (z1 - z0) * (j + 1) / 4; M.quad([xa, y, za], [xa, y, zb], [xb, y, zb], [xb, y, za], col); }
@@ -17812,7 +18060,9 @@ function* tikiCabinJob(out) {
     for (let z = z0 + 0.02; z < z1; z += 0.05) for (const x of [x0, x1]) M.quad([x - 0.04, y, z], [x - 0.04, y, z + 0.02], [x + 0.04, y, z + 0.02], [x + 0.04, y, z], [0.9, 0.86, 0.74]);
     const { u, v, hu, hv } = CABIN_TABLE, T = CABIN_TT;
     M.lathe([u, F, v], [[0.24, 0], [0.24, 0.02], [0.2, 0.04], [0.06, 0.06], [0.05, T - F - 0.04], [0.09, T - F - 0.03], [0.09, T - F - 0.035]], 12, TEAK);
-    M.box(u, T - 0.0175, v, 2 * hu, 0.035, 2 * hv, jit(TEAK, 0.05));
+    // (its top of five boards, varnished till they shine)
+    for (let k = 0; k < 5; k++) M.box(u, T - 0.0175, v - hv + 2 * hv * (k + 0.5) / 5, 2 * hu, 0.035, 2 * hv / 5 - 0.0015, gl(jit(tk([0.48, 0.28, 0.14], 'wood'), 0.16)));
+    M.box(u, T - 0.02, v, 2 * hu - 0.01, 0.028, 2 * hv - 0.01, [0.12, 0.06, 0.03]);
     for (const s of [-1, 1]) {
       M.box(u, T + 0.012, v + s * (hv - 0.01), 2 * hu - 0.16, 0.024, 0.02, TRIM);
       M.box(u + s * (hu - 0.01), T + 0.012, v, 0.02, 0.024, 2 * hv - 0.16, TRIM);
@@ -17836,7 +18086,7 @@ function* tikiCabinJob(out) {
     pencil([u + 0.06, T + 0.005, v - pw - 0.04], [u - 0.09, T + 0.005, v - pw - 0.05], [0.1, 0.1, 0.1]);
     // the cup of pencils and brushes
     const cu = 0.25, cv = 0.24;
-    M.lathe([cu, T, cv], [[0.0, 0], [0.04, 0], [0.042, 0.11], [0.038, 0.11], [0.036, 0.004]], 12, [0.45, 0.6, 0.62]);
+    M.lathe([cu, T, cv], [[0.0, 0], [0.04, 0], [0.042, 0.11], [0.038, 0.11], [0.036, 0.004]], 12, gl([0.36, 0.52, 0.55]));
     for (let k = 0; k < 6; k++) { const a = k * 1.05, b = [cu + Math.cos(a) * 0.02, T + 0.02, cv + Math.sin(a) * 0.02]; M.cyl(b, M.add(b, [Math.cos(a) * 0.03, 0.16 + k * 0.01, Math.sin(a) * 0.03]), 0.004, 0.003, 5, k % 2 ? [0.92, 0.72, 0.15] : [0.5, 0.3, 0.16]); }
     // the mug, half drunk
     const mu = 0.18, mv = -0.25;
@@ -17857,11 +18107,11 @@ function* tikiCabinJob(out) {
     const x0 = -3.02, x1 = -1.32, z0 = 1.24, T = F + 0.84;
     M.box((x0 + x1) / 2, (F + T - 0.04) / 2, (z0 + ZI) / 2, x1 - x0, T - 0.04 - F, ZI - z0, jit(WAINS, 0.05), ['-y', '+y']);
     for (const [a, b] of [[-2.98, -2.42], [-2.4, -1.86], [-1.84, -1.36]]) {
-      M.box((a + b) / 2, (F + 0.1 + T - 0.1) / 2, z0 - 0.004, b - a - 0.02, T - F - 0.22, 0.008, [0.55, 0.33, 0.17]);
+      M.box((a + b) / 2, (F + 0.1 + T - 0.1) / 2, z0 - 0.004, b - a - 0.02, T - F - 0.22, 0.008, tk([0.66, 0.42, 0.23], 'wood'));
       M.box((a + b) / 2, T - 0.2, z0 - 0.014, 0.05, 0.02, 0.012, BRASS);
     }
     // the counter top, round the sink, and the sink sunk into it with its tap
-    const sx0 = -2.9, sx1 = -2.5, sz0 = 1.36, sz1 = 1.7, sd = T - 0.14, CT = [0.78, 0.7, 0.55], za = z0 - 0.02;
+    const sx0 = -2.9, sx1 = -2.5, sz0 = 1.36, sz1 = 1.7, sd = T - 0.14, CT = tk([0.86, 0.68, 0.42], 'wood'), za = z0 - 0.02;
     const slab = (a, b, c, d) => M.box((a + b) / 2, T - 0.02, (c + d) / 2, b - a, 0.04, d - c, CT);
     slab(x0, sx0, za, ZI); slab(sx1, x1, za, ZI); slab(sx0, sx1, za, sz0); slab(sx0, sx1, sz1, ZI);
     M.box((x0 + x1) / 2, T + 0.015, z0 - 0.01, x1 - x0, 0.03, 0.02, TRIM);
@@ -17880,11 +18130,11 @@ function* tikiCabinJob(out) {
     for (const dx of [-0.12, 0.12]) M.torus([gx + dx, T + 0.136, gz], 0.07, 0.008, 'y', 12, 4, [0.3, 0.3, 0.3]);
     for (const dx of [-0.29, 0.29]) M.box(gx + dx, T + 0.12, gz, 0.03, 0.14, 0.05, BRASS);
     const kx = gx - 0.12;
-    M.lathe([kx, T + 0.14, gz], [[0, 0], [0.09, 0.0], [0.1, 0.05], [0.08, 0.11], [0.03, 0.14], [0.025, 0.16], [0, 0.16]], 12, [0.78, 0.15, 0.1]);
-    M.cyl([kx + 0.08, T + 0.2, gz], [kx + 0.15, T + 0.27, gz], 0.016, 0.009, 6, [0.78, 0.15, 0.1]);
+    M.lathe([kx, T + 0.14, gz], [[0, 0], [0.09, 0.0], [0.1, 0.05], [0.08, 0.11], [0.03, 0.14], [0.025, 0.16], [0, 0.16]], 12, gl([0.74, 0.12, 0.08]));
+    M.cyl([kx + 0.08, T + 0.2, gz], [kx + 0.15, T + 0.27, gz], 0.016, 0.009, 6, gl([0.74, 0.12, 0.08]));
     M.torus([kx, T + 0.33, gz], 0.07, 0.009, 'x', 12, 4, DARK);
     // the cutting board, two limes, a knife
-    M.box(-2.15, T + 0.012, 1.5, 0.34, 0.022, 0.24, [0.7, 0.52, 0.3]);
+    M.box(-2.15, T + 0.012, 1.5, 0.34, 0.022, 0.24, tk([0.82, 0.6, 0.34], 'wood'));
     M.ell([-2.2, T + 0.05, 1.46], 0.03, 0.026, 0.026, [0.45, 0.68, 0.18], 8, 5); M.ell([-2.12, T + 0.05, 1.54], 0.03, 0.026, 0.026, [0.4, 0.62, 0.15], 8, 5);
     M.boxR(-2.06, T + 0.026, 1.42, 0.16, 0.006, 0.022, 0.4, STEEL); M.boxR(-1.95, T + 0.028, 1.38, 0.08, 0.014, 0.02, 0.4, DARK);
     // the jar shelf on the aft bulkhead, mugs hanging under it
@@ -17900,7 +18150,7 @@ function* tikiCabinJob(out) {
     for (let k = 0; k < 3; k++) {
       const z = 1.12 + k * 0.22, my = shy - 0.13;
       M.box(shx - 0.01, shy - 0.03, z, 0.04, 0.012, 0.012, BRASS);
-      M.lathe([shx + 0.02, my, z], [[0, 0], [0.04, 0], [0.042, 0.09], [0.038, 0.09]], 10, [[0.85, 0.35, 0.2], [0.2, 0.4, 0.5], [0.92, 0.9, 0.84]][k]);
+      M.lathe([shx + 0.02, my, z], [[0, 0], [0.04, 0], [0.042, 0.09], [0.038, 0.09]], 10, gl([[0.85, 0.35, 0.2], [0.2, 0.4, 0.5], [0.86, 0.84, 0.78]][k]));
     }
     // a hammock of fruit swinging under the deckhead
     const hx = -2.05, hz = 1.42, hy = ceil(hz) - 0.42;
@@ -17916,7 +18166,7 @@ function* tikiCabinJob(out) {
     M.box((x0 + x1) / 2, (F + T - 0.03) / 2, (-ZI + z1) / 2, x1 - x0, T - 0.03 - F, z1 + ZI, jit(WAINS, 0.05), '-y');
     M.box((x0 + x1) / 2, T - 0.015, (-ZI + z1) / 2 + 0.02, x1 - x0 + 0.02, 0.03, z1 + ZI + 0.04, jit(TEAK, 0.05));
     for (const [a, b] of [[-2.98, -2.3], [-2.28, -1.62]]) {
-      M.box((a + b) / 2, (F + 0.1 + T - 0.12) / 2, z1 + 0.004, b - a - 0.02, T - F - 0.24, 0.008, [0.55, 0.33, 0.17]);
+      M.box((a + b) / 2, (F + 0.1 + T - 0.12) / 2, z1 + 0.004, b - a - 0.02, T - F - 0.24, 0.008, tk([0.66, 0.42, 0.23], 'wood'));
       M.box((a + b) / 2, T - 0.16, z1 + 0.014, 0.08, 0.02, 0.012, BRASS);
     }
     const cx0 = -2.92, cx1 = -1.72, cz0 = -1.76, cz1 = -1.3, cy = T + 0.002;
@@ -17963,7 +18213,7 @@ function* tikiCabinJob(out) {
     }
     // on the bookshelf's top shelf: the radio, a wooden set with a dial, two knobs and a telescopic aerial
     {
-      const { u: ru, v: rv, y: ryy } = RADIO, ry = F + ryy, W = [0.42, 0.24, 0.12];
+      const { u: ru, v: rv, y: ryy } = RADIO, ry = F + ryy, W = tk([0.54, 0.29, 0.13], 'wood');
       M.box(ru, ry + 0.085, rv, 0.3, 0.17, 0.12, jit(W, 0.04));
       M.box(ru, ry + 0.172, rv, 0.31, 0.012, 0.13, [0.32, 0.18, 0.08]);
       M.box(ru - 0.05, ry + 0.09, rv + 0.061, 0.16, 0.1, 0.004, [0.82, 0.74, 0.55]);               // the speaker cloth
@@ -18001,7 +18251,7 @@ function* tikiCabinJob(out) {
     const pf = out.paint, pv = -1.12, py = F + 1.38;
     if (pf) {
       const w = pf.w + 0.07, h = pf.h + 0.07;
-      M.box(X0 + 0.02, py, pv, 0.03, h, w, [0.55, 0.42, 0.22]);
+      M.box(X0 + 0.02, py, pv, 0.03, h, w, gl(tk([0.66, 0.48, 0.22], 'wood')));
       M.box(X0 + 0.04, py, pv, 0.012, pf.h + 0.02, pf.w + 0.02, [0.9, 0.86, 0.76]);
       M.box(X0 + 0.031, py - h / 2 - 0.01, pv, 0.03, 0.02, 0.05, BRASS);
     }
@@ -18015,9 +18265,15 @@ function* tikiCabinJob(out) {
     }
     // hooks either side of the door: a yellow oilskin, a straw hat
     M.box(X0 + 0.02, F + 1.7, -0.62, 0.04, 0.03, 0.03, BRASS);
-    M.obox([X0 + 0.07, F + 1.32, -0.64], [0.06, 0, 0], [0, 0.34, 0], [0, 0, 0.17], [0.95, 0.78, 0.12]);
-    M.obox([X0 + 0.07, F + 1.22, -0.84], [0.05, 0, 0], [0, 0.3, 0.02], [0, -0.004, 0.05], [0.9, 0.72, 0.1]);
-    M.ell([X0 + 0.08, F + 1.66, -0.64], 0.06, 0.08, 0.1, [0.92, 0.75, 0.12], 8, 5);
+    {
+      const Y = tk([0.95, 0.74, 0.12], 'cloth'), Y2 = tk([0.82, 0.62, 0.09], 'cloth'), hy = F + 1.62, x = X0 + 0.05;
+      // (hanging in folds from its collar, wider at the hem; its sleeves down either side; the hood)
+      const at = (j, r) => { const w = [0.075, 0.15, 0.165, 0.18, 0.2][r], y = hy - [0, 0.07, 0.25, 0.45, 0.66][r]; return [x + 0.03 + (r ? 0.02 + 0.012 * r : 0) * (0.5 + 0.5 * Math.cos(j * Math.PI)) * 0.9, y, -0.64 + (j / 8 * 2 - 1) * w]; };
+      for (let r = 0; r < 4; r++) for (let j = 0; j < 8; j++) M.quad(at(j, r), at(j, r + 1), at(j + 1, r + 1), at(j + 1, r), j % 2 ? Y : Y2, true, [0, 1, 0]);
+      for (const s of [-1, 1]) { const a = [x + 0.03, hy - 0.06, -0.64 + s * 0.14], b = [x + 0.045, hy - 0.32, -0.64 + s * 0.215], c = [x + 0.05, hy - 0.52, -0.64 + s * 0.21]; M.cyl(a, b, 0.05, 0.042, 8, Y); M.cyl(b, c, 0.042, 0.038, 8, Y2); M.cyl(c, M.add(c, [0, -0.03, 0]), 0.043, 0.043, 8, Y); }
+      M.ell([x + 0.03, hy + 0.02, -0.64], 0.05, 0.075, 0.085, Y2, 10, 6);
+      for (let k = 0; k < 4; k++) M.ell([x + 0.08, hy - 0.16 - k * 0.12, -0.64], 0.008, 0.012, 0.012, [0.2, 0.18, 0.14], 5, 3);
+    }
     M.box(X0 + 0.02, F + 1.7, 0.62, 0.04, 0.03, 0.03, BRASS);
     M.cyl([X0 + 0.02, F + 1.62, 0.62], [X0 + 0.04, F + 1.62, 0.62], 0.19, 0.19, 16, [0.88, 0.76, 0.5], true);
     M.cyl([X0 + 0.04, F + 1.62, 0.62], [X0 + 0.12, F + 1.62, 0.62], 0.1, 0.09, 12, [0.86, 0.74, 0.48], true);
@@ -18027,7 +18283,7 @@ function* tikiCabinJob(out) {
       const z = s * (ZI - 0.02), y = F + 1.55;
       M.box(-0.075, y - 0.04, z, 0.08, 0.12, 0.02, BRASS);
       M.cyl([-0.075, y - 0.02, z - s * 0.01], [-0.075, y - 0.02, z - s * 0.08], 0.008, 0.008, 5, BRASS);
-      M.lathe([-0.075, y - 0.03, z - s * 0.09], [[0.03, 0], [0.04, 0.04], [0.035, 0.08]], 10, [1.7, 1.35, 0.85]);
+      M.lathe([-0.075, y - 0.03, z - s * 0.09], [[0.03, 0], [0.04, 0.04], [0.035, 0.08]], 10, crGlow([1.0, 0.72, 0.4], 0.95));
     }
   }
   yield;
@@ -18037,7 +18293,7 @@ function* tikiCabinJob(out) {
     // the ukulele, lying on the starboard settee
     const uo = [0.25, ST + 0.035, 1.5], ua = -0.35, c = Math.cos(ua), s = Math.sin(ua);
     const ut = (dx, dz) => [uo[0] + dx * c - dz * s, uo[1], uo[2] + dx * s + dz * c];
-    M.ell(ut(-0.08, 0), 0.11, 0.035, 0.1, [0.72, 0.45, 0.2], 12, 5); M.ell(ut(0.06, 0), 0.085, 0.034, 0.08, [0.72, 0.45, 0.2], 12, 5);
+    M.ell(ut(-0.08, 0), 0.11, 0.035, 0.1, gl(tk([0.74, 0.43, 0.18], 'wood')), 12, 5); M.ell(ut(0.06, 0), 0.085, 0.034, 0.08, gl(tk([0.74, 0.43, 0.18], 'wood')), 12, 5);
     M.lathe(M.add(ut(-0.02, 0), [0, 0.034, 0]), [[0.028, 0], [0, 0.001]], 10, [0.12, 0.08, 0.05]);
     M.boxR(ut(0.26, 0)[0], uo[1] + 0.02, ut(0.26, 0)[2], 0.3, 0.02, 0.04, -ua, [0.35, 0.2, 0.1]);
     M.boxR(ut(0.45, 0)[0], uo[1] + 0.02, ut(0.45, 0)[2], 0.09, 0.022, 0.06, -ua, [0.3, 0.17, 0.08]);
@@ -18065,25 +18321,57 @@ function* tikiCabinJob(out) {
       }
     }
     // a doormat inside the door, and the door's sill
-    M.box(X0 + 0.25, F + 0.006, 0, 0.36, 0.012, 0.6, [0.55, 0.42, 0.26]);
+    M.box(X0 + 0.25, F + 0.006, 0, 0.36, 0.012, 0.6, tk([0.66, 0.5, 0.31], 'cloth'));
     M.box(X0 - 0.04, F + 0.02, 0, 0.12, 0.04, 2 * POD_DOOR, TRIM);
+  }
+  yield;
+  // ── more about the place: small lights strung along the grab rails, glass floats in a net, flowers by the sink, shells on a sill
+  {
+    const glow = crGlow([1.0, 0.68, 0.32], 0.92), CORD = [0.2, 0.17, 0.14], NETC = tk([0.86, 0.78, 0.6], 'rope');
+    for (const s of [-1, 1]) {
+      let q = null;
+      for (let k = 0; k <= 22; k++) {
+        const x = -2.65 + 3.3 * k / 22, f = Math.abs((k / 22 * 5.5) % 1 - 0.5) * 2, y = ceil(0.9) - 0.115 - 0.055 * (1 - f * f), n = [x, y, s * 0.9];
+        if (q) M.cyl(q, n, 0.0025, 0.0025, 3, CORD);
+        if (k % 2) { M.cyl(n, [x, y - 0.018, s * 0.9], 0.006, 0.006, 4, CORD); M.ell([x, y - 0.034, s * 0.9], 0.013, 0.019, 0.013, glow, 6, 4); }
+        q = n;
+      }
+    }
+    // three old fishing floats, green, blue and amber glass, hung forward to starboard
+    const fx = 0.98, fz = 1.34, fy = ceil(fz);
+    for (const [dx, dz, y, r, c] of [[0, 0, 0.42, 0.095, [0.1, 0.42, 0.33]], [0.07, -0.13, 0.66, 0.07, [0.08, 0.3, 0.48]], [-0.09, 0.09, 0.62, 0.06, [0.6, 0.34, 0.08]]]) {
+      const o = [fx + dx, fy - y, fz + dz];
+      M.ell(o, r, r, r, crGloss(c), 14, 9);
+      M.cyl([fx, fy - 0.01, fz], M.add(o, [0, r, 0]), 0.004, 0.004, 3, NETC);
+      M.torus(o, r + 0.002, 0.0035, 'x', 16, 3, NETC); M.torus(o, r + 0.002, 0.0035, 'z', 16, 3, NETC); M.torus(M.add(o, [0, r * 0.5, 0]), r * 0.87 + 0.002, 0.0035, 'y', 14, 3, NETC); M.torus(M.add(o, [0, -r * 0.5, 0]), r * 0.87 + 0.002, 0.0035, 'y', 14, 3, NETC);
+    }
+    // hibiscus in a blue jar, by the galley window
+    const jt = F + 0.84, jo = [-2.34, jt, 1.73];
+    M.lathe(jo, [[0, 0], [0.04, 0], [0.055, 0.05], [0.045, 0.1], [0.03, 0.12], [0.036, 0.135]], 12, crGloss([0.1, 0.27, 0.45]));
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4, h = 0.1 + 0.05 * (k % 4), e = [jo[0] + Math.cos(a) * 0.075, jt + 0.13 + h, jo[2] + Math.sin(a) * 0.05 - 0.02];
+      M.cyl([jo[0], jt + 0.12, jo[2]], e, 0.0035, 0.0025, 3, [0.24, 0.42, 0.16]);
+      if (k % 3 === 0) { const c = [[0.95, 0.24, 0.3], [0.98, 0.72, 0.3], [0.97, 0.55, 0.62]][k / 3]; for (let j = 0; j < 5; j++) { const b = j * 1.257, q = (x, r, y) => M.add(e, [Math.cos(x) * r, Math.sin(x) * r * 0.8, -y]); M.quad(e, q(b - 0.5, 0.036, 0.018), q(b, 0.056, 0.012), q(b + 0.5, 0.036, 0.018), c, true); } M.cyl(e, M.add(e, [0.006, 0.006, -0.045]), 0.003, 0.004, 4, [0.99, 0.85, 0.4]); }
+      else { const l = M.add(e, [Math.cos(a) * 0.05, 0.02, Math.sin(a) * 0.04]), sd = [-Math.sin(a) * 0.02, 0, Math.cos(a) * 0.02], m = M.lerp(e, l, 0.5); M.quad(e, M.add(m, sd), l, M.sub(m, sd), k % 2 ? LEAF : LEAF2, true); }
+    }
+    // shells and a bit of coral along the starboard sill
+    const sy = F + POD_SILL + 0.012;
+    for (const [x, c, r] of [[-0.98, [0.97, 0.82, 0.7], 0.026], [-0.86, [0.93, 0.6, 0.5], 0.02], [-0.55, [0.95, 0.9, 0.8], 0.03], [0.4, [0.9, 0.72, 0.56], 0.024], [0.52, [0.96, 0.92, 0.86], 0.018], [0.78, [0.94, 0.66, 0.56], 0.028]]) { M.ell([x, sy + r * 0.45, ZI + 0.03], r, r * 0.6, r * 0.8, c, 8, 5); M.lathe([x + r * 0.7, sy + r * 0.2, ZI + 0.03], [[r * 0.4, 0], [r * 0.2, r * 0.5], [0, r * 0.9]], 6, c); }
   }
   yield;
   // ── the lamp: brass font and smoke bell, a glowing chimney, on a short chain (its own mesh, so it can swing)
   {
-    const L = tikiMB(), y = -0.32;
-    for (let k = 0; k < 9; k++) L.torus([0, -0.015 - k * 0.022, 0], 0.011, 0.0025, k % 2 ? 'x' : 'z', 8, 3, BRASS);
-    L.cyl([0, -0.2, 0], [0, y + 0.1, 0], 0.004, 0.004, 4, BRASS);
-    L.lathe([0, y - 0.13, 0], [[0, 0], [0.05, 0.0], [0.075, 0.03], [0.07, 0.06], [0.03, 0.075]], 12, BRASS);
-    L.lathe([0, y - 0.055, 0], [[0.03, 0], [0.042, 0.03], [0.045, 0.07], [0.032, 0.12], [0.026, 0.14]], 12, [2.4, 1.75, 0.95]);
-    L.lathe([0, y + 0.085, 0], [[0.03, 0], [0.085, 0.01], [0.06, 0.04], [0.02, 0.06], [0.0, 0.065]], 12, BRASS);
-    for (let k = 0; k < 3; k++) { const a = k * 2.094; L.cyl([Math.cos(a) * 0.07, y - 0.08, Math.sin(a) * 0.07], [Math.cos(a) * 0.06, y + 0.09, Math.sin(a) * 0.06], 0.003, 0.003, 3, BRASS); }
+    const L = tikiMB(null, true), y = -0.32, LB = gl([0.44, 0.27, 0.08]);
+    for (let k = 0; k < 9; k++) L.torus([0, -0.015 - k * 0.022, 0], 0.011, 0.0025, k % 2 ? 'x' : 'z', 8, 3, LB);
+    L.cyl([0, -0.2, 0], [0, y + 0.1, 0], 0.004, 0.004, 4, LB);
+    L.lathe([0, y - 0.13, 0], [[0, 0], [0.05, 0.0], [0.075, 0.03], [0.07, 0.06], [0.03, 0.075]], 12, LB);
+    L.lathe([0, y - 0.055, 0], [[0.03, 0], [0.042, 0.03], [0.045, 0.07], [0.032, 0.12], [0.026, 0.14]], 12, crGlow([1.3, 1.06, 0.68], 1));
+    L.lathe([0, y + 0.085, 0], [[0.03, 0], [0.085, 0.01], [0.06, 0.04], [0.02, 0.06], [0.0, 0.065]], 12, LB);
+    for (let k = 0; k < 3; k++) { const a = k * 2.094; L.cyl([Math.cos(a) * 0.07, y - 0.08, Math.sin(a) * 0.07], [Math.cos(a) * 0.06, y + 0.09, Math.sin(a) * 0.06], 0.003, 0.003, 3, LB); }
     out.lampGeo = L.geometry();
-    out.lampGeo.deleteAttribute('uv');
     out.lampFlame = new THREE.Vector3(0, y + 0.0, 0);
   }
   out.geo = M.geometry();
-  out.geo.deleteAttribute('uv');
   out.tris = M.count();
 }
 
@@ -18117,7 +18405,7 @@ function tikiJobsTick() {
     while (performance.now() - t0 < 4) {
       if (arsenal.boatJob.next().done) {
         const BR = arsenal.birds, O = arsenal.boatJobOut, m = BR.boatMesh, old = m.geometry;
-        m.geometry = O.geo;
+        m.geometry = O.geo; m.material.uniforms.map.value = tikiTex();
         old.dispose();
         for (const k in O.sails) { const sm = BR.sails[k]; sm.geometry.dispose(); sm.geometry = O.sails[k]; }
         BR.sails.rig = O.rig;
@@ -18164,7 +18452,7 @@ function cabinFinish() {
   const CB = arsenal.cabin, o = CB.out;
   CB.job = null; CB.built = true;
   const inner = new THREE.Group();
-  const mat = extMaterial(null, 0xffffff, { vertexColors: true, inside: true });
+  const mat = extMaterial(tikiTex(), 0xffffff, { vertexColors: true, inside: true });
   inner.add(new THREE.Mesh(o.geo, mat));
   CB.lamp = new THREE.Mesh(o.lampGeo, mat);
   CB.lamp.position.set(CABIN_LAMP[0], CABIN_LAMP[1], CABIN_LAMP[2]);
@@ -20343,7 +20631,7 @@ function palmPlanFor(h) {
     p.cx = p.wx + F.O.x * p.ls + F.L.x * p.lm; p.cz = p.wz + F.O.z * p.ls + F.L.z * p.lm;
     // how near you may come: a trunk, a young one's fronds, a dead one standing, a stump or a root plate (a log
     // you step over), into the scrub a little way
-    const r = p.kind === 2 ? 0.62 : p.kind === 1 ? 0.45 : p.kind === 3 ? 0.5 : p.kind === 5 ? 0.35 + 0.55 * p.r
+    const r = p.kind === 2 ? 0.62 : p.kind === 1 ? 0.45 : p.kind === 3 ? 0.5 : p.kind === 5 ? 0.35 + 0.55 * p.r : p.kind === 6 ? 0.6 : p.kind === 7 ? 0.45 : p.kind === 8 ? 0.7
       : p.kind === 4 ? (p.plate && p.L ? 0.9 : p.stump > 0.25 ? 0.42 : 0) : 0;
     if (!r) continue;
     worldRoot.worldToLocal(v.set(p.wx, F.C.y, p.wz));
@@ -20440,7 +20728,40 @@ function isleBakeList(SI, BK) {
     const type = q[4], r = q[5] / 100 * (type ? 1.1 : 1) * (0.3 + 0.7 * (1 - Math.exp(-(T - b) / 5)));
     put({ s, m, kind: 5, type, r, age: T - b, H: type ? 0.9 + 1.6 * r : 0.3 + 0.7 * r, ls: 0, lm: 0 }, 70001 + k);
   }
+  isleGreens(SI, BK.ground, list, put, clear);
   return list;
+}
+// The rest of its green, where the ground its history made would have it: along the top of the beach screw pines
+// (kind 6) on their stilts and more of the scrub; behind them broad-leaved trees (7: sea almond, beach hibiscus in
+// flower, or a dark-leaved one), thickest where the palms do well; bananas and red-flowered heliconias (8) in the
+// deep soil of the old groves. Each clear of the trunks and of one another
+function isleGreens(SI, G, list, put, clear) {
+  const R = palmRng(4711), hu = isleU8(G.humus), near = new Map(), key = (s, m) => Math.floor(s / 6) * 1000 + Math.floor(m / 6);
+  const add = (s, m, r) => { const k = key(s, m), c = near.get(k); if (c) c.push(s, m, r); else near.set(k, [s, m, r]); };
+  const room = (s, m, r) => {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const c = near.get(key(s + i * 6, m + j * 6)); if (!c) continue;
+      for (let q = 0; q < c.length; q += 3) if (Math.hypot(c[q] - s, c[q + 1] - m) < c[q + 2] + r) return false;
+    }
+    return true;
+  };
+  for (const p of list) add(p.s, p.m, p.kind === 5 ? p.r * 0.8 : p.kind === 0 ? 0.3 : 0.7);
+  let k = 0;
+  for (let gs = -172; gs < 0; gs += 5) for (let gm = -302; gm < 340; gm += 5) {
+    const s = gs + 5 * R(), m = gm + 5 * R(), a = R(), t = R(), u = R(), d = SI.D(s, m);
+    if (d > -6.5 || !SI.ok(s, m, 2, d) || !clear(s, m, 4)) continue;
+    const gi = Math.min(G.w - 1, Math.max(0, Math.round((s - G.s0) / G.res - 0.5))), gj = Math.min(G.h - 1, Math.max(0, Math.round((m - G.m0) / G.res - 0.5)));
+    const soil = hu[gj * G.w + gi] / 255, gr = SI.groveN(s, m), rim = Math.max(0, 1 - Math.abs(d + 12) / 9);
+    const pP = 0.13 * rim, pS = pP + 0.11 * rim + 0.02, pB = pS + (d < -13 ? 0.15 * Math.max(0, soil - 0.3) : 0), pT = pB + (d < -10 ? 0.3 * Math.max(0, gr - 0.36) : 0);
+    let q = null;
+    if (a < pP) q = { kind: 6, type: 0, r: 1.3 + 0.7 * t, H: 3 + 3.2 * u, gap: 1.0 };
+    else if (a < pS) { const ty = t < 0.35 ? 1 : 0, r = 0.6 + 0.9 * u; q = { kind: 5, type: ty, r, age: 9, H: ty ? 0.9 + 1.6 * r : 0.3 + 0.7 * r, gap: r * 0.7 }; }
+    else if (a < pB) { const ty = t < 0.45 ? 1 : 0; q = { kind: 8, type: ty, r: ty ? 0.8 + 0.4 * u : 1.1 + 0.5 * u, H: ty ? 1.5 + 0.9 * u : 2.8 + 1.5 * u, gap: 0.8 }; }
+    else if (a < pT) { const r = 1.9 + 1.7 * u; q = { kind: 7, type: Math.floor(t * 3), r, H: 2.6 + 1.25 * r + 0.8 * t, gap: 1.6 }; }
+    if (!q || !room(s, m, q.gap)) continue;
+    add(s, m, q.gap); q.s = s; q.m = m; q.ls = q.lm = 0;
+    put(q, 90001 + k++);
+  }
 }
 // The ground for the beach shader, on the palms' shadow mask's reach at 2 m a texel: the soil (r), the cover (g)
 // and the rubble (a, as 1 − it: so none of it shows where there's no texture), from the history; and the litter
@@ -20461,7 +20782,7 @@ function isleGround(BK, list) {
     else if (p.kind === 1) stamp(p.s, p.m, 0.7 + 1.2 * p.j, 0.3);
     else if (p.kind === 3) stamp(p.s, p.m, 1.8, 0.45 * Math.max(0, 1 - p.dead / 6));
     else if (p.kind === 4 && p.L) for (let t = 0; t <= p.L; t += 1.5) stamp(p.s + Math.cos(p.fa) * (p.off + t), p.m + Math.sin(p.fa) * (p.off + t), 1.4, 0.3 * (1 - 0.5 * p.kl));
-    else if (p.kind === 5) stamp(p.s, p.m, p.r * 1.2 + 0.5, 0.7);
+    else if (p.kind >= 5) stamp(p.s, p.m, p.r * 1.2 + 0.5, p.kind === 7 ? 0.5 : 0.7);
   }
   const hu = isleU8(G.humus), cv = isleU8(G.cover), rb = isleU8(G.rubble), gw = G.w, gh = G.h;
   const bil = (a, x, y) => {
@@ -20777,11 +21098,11 @@ function palmFrond(b, top, f, g, lod, R, mode) {
   } else {
     // each tooth: its leading edge a leaflet springing from the rachis, its trailing edge back to the next. (A
     // dead one hanging is drawn so near too: its leaflets clumped and ragged, a brown feather, and its rachis)
-    const hang = lod === 0, S = hang ? 10 : lod === 2 ? (dead ? 1 : 2) : (dead ? 3 : 6), fs = [];
+    const hang = lod === 0, S = hang ? 17 : lod === 2 ? (dead ? 1 : 2) : g.S || (dead ? 4 : 6), fs = [];
     for (let j = 0; j <= S; j++) fs.push(frame(0.06 + (tEnd - 0.06) * j / S));
     for (let j = 0; j < S; j++) for (const sg of [-1, 1]) {
       const t = 0.06 + (tEnd - 0.06) * (j + 0.35) / S, F0 = fs[j], D = dirL(F0, sg, t), rag = hang ? 0.7 + 0.6 * R() : 1;
-      const tip = pAdd(F0.P, pMul(D, lenL(t) * (lod === 2 ? 0.92 : rag))), end = fs[j + 1].P;
+      const tip = pAdd(F0.P, pMul(D, lenL(t) * (lod === 2 ? 0.92 : rag))), end = lod === 2 ? fs[j + 1].P : pMix(F0.P, fs[j + 1].P, hang ? 0.6 : 0.8);
       const tb = t > f.brown ? 0.8 : 0, k = hang ? 0.85 + 0.3 * R() : 1;
       const c0 = pMul(pMix(f.c0, f.c1, 0.25 + t * 0.5), k), c1 = pMul(pMix(pMix(f.c0, f.c1, Math.min(1, t * 0.6 + 0.45)), tipC, tb), k);
       pb2f(b, [F0.P, end, tip], upN(pNrm(pCross(pSub(end, F0.P), pSub(tip, F0.P)))), [c0, c0, c1]);
@@ -20821,6 +21142,7 @@ function* palmGrow(p, lod, b) {
     for (const f of g.fr) palmBlade(b, [bx + Math.cos(f.az) * 0.03, 0.1, bz + Math.sin(f.az) * 0.03], f, cA, cB, 4);
     return;
   }
+  if (p.kind > 5) { yield* isleGreenGrow(p, lod, b, R); return; }
   if (p.kind > 2) { isleGrow(p, lod, b, R); return; }
   let top;
   if (p.kind === 2) {
@@ -20947,6 +21269,30 @@ function palmTrunk(b, p, g, lod, H, R) {
 
 // ── The island's dead and its scrub. Its genome: a dead palm's from the tree it was (as it stood when it died)
 function isleGenome(p) {
+  if (p.kind > 5) {
+    const R = palmRng(p.seed), g = { ch: p.H * 0.82, reach: p.r * 1.05, rT: 0.12, fr: [], dead: [], nuts: [], k: [], st: [], ro: [] }, r = p.r, H = p.H;
+    if (p.kind === 6) {                             // a screw pine: stilt roots, a few bent arms, a head of long leaves on each
+      const n = 3 + Math.floor(2.6 * R()), a0 = R() * 6.28;
+      for (let i = 0; i < n; i++) g.k.push({ a: a0 + i * 6.2832 / n + 0.6 * (R() - 0.5), d: r * (0.32 + 0.4 * R()), y: H * (0.62 + 0.3 * R()), L: 1.1 + 0.4 * R(), spin: R() * 6.28, fruit: R() < 0.4, t: R() });
+      for (let i = 0; i < 9; i++) g.st.push([i / 9 * 6.2832 + 0.4 * R(), 0.45 + 0.75 * R(), 0.35 + 0.45 * R()]);
+      g.fork = H * (0.36 + 0.12 * R()); g.tone = 0.85 + 0.3 * R();
+    } else if (p.kind === 7) {                      // a broad-leaved tree: a short bole, its arms out to mounds of leaves in tiers
+      const n = 6 + Math.floor(3 * R()), a0 = R() * 6.28;
+      for (let i = 0; i < n; i++) { const in0 = i === 0, d = in0 ? 0.12 * r : r * (0.42 + 0.3 * R()); g.k.push({ a: a0 + i * 2.39996, d, kr: r * (in0 ? 0.6 : 0.4 + 0.14 * R()), yaw: R() * 6.28, t: R(), y: in0 ? H - 0.35 * r : H * (0.52 + 0.3 * R()) }); }
+      for (let i = 0, nr = Math.round(110 + 85 * r); i < nr; i++) g.ro.push({ q: i % n, a: (Math.floor(i / n) * 0.7548777 % 1) * 6.2832 + 0.35 * R() + i % n, el: Math.asin(-0.85 + 1.83 * (Math.floor(i / n) * 0.5698403 % 1)), L: (p.type === 0 ? 0.44 : 0.38) + 0.14 * R(),   // (spread evenly over each mound)
+        t: R(), spin: R() * 6.28, fl: R() });
+      g.bend = [(R() - 0.5) * 0.5, (R() - 0.5) * 0.5]; g.tone = 0.86 + 0.28 * R();
+    } else {                                        // a clump: bananas' great torn paddles, or heliconias and their red bracts
+      const n = p.type ? 7 + Math.floor(4 * R()) : 3 + Math.floor(2.5 * R());
+      for (let i = 0; i < n; i++) {
+        const q = { a: R() * 6.28, d: i ? r * (0.18 + 0.4 * R()) : 0, h: H * (i ? 0.6 + 0.35 * R() : 1), lv: [], t: R() }, nl = p.type ? 4 : 6 + Math.floor(2 * R()), z0 = R() * 6.28;
+        for (let j = 0; j < nl; j++) { const v = (j + 0.5) / nl; q.lv.push({ az: z0 + (p.type ? j * 3.1416 + 0.5 * (R() - 0.5) : j * 2.39996), el: 1.32 - 1.0 * v + 0.2 * (R() - 0.5), len: q.h * (p.type ? 0.46 : 0.6) * (0.8 + 0.3 * R()), droop: 0.26 + 0.5 * v, w: q.h * (p.type ? 0.05 : 0.075), v, tone: 0.86 + 0.28 * R() }); }
+        g.k.push(q);
+      }
+      g.reach = r * 1.25;
+    }
+    return g;
+  }
   if (p.kind === 5) {
     const R = palmRng(p.seed), g = { ch: p.H * 0.75, reach: p.r * (p.type ? 1.1 : 0.95), rT: 0, fr: [], dead: [], nuts: [], k: [] };
     // the scrub: its mounds of leaves (naupaka: one big and the rest round it, low; heliotrope: up on its stems)
@@ -20957,7 +21303,7 @@ function isleGenome(p) {
     }
     // its leaves, in rosettes at the twigs' ends all over the mounds: which mound, where on it, how big, how light
     // (all of them near; the first so many in the strips)
-    g.ro = []; for (let i = 0, nr = Math.round(p.type ? 40 + 55 * p.r : 30 + 40 * p.r); i < nr; i++) g.ro.push({ q: Math.floor(R() * n), a: R() * 6.2832, el: p.type ? -0.6 + 2.0 * R() : 0.05 + 1.35 * R(), L: (p.type ? 0.24 : 0.17) + 0.1 * R(), t: R(), spin: R() * 6.2832 });
+    g.ro = []; for (let i = 0, nr = Math.round(p.type ? 60 + 85 * p.r : 50 + 75 * p.r); i < nr; i++) g.ro.push({ q: i % n, a: (Math.floor(i / n) * 0.7548777 % 1) * 6.2832 + 0.35 * R() + i % n, el: Math.asin((p.type ? -0.6 : -0.12) + (p.type ? 1.58 : 1.1) * (Math.floor(i / n) * 0.5698403 % 1)), L: (p.type ? 0.26 : 0.23) + 0.1 * R(), t: R(), spin: R() * 6.2832 });
     g.st = []; if (p.type) for (let i = 0; i < 4; i++) g.st.push([R() * 6.28, 0.3 + 0.5 * R(), R()]);
     return g;
   }
@@ -21061,8 +21407,8 @@ function isleGrow(p, lod, b, R) {
   const ks = lod === 2 ? g.k.slice(0, 3) : g.k;
   for (const q of ks) {
     const c = hel ? pMix([0.42, 0.48, 0.38], [0.58, 0.63, 0.53], q.t) : pMix([0.17, 0.3, 0.08], [0.28, 0.43, 0.12], q.t);
-    const kr = (lod === 2 && q === ks[0] ? q.kr * 1.25 : q.kr) * (lod === 2 ? 1 : 0.86);
-    pbKnob(b, kc(q), [kr, kr * fy, kr], lod === 2 ? c : pMul(c, 0.5), lod === 0 || q === ks[0] ? 1 : 0, q.yaw);
+    const kr = (lod === 2 && q === ks[0] ? q.kr * 1.25 : q.kr) * (lod === 2 ? 1 : 0.8);
+    pbKnob(b, kc(q), [kr, kr * fy, kr], lod === 2 ? c : pMul(c, 0.62), lod === 0 || q === ks[0] ? 1 : 0, q.yaw);
   }
   const nRo = lod === 2 ? 0 : lod === 0 ? g.ro.length : Math.min(g.ro.length, Math.round((hel ? 16 : 10) + 14 * r));
   for (let i = 0; i < nRo; i++) {
@@ -21078,6 +21424,208 @@ function isleGrow(p, lod, b, R) {
       if (lod === 0) pb2(b, [c, pAdd(mid, w), tip, pSub(mid, w)], nl, [pMul(c0, 0.8), c0, c1, c0]);    // (near, each leaf whole)
       else pb2f(b, [pAdd(mid, w), pSub(mid, w), tip], nl, [c0, c0, c1]);
     }
+  }
+}
+
+// ── Its other green
+// a long narrow leaf from o, arching out at el and drooping, n lengths and a point; one set of vertices, seen from
+// both sides alike
+function pbStrap(b, o, az, el, len, w, droop, c0, c1, n) {
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el), f0 = b.P.length / 3;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, h = ce * len * t, x = o[0] + ca * h, y = Math.max(0.02, o[1] + se * len * t - droop * len * t * t), z = o[2] + sa * h;
+    const dy = se - 2 * droop * t, l = Math.hypot(ce, dy) || 1, nn = pNrm([-ca * dy / l * 0.7, ce / l + 0.35, -sa * dy / l * 0.7]), c = pMix(c0, c1, t);
+    if (i === n) { pbV(b, [x, y, z], nn, c, 1); break; }
+    const wi = w * (1 - 0.45 * t * t);
+    pbV(b, [x - sa * wi, y, z + ca * wi], nn, c, 1); pbV(b, [x + sa * wi, y, z - ca * wi], nn, c, 0.86);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = f0 + i * 2;
+    if (i === n - 1) b.I.push(a, a + 1, a + 2, a, a + 2, a + 1);
+    else b.I.push(a, a + 1, a + 3, a, a + 3, a + 1, a, a + 3, a + 2, a, a + 2, a + 3);
+  }
+}
+// a broad paddle of a leaf: folded along its pale rib, its edges torn, drooping to a point
+function pbPaddle(b, o, f, c0, c1, n, R) {
+  const ca = Math.cos(f.az), sa = Math.sin(f.az), ce = Math.cos(f.el), se = Math.sin(f.el), len = f.len, f0 = b.P.length / 3;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, h = ce * len * t, x = o[0] + ca * h, y = Math.max(0.03, o[1] + se * len * t - f.droop * len * t * t), z = o[2] + sa * h;
+    const dy = se - 2 * f.droop * t, l = Math.hypot(ce, dy) || 1, nn = pNrm([-ca * dy / l * 0.8, Math.abs(ce) / l + 0.3, -sa * dy / l * 0.8]), c = pMix(c0, c1, 0.25 + 0.6 * t);
+    pbV(b, [x, y, z], nn, pMix(c, [0.62, 0.68, 0.3], 0.55), 1);
+    if (i === n) break;
+    const w = f.w * Math.pow(Math.sin(Math.PI * (0.05 + 0.9 * Math.pow(t, 0.8))), 0.55), w1 = w * (0.78 + 0.4 * R()), w2 = w * (0.78 + 0.4 * R()), up = 0.24, sl = len * 0.06;
+    pbV(b, [x - sa * w1 + ca * sl, y + up * w1, z + ca * w1 + sa * sl], pNrm(pAdd(nn, [sa * 0.35, 0, -ca * 0.35])), c, 0.9 + 0.2 * R()); pbV(b, [x + sa * w2 + ca * sl, y + up * w2, z - ca * w2 + sa * sl], pNrm(pAdd(nn, [-sa * 0.35, 0, ca * 0.35])), c, 0.82 + 0.2 * R());
+  }
+  for (let i = 0; i < n; i++) {
+    const a = f0 + i * 3, d = a + 3;
+    if (i === n - 1) b.I.push(a, a + 1, d, a, d, a + 1, a, a + 2, d, a, d, a + 2);
+    else for (const e of [1, 2]) b.I.push(a, a + e, d + e, a, d + e, a + e, a, d + e, d, a, d, d + e);
+  }
+}
+// a flat round piece (a leaf, a flower) about c, facing n: its rim pts, coloured c0 at the middle to c1
+function pbDisc(b, c, n, r, m, spin, c0, c1, notch) {
+  const e1 = pNrm(pCross(n, Math.abs(n[1]) > 0.9 ? [1, 0, 0] : P_UP)), e2 = pCross(n, e1), nl = upN(n), f0 = pbV(b, c, nl, c0, 1);
+  for (let i = 0; i < m; i++) {
+    const a = spin + i / m * 6.2832, q = r * (i === 0 ? 1 - notch : 1);
+    pbV(b, [c[0] + (e1[0] * Math.cos(a) + e2[0] * Math.sin(a)) * q, c[1] + (e1[1] * Math.cos(a) + e2[1] * Math.sin(a)) * q, c[2] + (e1[2] * Math.cos(a) + e2[2] * Math.sin(a)) * q], nl, c1, 1);
+  }
+  for (let i = 0; i < m; i++) { const x = f0 + 1 + i, y = f0 + 1 + (i + 1) % m; b.I.push(f0, x, y, f0, y, x); }
+}
+function* isleGreenGrow(p, lod, b, R) {
+  const g = palmG(p), bx = p.s, bz = -p.m, H = p.H, r = p.r;
+  if (p.kind === 6) {
+    const bark = pMul([0.52, 0.47, 0.4], g.tone), fork = [bx, g.fork, bz];
+    if (lod === 0) pbTube(b, [[bx, 0.25, bz], [bx, g.fork * 0.6, bz], fork], [0.09, 0.105, 0.1], 1, 7, (i) => pMul(bark, 0.8 + 0.1 * i), null);
+    else pbRod(b, [bx, 0, bz], fork, 0.1, 0.1, bark);
+    if (lod < 2) for (const [a, y, o] of g.st) pbRod(b, [bx + Math.cos(a) * 0.05, y, bz + Math.sin(a) * 0.05], [bx + Math.cos(a) * o, -0.03, bz + Math.sin(a) * o], 0.032, 0.026, pMul(bark, 0.86));
+    for (const q of g.k) {
+      const e = [bx + Math.cos(q.a) * q.d, q.y, bz + Math.sin(q.a) * q.d], mid = pAdd(pMix(fork, e, 0.55), [Math.cos(q.a) * 0.12 * r, -0.06 * H, Math.sin(q.a) * 0.12 * r]);
+      if (lod < 2) { pbRod(b, fork, mid, 0.085, 0.07, bark); pbRod(b, mid, e, 0.07, 0.06, bark); } else pbRod(b, fork, e, 0.08, 0.06, bark);
+      const nl = [30, 15, 7][lod], w = [0.045, 0.07, 0.15][lod];
+      for (let i = 0; i < nl; i++) {
+        const a = (i + 0.5) / nl, old = a > 0.86, k = g.tone * (0.85 + 0.3 * _h3(i, p.seed & 1023, 3));
+        const c0 = old ? [0.42, 0.33, 0.18] : pMul([0.14, 0.26, 0.09], k), c1 = old ? [0.6, 0.5, 0.3] : pMul([0.38, 0.5, 0.18], k);
+        pbStrap(b, e, q.spin + i * 2.39996, 1.35 - (old ? 2.1 : 1.45) * a, q.L * (0.75 + 0.35 * Math.sin(3.14 * Math.min(1, a + 0.2))), w, 0.2 + 0.55 * a, c0, c1, lod === 0 ? 4 : lod === 1 ? 2 : 1);
+      }
+      if (q.fruit && lod < 2) pbKnob(b, pAdd(e, [Math.cos(q.a) * 0.16, -0.24, Math.sin(q.a) * 0.16]), [0.11, 0.14, 0.11], q.t < 0.5 ? [0.85, 0.45, 0.12] : [0.4, 0.46, 0.18], lod === 0 ? 1 : 0, 0);
+      if (lod === 0) yield;
+    }
+    return;
+  }
+  if (p.kind === 7) {
+    const bark = [[0.45, 0.39, 0.32], [0.5, 0.46, 0.4], [0.56, 0.53, 0.48]][p.type], y1 = H * 0.36, tw = [bx + g.bend[0], y1, bz + g.bend[1]], rt = 0.09 + 0.045 * r;
+    if (lod === 0) pbTube(b, [[bx, -0.05, bz], [bx + g.bend[0] * 0.25, 0.25, bz + g.bend[1] * 0.25], [bx + g.bend[0] * 0.6, y1 * 0.6, bz + g.bend[1] * 0.6], tw], [rt * 1.5, rt * 1.12, rt, rt * 0.95], 1, 8, (i, nn) => pMul(bark, 0.72 + 0.09 * i), null);
+    else pbRod(b, [bx, -0.05, bz], tw, rt * 1.25, rt, bark);
+    const fy = p.type === 0 ? 0.5 : 0.66, L0 = [[0.13, 0.27, 0.07], [0.2, 0.33, 0.1], [0.13, 0.27, 0.1]][p.type], L1 = [[0.44, 0.58, 0.16], [0.5, 0.62, 0.22], [0.36, 0.52, 0.18]][p.type];
+    const kc = (q) => [tw[0] + Math.cos(q.a) * q.d, q.y, tw[2] + Math.sin(q.a) * q.d];
+    for (const q of g.k) {
+      const c = kc(q); if (lod < 2) pbRod(b, tw, pAdd(c, [0, -q.kr * fy * 0.3, 0]), rt * 0.55, rt * 0.22, pMul(bark, 0.85));
+      const kk = lod === 2 ? 0.95 : 0.68; pbKnob(b, c, [q.kr * kk, q.kr * fy * kk, q.kr * kk], pMul(pMix(L0, L1, lod === 2 ? 0.45 : 0), g.tone * (0.85 + 0.3 * q.t) * (lod === 2 ? 1.1 : 0.85)), lod === 0 ? 1 : 0, q.yaw);
+    }
+    if (lod === 0) yield;
+    const nR = lod === 0 ? g.ro.length : Math.min(g.ro.length, Math.round(lod === 1 ? 24 + 12 * r : 5 + 3 * r)), Lk = [1, 1.75, 2.8][lod];
+    for (let i = 0; i < nR; i++) {
+      const o = g.ro[i], q = g.k[o.q], ce = Math.cos(o.el), n = [Math.cos(o.a) * ce, Math.sin(o.el), Math.sin(o.a) * ce], C = kc(q);
+      const c = [C[0] + n[0] * q.kr * 0.9, C[1] + n[1] * q.kr * fy * 0.9, C[2] + n[2] * q.kr * 0.9], t1 = pNrm(pCross(n, [Math.sin(o.spin), 0.3, Math.cos(o.spin)])), t2 = pCross(n, t1), nl = upN(n);
+      // (lower on a mound, in its own shade; the sea almond's old leaves red)
+      const k = g.tone * (0.7 + 0.5 * o.t) * (0.8 + 0.3 * n[1]), red = p.type === 0 && o.fl > 0.93, c0 = red ? [0.4, 0.12, 0.05] : pMul(L0, k * 1.2), c1 = red ? [0.72, 0.25, 0.08] : pMul(L1, k * 1.1), L = o.L * Lk;
+      for (let j = 0; j < 5; j++) {
+        const an = j * 1.2566 + o.spin, d = pAdd(pMul(t1, Math.cos(an)), pMul(t2, Math.sin(an))), w = pMul(pNrm(pCross(d, n)), L * 0.3);
+        const tip = pAdd(c, pAdd(pMul(d, L), pMul(n, L * (0.05 + 0.3 * o.t)))), mid = pAdd(c, pAdd(pMul(d, L * 0.55), pMul(n, L * 0.22)));
+        if (lod === 0) pb2(b, [c, pAdd(mid, w), tip, pSub(mid, w)], nl, [pMul(c0, 0.75), c0, c1, c0]);
+        else pb2f(b, [pAdd(mid, w), pSub(mid, w), tip], nl, [c0, c0, c1]);
+      }
+      if (p.type === 1 && o.fl > (lod === 0 ? 0.8 : 0.7) && lod < 2 && n[1] > -0.1) pbDisc(b, pAdd(c, pMul(n, L * 0.3)), n, 0.1 * (lod ? 1.5 : 1), lod ? 4 : 7, o.spin, [0.5, 0.12, 0.12], o.fl > 0.94 ? [0.95, 0.5, 0.18] : [0.97, 0.83, 0.25], 0);
+      if (lod === 0 && i % 7 === 6) yield;
+    }
+    return;
+  }
+  // the clump
+  for (const q of g.k) {
+    const x = bx + Math.cos(q.a) * q.d, z = bz + Math.sin(q.a) * q.d, hs = q.h * (p.type ? 0.42 : 0.5), top = [x, hs, z];
+    if (!p.type) {
+      const sc = [0.42, 0.44, 0.22];
+      if (lod === 0) pbTube(b, [[x, -0.04, z], [x, hs * 0.5, z], [x, hs + 0.1, z]], [0.13, 0.1, 0.06], 1, 7, (i) => pMul(i ? sc : [0.4, 0.3, 0.18], 0.9), null);
+      else if (lod === 1) pbRod(b, [x, -0.04, z], [x, hs + 0.1, z], 0.12, 0.06, sc);
+    } else if (lod < 2) pbRod(b, [x, 0, z], [x, hs + 0.05, z], 0.02, 0.014, [0.3, 0.4, 0.15]);
+    for (const f of q.lv) {
+      if (lod === 2 && f.v > 0.7) continue;
+      const old = !p.type && f.v > 0.9, c0 = old ? [0.42, 0.34, 0.16] : pMul([0.17, 0.34, 0.08], f.tone), c1 = old ? [0.56, 0.46, 0.24] : pMul([0.42, 0.6, 0.17], f.tone);
+      if (lod === 2) pbStrap(b, top, f.az, f.el, f.len, f.w * 1.1, f.droop, c0, c1, 2);
+      else pbPaddle(b, top, f, c0, c1, lod === 0 ? 8 : 2, R);
+    }
+    if (p.type && lod < 2 && q.t < 0.7) {           // the heliconia's flower: bracts either side of a stalk, red, gold-edged
+      const e = [x + 0.06, hs + q.h * 0.42, z + 0.04]; pbRod(b, top, e, 0.012, 0.01, [0.45, 0.4, 0.14]);
+      for (let j = 0; j < 6; j++) pbStrap(b, pAdd(e, [0, -0.055 * j, 0]), q.a + j * 3.1416, 0.55, 0.2 - 0.012 * (5 - j), 0.026, 0.1, [0.85, 0.14, 0.08], [0.96, 0.62, 0.14], 1);
+    }
+    if (!p.type && lod === 1 && q.t < 0.45) pbKnob(b, pAdd(top, [Math.cos(q.a + 0.8) * 0.34, -0.35, Math.sin(q.a + 0.8) * 0.34]), [0.13, 0.28, 0.13], [0.52, 0.56, 0.18], 0, 0);
+    if (!p.type && lod === 0 && q.t < 0.45) {         // and the banana's: a bunch in tiers on its bent stalk, the purple bud below
+      const a = q.a + 0.8, u = [Math.cos(a), 0, Math.sin(a)], e = pAdd(top, pAdd(pMul(u, 0.34), [0, -0.1, 0])); pbRod(b, top, e, 0.03, 0.025, [0.36, 0.42, 0.16]); pbRod(b, e, pAdd(e, [0, -0.75, 0]), 0.025, 0.018, [0.36, 0.42, 0.16]);
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) { const an = i / 8 * 6.28 + j * 0.4, h = pAdd(e, [Math.cos(an) * 0.05, -0.1 - 0.11 * j, Math.sin(an) * 0.05]); pbRod(b, h, pAdd(h, [Math.cos(an) * 0.09, 0.08, Math.sin(an) * 0.09]), 0.022, 0.014, j < 1 ? [0.75, 0.66, 0.2] : [0.5, 0.58, 0.18]); }
+      pbKnob(b, pAdd(e, [0, -0.86, 0]), [0.055, 0.11, 0.055], [0.38, 0.12, 0.2], 0, 0);
+    }
+    if (lod === 0) yield;
+  }
+}
+// The undergrowth about you: in squares, grown a little a frame as you come (nearest first) and let go behind you.
+// What comes up where is the ground's to say (isleGround's soil, cover and litter): grass and yellow daisies in the
+// open; ferns, and broad arrow leaves, in the old groves' shade; spider lilies between; along the top of the beach the
+// morning glory's runners out over the sand, pink trumpets on them; fallen fronds and nuts under the crowns
+const GROW_C = 12, GROW_R = 28;
+function* growCell(PS, SI, ci, cj, b) {
+  const R = palmRng(ci * 7919 + cj * 104729 + 31), G = PS.plan.ground, M = PALM_MASK, W = M.W / 4, Hh = M.H / 4, cl = [];
+  for (const p of PS.list) if (Math.abs(p.s - (ci + 0.5) * GROW_C) < GROW_C * 0.5 + 1 && Math.abs(p.m - (cj + 0.5) * GROW_C) < GROW_C * 0.5 + 1) cl.push(p);
+  const gg = { lw: 0.5, lwid: 1, S: 5 };
+  for (let k = 0; k < 250; k++) {
+    if (k % 6 === 5) yield;
+    const s = (ci + R()) * GROW_C, m = (cj + R()) * GROW_C, a = R(), t = R(), h = R(), d = SI.D(s, m);
+    if (d > -5.2 || !SI.ok(s, m, 1, d)) continue;
+    if (cl.some(p => (p.s - s) * (p.s - s) + (p.m - m) * (p.m - m) < (p.kind === 5 ? 0.7 * p.r * p.r : 0.3))) continue;
+    const i = Math.min(W - 1, Math.max(0, Math.floor((s - M.s0) / 2))), j = Math.min(Hh - 1, Math.max(0, Math.floor((m - M.m0) / 2))), o = (j * W + i) * 4;
+    const soil = G[o] / 255, cov = G[o + 1] / 255, lit = G[o + 2] / 255, z = -m, shade = Math.min(1, lit * 1.2 + 0.4 * soil), k0 = 0.85 + 0.3 * t;
+    if (d > -11.5 && a < 0.055) {                    // the morning glory
+      let x = s, y = z, az = R() * 6.28, c0 = [0.22, 0.38, 0.1], c1 = [0.42, 0.56, 0.18];
+      for (let q = 0, n = 6 + Math.floor(6 * h); q < n; q++) {
+        az += (R() - 0.5) * 1.1; const x1 = x + Math.cos(az) * 0.32, y1 = y + Math.sin(az) * 0.32;
+        pbStrap(b, [x, 0.03, y], az, 0, 0.36, 0.008, 0, [0.45, 0.32, 0.18], [0.4, 0.36, 0.16], 1);
+        for (let l = 0; l < 3; l++) { const la = az + (l & 1 ? 1 : -1) * (0.8 + 0.6 * R()), ld = 0.05 + 0.1 * R(); pbDisc(b, [x + Math.cos(la) * ld, 0.045 + 0.05 * R(), y + Math.sin(la) * ld], pNrm([(R() - 0.5) * 0.9, 1, (R() - 0.5) * 0.9]), 0.045 + 0.03 * R(), 6, R() * 6.28, c0, pMul(c1, 0.8 + 0.4 * R()), 0.45); }
+        if (R() < 0.22) pbDisc(b, [x, 0.12, y], pNrm([(R() - 0.5), 1, (R() - 0.5)]), 0.05, 7, 0, [0.96, 0.86, 0.9], [0.86, 0.36, 0.66], 0);
+        x = x1; y = y1;
+      }
+    } else if (lit > 0.4 && a > 0.93) {              // what the palms have let fall
+      if (t < 0.45) pbKnob(b, [s, 0.07, z], [0.12, 0.095, 0.105], h < 0.5 ? [0.36, 0.25, 0.13] : [0.44, 0.38, 0.17], 1, h * 6.28);
+      else palmFrond(b, [s, 0.035, z], { az: h * 6.28, el: 0, len: 1.7 + t, droop: 0, cut: 1, brown: 2, c0: [0.5, 0.42, 0.28], c1: [0.66, 0.57, 0.41], r0c: [0.6, 0.55, 0.45], r1c: [0.66, 0.6, 0.5] }, { lw: 1, lwid: 1 }, 0, R, 2);
+    } else if (a < 0.03 + 0.075 * shade * shade && shade > 0.3) {            // a fern
+      const n = 7 + Math.floor(3 * h), L = 0.5 + 0.6 * h, z0 = t * 6.28;
+      for (let q = 0; q < n; q++) { const v = q / n, c = pMul([0.13, 0.27, 0.06], k0 * (0.9 + 0.2 * R())), c2 = pMul([0.38, 0.55, 0.15], k0 * (0.9 + 0.2 * R())); palmFrond(b, [s, 0.05, z], { az: z0 + q * 2.39996, el: 1.15 - 0.75 * v, len: L * (0.8 + 0.3 * R()), droop: 0.45 + 0.2 * v, vy: 0.05, r0: 0.02, y0: 0, cut: 1, brown: 2, c0: c, c1: c2 }, gg, 1, R, 0); }
+    } else if (soil > 0.38 && a > 0.9 && a < 0.9 + 0.035 * soil) {   // arrow leaves on their stalks
+      for (let q = 0, n = 4 + Math.floor(4 * h); q < n; q++) {
+        const az = t * 6.28 + q * 2.39996, hh = (0.25 + 0.4 * h) * (0.7 + 0.5 * R()), u = [Math.cos(az), 0, Math.sin(az)], e = [s + u[0] * hh * 0.45, hh, z + u[2] * hh * 0.45], L = 0.09 + 0.11 * R();
+        pbRod(b, [s, 0, z], e, 0.012, 0.008, [0.3, 0.4, 0.16]);
+        const sd = [-u[2], 0, u[0]], tip = pAdd(e, pAdd(pMul(u, L * 1.5), [0, -L * 0.75, 0])), nn = pNrm([u[0] * 0.5, 1, u[2] * 0.5]), c0 = pMul([0.14, 0.32, 0.08], k0), c1 = pMul([0.36, 0.56, 0.17], k0), w = pAdd(e, pMul(u, L * 0.15));
+        pb2f(b, [pAdd(w, pMul(sd, L * 0.75)), e, tip], nn, [c1, c0, c1]); pb2f(b, [pAdd(w, pMul(sd, -L * 0.75)), e, tip], nn, [pMul(c1, 0.86), c0, pMul(c1, 0.86)]);
+        pb2f(b, [pAdd(w, pMul(sd, L * 0.75)), e, pAdd(e, pAdd(pMul(sd, L * 0.4), pMul(u, -L * 0.55)))], nn, [c1, c0, c0]); pb2f(b, [pAdd(w, pMul(sd, -L * 0.75)), e, pAdd(e, pAdd(pMul(sd, -L * 0.4), pMul(u, -L * 0.55)))], nn, [c1, c0, c0]);
+      }
+    } else if (d < -7 && soil > 0.12 && a > 0.88 && a < 0.892) {     // a spider lily
+      for (let q = 0; q < 15; q++) { const v = q / 15, c = pMul([0.18, 0.36, 0.1], k0), c2 = pMul([0.42, 0.58, 0.2], k0); pbStrap(b, [s, 0.02, z], q * 2.39996 + t, 1.25 - 0.85 * v, 0.7 + 0.25 * R(), 0.04, 0.3 + 0.35 * v, c, c2, 3); }
+      if (h < 0.7) { const e = [s + 0.12, 0.72, z]; pbRod(b, [s, 0.05, z], e, 0.014, 0.01, [0.36, 0.48, 0.2]); for (let q = 0; q < 14; q++) pbStrap(b, e, q * 2.39996, 0.75 - 0.05 * q, 0.12, 0.009, 0.5, [0.8, 0.85, 0.7], [0.93, 0.93, 0.88], 2); }
+    } else if (cov > 0.3 && a > 0.25 && a < 0.25 + 0.5 * cov) {       // grass, here and there in tall tufts, and its daisies
+      const tall = h > 0.86, n = tall ? 14 : 6, L = tall ? 0.5 + 0.35 * t : 0.13 + 0.2 * t, dry = _h3(ci, cj, k) * 0.45, c0 = pMix([0.2, 0.3, 0.08], [0.42, 0.38, 0.18], dry), c1 = pMix([0.48, 0.58, 0.2], [0.72, 0.64, 0.36], dry);
+      for (let c = 0; c < (tall ? 1 : 3); c++) { const x = s + (c ? (R() - 0.5) * 0.7 : 0), y = z + (c ? (R() - 0.5) * 0.7 : 0); for (let q = 0; q < n; q++) pbStrap(b, [x + (R() - 0.5) * 0.06, 0, y + (R() - 0.5) * 0.06], R() * 6.28, 1.35 - 0.6 * R(), L * (0.7 + 0.5 * R()), tall ? 0.012 : 0.013, 0.25 + 0.3 * R(), c0, c1, tall ? 2 : 1); }
+      if (!tall && t > 0.72) for (let q = 0; q < 4; q++) pbDisc(b, [s + (R() - 0.5) * 0.8, 0.1 + 0.08 * R(), z + (R() - 0.5) * 0.8], pNrm([(R() - 0.5) * 0.7, 1, (R() - 0.5) * 0.7]), 0.028, 6, 0, [0.85, 0.5, 0.1], h < 0.3 ? [0.97, 0.96, 0.9] : [0.98, 0.82, 0.18], 0);
+    } else if (d > -9 && a > 0.97) {                 // twigs the sea has left, bleached
+      const az = t * 6.28, L = 0.2 + 0.5 * h; pbRod(b, [s, 0.03, z], [s + Math.cos(az) * L, 0.05, z + Math.sin(az) * L], 0.018, 0.009, [0.66, 0.6, 0.5]);
+    }
+  }
+}
+const _growM = new THREE.Matrix4();
+function updateGrowth(B, ps, pm, t0) {
+  const PS = B.palms; if (!PS.plan.ground) return;
+  const SI = PS.site, Q = PS.growth || (PS.growth = { c: new Map(), job: null, s: 1e9, m: 1e9, q: [], t: t0 });
+  if ((ps - Q.s) * (ps - Q.s) + (pm - Q.m) * (pm - Q.m) > 2) {
+    Q.s = ps; Q.m = pm;
+    const n = Math.ceil(GROW_R / GROW_C), i0 = Math.floor(ps / GROW_C), j0 = Math.floor(pm / GROW_C), dist = (i, j) => Math.hypot((i + 0.5) * GROW_C - ps, (j + 0.5) * GROW_C - pm);
+    for (const [k, c] of Q.c) if (dist(c.i, c.j) > GROW_R + GROW_C) { if (c.mesh) { B.group.remove(c.mesh); c.mesh.geometry.dispose(); } Q.c.delete(k); }
+    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) {
+      if (dist(i, j) > GROW_R || Q.c.has(i * 4096 + j)) continue;
+      if (SI.D((i + 0.5) * GROW_C, (j + 0.5) * GROW_C) > 4) continue;      // (out on the open sand, or the water)
+      Q.c.set(i * 4096 + j, { i, j, mesh: null, st: 0, k: 0 });
+    }
+    Q.q = [...Q.c.values()].filter(c => !c.st).sort((a, b) => dist(b.i, b.j) - dist(a.i, a.j));
+  }
+  const dt = Math.min(0.1, (t0 - Q.t) / 1000); Q.t = t0;
+  for (const c of Q.c.values()) if (c.mesh && c.k < 1) {        // (each square's green comes up out of the ground)
+    c.k = Math.min(1, c.k + dt * 1.6); const e = 1 - (1 - c.k) * (1 - c.k);
+    c.mesh.matrix.copy(PS.mtx).multiply(_growM.makeScale(1, Math.max(0.01, e), 1)); c.mesh.matrixWorldNeedsUpdate = true;
+  }
+  const t1 = performance.now();
+  while (performance.now() - t1 < 0.7) {
+    if (!Q.job) { const c = Q.q.pop(); if (!c) break; if (Q.c.get(c.i * 4096 + c.j) !== c) continue; const b = palmBuf(); Q.job = { c, b, it: growCell(PS, SI, c.i, c.j, b), done: false }; }
+    const J = Q.job;
+    if (!J.done) { J.done = J.it.next().done; continue; }
+    Q.job = null; J.c.st = 1;
+    if (!J.b.I.length || Q.c.get(J.c.i * 4096 + J.c.j) !== J.c) continue;
+    J.c.mesh = palmMesh(PS, palmGeo([palmPack(J.b)]), B.leaf); J.c.mesh.matrix.multiply(_growM.makeScale(1, 0.01, 1)); B.group.add(J.c.mesh);
   }
 }
 
@@ -21131,12 +21679,12 @@ function* palmMaskDraw(PS, sun, a) {
   const put = (i, j, v) => { const o = j * W + i, q = v * 255 | 0; if (q > a[o]) a[o] = q; };
   for (const p of PS.list) {
     if (p.kind === 0 || p.kind === 4) continue;      // (a nut, a fallen trunk: as good as none)
-    const g = palmG(p), Hh = g.ch, Rc = g.reach, lobe = p.kind === 5 ? 0 : 0.28;
+    const g = palmG(p), Hh = g.ch, Rc = g.reach, lobe = p.kind === 5 ? 0 : p.kind === 7 ? 0.12 : 0.28;
     const cs = p.s + p.ls + ss * (Hh - 0.35), cm = p.m + p.lm + sm * (Hh - 0.35);
     const bs = cs - p.s, bm = cm - p.m, bl = bs * bs + bm * bm || 1e-4, ph = p.s * 0.7;
     // the trunk, along from its foot to its crown's shadow: stepped along it, the texels about each step (a tall
     // one's shadow runs long with the sun low)
-    if (p.kind === 2 || p.kind === 3) {
+    if (p.kind === 2 || p.kind === 3 || p.kind === 6 || p.kind === 7) {
       const nS = Math.max(1, Math.ceil(Math.sqrt(bl) / 0.6));
       for (let st = 0; st <= nS; st++) {
         const qs = p.s + bs * st / nS, qm = p.m + bm * st / nS;
@@ -21173,6 +21721,7 @@ function palmsReset(B, h, mtx) {
   if (old) {
     for (const T of old.tiles) if (T.mesh) { B.group.remove(T.mesh); T.mesh.geometry.dispose(); }
     for (const m of old.mesh) if (m) { B.group.remove(m); m.geometry.dispose(); }
+    if (old.growth) for (const c of old.growth.c.values()) if (c.mesh) { B.group.remove(c.mesh); c.mesh.geometry.dispose(); }
     _beachPalmMF.value.z = 0;
     B.palms = null;
   }
@@ -21203,7 +21752,7 @@ function palmsReset(B, h, mtx) {
     t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     _beachPalmM.value = t;
   }
-  B.palms = { plan: PL, list: PL.list, F: h._frame, tiles: [...tiles.values()], tileOf, lo: [new Array(n), new Array(n)], hi: new Array(n), mesh: new Array(n),
+  B.palms = { plan: PL, site: palmSite(h), list: PL.list, F: h._frame, tiles: [...tiles.values()], tileOf, lo: [new Array(n), new Array(n)], hi: new Array(n), mesh: new Array(n),
     want: [], wantSet: new Set(), grow: null, ps: 1e9, pm: 1e9, d2: new Float32Array(n), mtx: mtx.clone(), sel: new Int32Array(PALM_SH + 1),
     mask: _beachPalmM.value, maskBuf: new Uint8Array(PALM_MASK.W * PALM_MASK.H), maskJob: null, maskOk: false,
     maskSun: new THREE.Vector3(0, -1, 0), maskT: -1e9 };
@@ -21229,11 +21778,11 @@ function updatePalms(B, ps, pm) {
     for (let i = 0; i < n; i++) {
       const kd = L[i].kind;
       if (kd === 4) continue;                          // (a fallen trunk: in its strip, never on its own)
-      const r = (kd === 0 ? PALM_SPROUT : kd === 5 ? 12 : PALM_NEAR) + (was.has(i) ? 4 : 0);
-      if (d2[i] < r * r) (kd === 0 ? nuts : kd === 5 ? scrub : trees).push(i);
+      const r = (kd === 0 ? PALM_SPROUT : kd === 5 ? 12 : kd > 5 ? 17 : PALM_NEAR) + (was.has(i) ? 4 : 0);
+      if (d2[i] < r * r) (kd === 0 ? nuts : kd >= 5 ? scrub : trees).push(i);
     }
     const by = (a, b) => d2[a] - d2[b];
-    PS.want = trees.sort(by).slice(0, PALM_NEAR_N).concat(nuts.sort(by).slice(0, 8), scrub.sort(by).slice(0, 6));
+    PS.want = trees.sort(by).slice(0, PALM_NEAR_N).concat(nuts.sort(by).slice(0, 8), scrub.sort(by).slice(0, 9));
     PS.wantSet = new Set(PS.want);
     // and how each strip is to be drawn: feathers within PALM_MID of the eye, blades beyond (a little slack between)
     for (const T of PS.tiles) {
@@ -21258,7 +21807,7 @@ function updatePalms(B, ps, pm) {
   }
   // the nuts coming up (in no strip) swapped in and out as they are wanted, and any tree whose strip is not drawn
   // yet swapped in at once; any long left behind let go
-  for (const i of PS.want) if ((!PS.tileOf[i] || PS.tileOf[i].shown < 0) && PS.hi[i] && !PS.mesh[i]) B.group.add(PS.mesh[i] = palmMesh(PS, palmGeo([PS.hi[i]]), B.mat));
+  for (const i of PS.want) if ((!PS.tileOf[i] || PS.tileOf[i].shown < 0) && PS.hi[i] && !PS.mesh[i]) B.group.add(PS.mesh[i] = palmMesh(PS, palmGeo([PS.hi[i]]), B.leaf));
   for (let i = 0; i < n; i++) {
     if (PS.mesh[i] && !PS.tileOf[i] && !want.has(i)) { B.group.remove(PS.mesh[i]); PS.mesh[i].geometry.dispose(); PS.mesh[i] = null; }
     if (PS.hi[i] && !PS.mesh[i] && !want.has(i) && d2[i] > 70 * 70) PS.hi[i] = null;
@@ -21297,7 +21846,7 @@ function updatePalms(B, ps, pm) {
     if (!lv) continue;
     for (const i of T.members) {
       const nr = near(i);
-      if (nr && !PS.mesh[i]) B.group.add(PS.mesh[i] = palmMesh(PS, palmGeo([PS.hi[i]]), B.mat));
+      if (nr && !PS.mesh[i]) B.group.add(PS.mesh[i] = palmMesh(PS, palmGeo([PS.hi[i]]), B.leaf));
       else if (!nr && PS.mesh[i]) { B.group.remove(PS.mesh[i]); PS.mesh[i].geometry.dispose(); PS.mesh[i] = null; }
     }
     const A = PS.lo[lv - 1];
@@ -21305,7 +21854,7 @@ function updatePalms(B, ps, pm) {
     if (T.mesh) { B.group.remove(T.mesh); T.mesh.geometry.dispose(); T.mesh = null; }
     const parts = [];
     for (const i of T.members) if (!PS.mesh[i]) parts.push(A[i]);
-    if (parts.length) B.group.add(T.mesh = palmMesh(PS, palmGeo(parts), B.mat));
+    if (parts.length) B.group.add(T.mesh = palmMesh(PS, palmGeo(parts), B.leaf));
     if (lv === 2) for (const i of T.members) if (T.d > PALM_MID + 140) PS.lo[0][i] = null;   // (feathers long out of sight go)
   }
   // the shadows: the mask, drawn again when the sun has moved (not more than a few times a second; the old one
@@ -21995,7 +22544,7 @@ function ensureShorebirds() {
   if (arsenal.birds) return arsenal.birds;
   const mat = extMaterial(null, 0xffffff, { vertexColors: true });
   const group = new THREE.Group();
-  const B = { group, mat, parts: [], frameHole: null, F: null, banterT: 20 + Math.random() * 15, far: false };
+  const B = { group, mat, leaf: extMaterial(null, 0xffffff, { vertexColors: true, weather: -1 }), parts: [], frameHole: null, F: null, banterT: 20 + Math.random() * 15, far: false };
   B.crabKinds = {};
   B.crabs = [];
   for (const [kind, n] of CRAB_SET) {
@@ -22027,7 +22576,8 @@ function ensureShorebirds() {
   B.glowParts = [B.glowK.body, B.glowK.legs, B.motes];
   B.gullParts = [B.gulls, B.gullWR, B.gullWL, B.gullLegs];
   B.vis = -1;
-  const boatMesh = new THREE.InstancedMesh(tikiPlaceholder(), mat, 1);   // (her shape is built over the next few frames)
+  const hers = extMaterial(null, 0xffffff, { vertexColors: true });      // (hers and her sails': tikiTex once she's built)
+  const boatMesh = new THREE.InstancedMesh(tikiPlaceholder(), hers, 1);   // (her shape is built over the next few frames)
   boatMesh.frustumCulled = false; boatMesh.raycast = () => {}; boatMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(boatMesh);
   B.boatMesh = boatMesh;
@@ -22042,7 +22592,7 @@ function ensureShorebirds() {
   };
   const rope = tikiMB();
   rope.cyl([0, 0, 0], [0, 1, 0], 1, 1, 4, [0.8, 0.73, 0.57]);
-  B.sails = { main: sailPart(new THREE.BufferGeometry(), 1), fore: sailPart(new THREE.BufferGeometry(), 1), jib: sailPart(new THREE.BufferGeometry(), 1),
+  B.sails = { main: sailPart(new THREE.BufferGeometry(), 1, hers), fore: sailPart(new THREE.BufferGeometry(), 1, hers), jib: sailPart(new THREE.BufferGeometry(), 1, hers),
     flag: sailPart(new THREE.BufferGeometry(), 1), rig: null };
   B.sheets = sailPart(rope.geometry(), 3);
   B.sheets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -22128,6 +22678,7 @@ function updateShorebirds(dt, t) {
     }
   }
   updatePalms(B, ps, pl - cl);
+  if (B.palms) updateGrowth(B, ps, pl - cl, performance.now());
   dt = Math.min(dt, 0.1);
   // far out at sea none of them would show: leave them be, and draw none of it. Out past the reef only the gulls
   // (big, and up in the sky) would: the little ones on the sand are left be and not drawn (the weather crab stays
@@ -26331,13 +26882,14 @@ const BEACH_HOLE_FRAG = [
   '          }',
   '        }',
   '        if ( ltr > 0.01 ) {',
-  '          float an = n1 * 6.28, fr = vnoise( vec2( dot( sp, vec2( cos( an ), sin( an ) ) ) * 0.7, dot( sp, vec2( -sin( an ), cos( an ) ) ) * 5.0 ) );',
+  // (fallen fronds, each lying its own way: a patch to each, its edge ragged)
+  '          float an = hash( floor( sp * 0.75 + 0.5 * vec2( n1, n1b ) + 0.2 * n2 ) + 5.0 ) * 6.28, fr = vnoise( vec2( dot( sp, vec2( cos( an ), sin( an ) ) ) * 1.1, dot( sp, vec2( -sin( an ), cos( an ) ) ) * 9.0 ) );',
   '          vec3 lc = mix( vec3( 0.38, 0.29, 0.18 ), vec3( 0.66, 0.56, 0.38 ), mix( 0.5, fr, nr ) ) * ( 0.85 + 0.3 * n2 );',
   '          sand = mix( sand, lc, ltr * ( 0.45 + 0.45 * mix( 0.5, smoothstep( 0.35, 0.65, fr ), nr ) ) * dk );',
   '        }',
   '        if ( cov > 0.01 ) {',
   // (in the comic styles, clean flat patches of one green)
-  '          float tuft = nr > 0.0 ? vnoise( sp * 6.5 + 3.0 ) : 0.5;',
+  '          float tuft = nr > 0.0 ? 0.6 * vnoise( sp * 6.5 + 3.0 ) + 0.4 * vnoise( vec2( dot( sp, vec2( 0.8, 0.6 ) ) * 31.0, dot( sp, vec2( -0.6, 0.8 ) ) * 8.0 ) ) : 0.5;',
   '          vec3 cc = mix( vec3( 0.20, 0.27, 0.09 ), vec3( 0.47, 0.48, 0.22 ), mix( 0.45, 0.55 * n2 + 0.45 * mix( 0.5, tuft, nr ), dk ) );',
   '          sand = mix( sand, cc, mix( cov, step( 0.45, cov ), uComic ) * mix( 0.82, 0.35 + 0.57 * smoothstep( 0.3, 0.55, tuft ), nr * dk ) );',
   '        }',
