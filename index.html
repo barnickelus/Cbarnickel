@@ -2096,7 +2096,7 @@ const DEFAULT_SETTINGS = {
     "06-structure-study.jpg": { style: "victorian", color: "painted" },
     "18-salt-flats.jpg": { style: "minimal", color: "linework" },
     "26-florence_academy-2.jpg": { style: "victorian", color: "painted" },
-    "23-img_0540.jpg": { style: "victorian", color: "ebony" },
+    "23-img_0540.jpg": { style: "victorian", color: "cobalt" },
     "26-selfportrrait20-x-30.jpg": { style: "victorian", color: "painted" },
     "grid_2.jpg": { style: "minimal", color: "linework" },
     "IMG_8417.jpeg": { style: "victorian", color: "painted" },
@@ -8196,7 +8196,8 @@ function lineworkSpec() {
 // a photographer's studio written as a function (gStudio) in the frame's own
 // axes, so a frame looks the same on every wall and needs no environment map.
 // Transparency is front-to-back correct (see below): only the nearest surface
-// covers the wall. No lights are added; one program for all, one for the pane.
+// covers the wall. No lights are added; one program for the carving and the
+// pane behind it (told apart by `metalness`, which glass has no use for).
 const GLASS_CHUNK = `
 varying vec3 vGZ;
 varying vec3 vGP;
@@ -8213,6 +8214,7 @@ function _glassVertex(shader) {
     .replace('#include <project_vertex>', '#include <project_vertex>\n  vGZ = normalMatrix * vec3( 0.0, 0.0, 1.0 );\n  vGP = transformed * length( modelMatrix[ 0 ].xyz );');
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>' + GLASS_CHUNK)
     .replace('#include <map_fragment>', '')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;')
     .replace('#include <lights_fragment_maps>', '');   // (gStudio stands in for the environment map)
 }
 // the frame's own axes, the ray's way in, and how bright the room is
@@ -8223,10 +8225,17 @@ const GLASS_RAYS = `
     float gC = clamp( dot( gN, gV ), 0.0, 1.0 ), gF = 0.045 + 0.955 * pow( 1.0 - gC, 5.0 );
     vec3 gT = refract( -gV, gN, 0.66 );
     float gRoom = min( 1.7, 0.2 + 1.9 * dot( ambientLightColor, vec3( 0.3, 0.5, 0.2 ) ) );`;
-function _cobaltOnBeforeCompile(shader) {
-  _glassVertex(shader);
-  shader.fragmentShader = shader.fragmentShader
-    .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', GLASS_RAYS + `
+// The slab behind the crest's openwork: smooth clear glass with the picture
+// lamp caught in the point of the gable, its rays fanning down (the drawing is
+// getGlassCaughtLight). It lies a little inside the glass, so it swims as you walk.
+const GLASS_PANE = `
+      vec3 gL = texture2D( map, vUv + gT.xy / max( 0.3, -gT.z ) * vec2( 0.16, 0.12 ) ).rgb;
+      float gGlow = gL.r, gRay = gL.g;
+      vec3 gB = normalize( vec3( gT.xy * 1.5 + gN.xy * 0.9, 0.55 ) );
+      vec3 gLit = gThrough( 1.2 ) * ( 0.07 + 0.5 * gStudio( gB ) + 0.34 * gL.b * gL.b ) + gThrough( mix( 0.8, 0.12, gGlow ) ) * ( gGlow * 2.1 + gRay * 1.5 ) + gThrough( 0.3 ) * gEdge * 0.4;
+      gBody = gLit * gRoom + gThrough( 0.85 - 0.35 * gRay ) * totalEmissiveRadiance;
+      gSpec = reflectedLight.directSpecular * 1.4 + gShine * 1.6;`;
+const GLASS_CARVED = `
     // the carving's painted map, read as shading: hollows are deep glass, raised work thin
     float gDeep = 0.5;
     #ifdef USE_MAP
@@ -8235,32 +8244,27 @@ function _cobaltOnBeforeCompile(shader) {
     float gD = ( 0.62 + 0.9 * gDeep ) / max( 0.45, -gT.z );
     // off the back and out again, bent both times
     vec3 gB = normalize( vec3( gT.xy * 1.5 + gN.xy * 0.75, 0.55 ) ), gB2 = normalize( vec3( gN.x * 1.7 - gT.x, gN.y * 1.5 + 0.35, 0.6 ) );
-    float gTurn = 1.0 - gC, gEdge = gTurn * gTurn;
     vec3 gLit = gThrough( gD * 0.6 ) * gStudio( gB ) * 2.6 + gThrough( gD * 0.36 ) * gStudio( gB2 ) * 1.3;
     // fine bright threads where the turning glass gathers the light
     float gPh = dot( gB, vec3( 7.0, 9.0, 3.0 ) ) + gT.x * 6.0, gW = fwidth( gPh ), gLine = pow( 0.5 + 0.5 * cos( gPh * 2.2 ), 14.0 ) * smoothstep( 1.3, 0.35, gW ) * smoothstep( 0.0, 0.05, gW );
     gLit += gThrough( 0.42 ) * gLine * 0.8;
     gLit += gThrough( mix( 0.95, 0.26, gEdge ) ) * ( 0.06 + 1.15 * gEdge );             // light piped along to the edges
-    vec3 gBody = gLit * gRoom + gThrough( gD * 0.8 ) * totalEmissiveRadiance;            // and the wall's own light behind it
-    vec3 gSpec = reflectedLight.directSpecular * 2.2 + vec3( 0.72, 0.84, 1.0 ) * gStudio( reflect( -gV, gN ) ) * gF * 2.6 * gRoom;
-    // premultiplied (see makeCobaltFrameMaterial): the glints lie on top at full strength
-    float gA = mix( diffuseColor.a, 1.0, gEdge );
-    gl_FragColor = vec4( gBody + gSpec, gA );`);
-}
-// The slab behind the crest's openwork: smooth clear glass with the picture
-// lamp caught in the point of the gable, its rays fanning down (the drawing is
-// getGlassCaughtLight). It lies a little inside the glass, so it swims as you walk.
-function _paneOnBeforeCompile(shader) {
+    gBody = gLit * gRoom + gThrough( gD * 0.8 ) * totalEmissiveRadiance;                 // and the wall's own light behind it
+    gSpec = reflectedLight.directSpecular * 2.2 + gShine * 2.6;
+    gA = mix( gA, 1.0, gEdge );`;
+function _cobaltOnBeforeCompile(shader) {
   _glassVertex(shader);
   shader.fragmentShader = shader.fragmentShader
     .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', GLASS_RAYS + `
-    vec3 gL = texture2D( map, vUv + gT.xy / max( 0.3, -gT.z ) * vec2( 0.16, 0.12 ) ).rgb;
-    float gGlow = gL.r, gRay = gL.g, gEdge = ( 1.0 - gC ) * ( 1.0 - gC );
-    vec3 gB = normalize( vec3( gT.xy * 1.5 + gN.xy * 0.9, 0.55 ) );
-    vec3 gLit = gThrough( 1.2 ) * ( 0.07 + 0.5 * gStudio( gB ) + 0.34 * gL.b * gL.b ) + gThrough( mix( 0.8, 0.12, gGlow ) ) * ( gGlow * 2.1 + gRay * 1.5 ) + gThrough( 0.3 ) * gEdge * 0.4;
-    vec3 gBody = gLit * gRoom + gThrough( 0.85 - 0.35 * gRay ) * totalEmissiveRadiance;
-    vec3 gSpec = reflectedLight.directSpecular * 1.4 + vec3( 0.72, 0.84, 1.0 ) * gStudio( reflect( -gV, gN ) ) * gF * 1.6 * gRoom;
-    gl_FragColor = vec4( gBody + gSpec, diffuseColor.a );`);
+    float gEdge = ( 1.0 - gC ) * ( 1.0 - gC ), gA = diffuseColor.a;
+    vec3 gShine = vec3( 0.72, 0.84, 1.0 ) * gStudio( reflect( -gV, gN ) ) * gF * gRoom, gBody, gSpec;
+    #ifdef USE_MAP
+    if ( metalness > 0.5 ) {${GLASS_PANE}
+    } else
+    #endif
+    {${GLASS_CARVED}
+    }
+    gl_FragColor = vec4( gBody + gSpec, gA );   // premultiplied (see makeCobaltFrameMaterial): the glints lie on top at full strength`);
 }
 let _glassCaughtLight = null;
 const GLASS_LIGHT_SPAN = 0.62;        // metres of pane the drawing covers, down from the gable's point
@@ -8280,9 +8284,9 @@ function getGlassCaughtLight() {      // red: the lamp's glow; green: rays and r
   return (_glassCaughtLight = t);
 }
 // Material.clone() does not carry onBeforeCompile; re-arm it on every copy.
-function applyCobaltShader(mat, pane) {
-  mat.onBeforeCompile = pane ? _paneOnBeforeCompile : _cobaltOnBeforeCompile;
-  mat.customProgramCacheKey = () => pane ? 'frame-glass-pane' : 'frame-blue-glass';
+function applyCobaltShader(mat) {
+  mat.onBeforeCompile = _cobaltOnBeforeCompile;
+  mat.customProgramCacheKey = () => 'frame-blue-glass';
   mat.userData.cobalt = true;
   return mat;
 }
@@ -9114,8 +9118,9 @@ function addVictorianMesh(group, pW, pH) {
     // the backing behind the crest's openwork is a clear slab of the same glass,
     // with the picture lamp caught in the point of the gable
     panel.material.dispose();
-    const pg = applyCobaltShader(mat.clone(), true);
-    pg.normalMap = null; pg.map = getGlassCaughtLight();
+    const pg = applyCobaltShader(mat.clone());
+    pg.metalness = 1; pg.normalScale.set(0, 0);      // (1: the pane. Its normal map stays, flat, so that it shares the carving's program)
+    pg.map = getGlassCaughtLight(); if (mat.map) pg.map.encoding = mat.map.encoding;   // (read raw, whatever it says)
     pg.depthWrite = true;
     panel.material = pg;
     panel.renderOrder = 1.55;           // behind the carving, drawn first
