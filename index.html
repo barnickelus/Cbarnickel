@@ -818,6 +818,7 @@ body { overscroll-behavior: none; }
   color: var(--ink); font: 13px/1.3 var(--sans); touch-action: manipulation;
 }
 .radio-list button small { display: block; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-dim); }
+.radio-list button.dead { opacity: 0.5; }
 .radio-list button.on { border-color: var(--gold); background: rgba(201, 169, 110, 0.18); color: var(--gold); }
 .radio-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .radio-link { display: inline-flex; align-items: center; text-decoration: none; }
@@ -1784,12 +1785,12 @@ body { overscroll-behavior: none; }
 
 <div class="sea-panel radio-panel" id="radio-panel" aria-hidden="true" role="dialog" aria-label="The radio">
   <div class="sea-card radio-card">
-    <div class="sea-head"><span><span id="radio-title">The ship&rsquo;s radio</span> <small>&middot; via radio.garden</small></span><button class="sk-btn" id="radio-close" aria-label="Close the radio">&#10005;</button></div>
+    <div class="sea-head"><span><span id="radio-title">The ship&rsquo;s radio</span> <small>&middot; live stations</small></span><button class="sk-btn" id="radio-close" aria-label="Close the radio">&#10005;</button></div>
     <div class="radio-dial" id="radio-dial"><span id="radio-now">Off</span><span class="radio-where" id="radio-where">Choose a station</span></div>
     <div class="radio-list" id="radio-list"></div>
     <div class="radio-row">
       <button class="sk-btn sk-txt" id="radio-power">Off</button>
-      <a class="sk-btn sk-txt radio-link" id="radio-page" href="https://radio.garden" target="_blank" rel="noopener">This station on radio.garden &#8599;</a>
+      <a class="sk-btn sk-txt radio-link" id="radio-page" href="https://radio.garden" target="_blank" rel="noopener">This station&rsquo;s own page &#8599;</a>
       <a class="sk-btn sk-txt radio-link" href="https://radio.garden" target="_blank" rel="noopener">Explore radio.garden &#8599;</a>
     </div>
     <div class="sea-status" id="radio-status" role="status"></div>
@@ -17102,11 +17103,13 @@ function seaSwell(s, l, cl, t) {
 // Once broken, each wave runs on in across the reef flat as a wall of white water (a bore): thrown up where the lip
 // lands, steep at its front, its back running long behind it. It keeps on right across the flat, losing height slowly
 // as it goes (still more than half of it at the lagoon's edge), and goes down in the lagoon's deeper water — but its
-// foam rolls on, flat, a long way in, most of the way to the beach (the shader's swBoreH, swBore). BORE_L: how far it
+// foam rolls on, a low line of it, nearly to the beach (the shader's swBoreH, swBore). BORE_L: how far it
 // runs to lose 63% of its height; BORE_IN: where in the lagoon its height's gone (past the reef's inner edge: gone, all
 // there) — the sea's moving surface is marched no further in than that, so the view across the lagoon costs no more;
-// BORE_FM: where its foam's gone; BORE_BK, BORE_TL: its back, how long, and where it's cut off.
-const BORE_L = 46, BORE_IN = [-34, -12], BORE_FM = [-64, -28], BORE_BK = 7, BORE_TL = [10, 21];
+// BORE_LF: its foam goes on farther than its height does, over the lagoon and nearly to the sand, breaking up as it
+// comes (into rafts, the rafts into lace), the last of it going out a couple of metres short; BORE_BK, BORE_TL: its
+// back, how long, and where it's cut off.
+const BORE_L = 46, BORE_LF = 64, BORE_IN = [-34, -12], BORE_BK = 7, BORE_TL = [10, 21];
 // (where it can be: from where the lip lands, in to the lagoon)
 function swellBoreAt(r, rw) { return swellSm(BORE_IN[0], BORE_IN[1], r) * (1 - swellSm(rw + 4, rw + 9, r)); }
 // (how much of it is left with its crest k past the reef's edge)
@@ -18811,7 +18814,7 @@ function setupBoatUI() {
    compass. On it, live: where she is and where she's been, and where you are.
    A small round one in the corner (tap it for the whole chart), and on the
    plotter by the inside wheel. Its picture is worked out a few rows a frame,
-   once per breach. The radio streams stations through radio.garden. And a
+   once per breach. The radio plays stations' own live streams. And a
    rod: cast, wait for the float to go under, strike, then play the fish in,
    reeling between its runs and easing off while it runs; what bites depends
    on where the float is: the lagoon, the reef and the pass, or the open sea. */
@@ -19065,22 +19068,36 @@ function chartClose() {
   const p = document.getElementById('chart-panel'); p.classList.remove('show'); p.setAttribute('aria-hidden', 'true');
 }
 
-/* The radio: radio.garden's stations, streamed through its listen address (it hands
-   the request on to the station's own stream). One <audio>; nothing loads until you
-   choose a station. Walk off out of earshot, or back indoors, and it goes quiet. */
+/* The radio: live stations, each off its own stream (src: its addresses, the best first; all https, or the page
+   couldn't play them), and if none of those answers, by way of radio.garden for one it carries (rg). One <audio>;
+   nothing loads until you choose a station. Walk off out of earshot, or back indoors, and it goes quiet. */
+const RADIO_AMP = 'https://live.amperwave.net/';
 const RADIO_STATIONS = [
-  { id: 'lWw8pNel', slug: 'kiribati-radio-live', name: 'Kiribati Radio', where: 'Tarawa, Kiribati' },
-  { id: '41xZzhTO', slug: 'wvuv-103-1-fm', name: 'WVUV 103.1', where: 'Pago Pago, American Samoa' },
-  { id: 'YNeGA5ua', slug: 'fip', name: 'FIP', where: 'Paris, France' },
-  { id: 's1JdFz8R', slug: 'bbc-radio-6-music', name: 'BBC Radio 6 Music', where: 'London, UK' },
-  { id: 'FXyhz9Xk', slug: 'bbc-world-service', name: 'BBC World Service', where: 'London, UK' },
-  { id: 'Zk1UxX-Y', slug: 'kexp', name: 'KEXP 90.3', where: 'Seattle, USA' },
-  { id: 'vbFsCngB', slug: 'kutx-fm-98-9', name: 'KUTX 98.9', where: 'Austin, USA' },
-  { id: 'yuBCmvcB', slug: 'wwno3-jazz', name: 'WWNO3 Jazz', where: 'New Orleans, USA' },
-  { id: 'ZhyqK6kK', slug: 'kpoo-fm-89-5', name: 'KPOO 89.5', where: 'San Francisco, USA' },
+  { id: 'wrat', name: '95.9 The Rat', where: 'WRAT · New Jersey, USA', page: 'https://www.wrat.com',
+    src: ['https://playerservices.streamtheworld.com/api/livestream-redirect/WRATFMAAC.aac'] },
+  { id: 'kbzt', name: 'ALT 94.9', where: 'KBZT · San Diego, USA', page: 'https://www.audacy.com/alt949',
+    src: [RADIO_AMP + 'direct/audacy-kbztfmaac-imc', RADIO_AMP + 'manifest/audacy-kbztfmaac-hlsc.m3u8'] },
+  { id: 'kroq', name: 'KROQ 106.7', where: 'Los Angeles, USA', page: 'https://www.audacy.com/kroq',
+    src: [RADIO_AMP + 'direct/audacy-kroqfmaac-imc', RADIO_AMP + 'manifest/audacy-kroqfmaac-hlsc.m3u8'] },
+  { id: 'wond', name: 'WOND 1400 AM', where: 'Atlantic City, New Jersey', page: 'https://wondradio.com',
+    src: ['https://us2.maindigitalstream.com/ssl/WOND'] },
+  { id: 'fip', name: 'FIP', where: 'Paris, France', rg: ['YNeGA5ua', 'fip'],
+    src: ['https://icecast.radiofrance.fr/fip-hifi.aac', 'https://stream.radiofrance.fr/fip/fip.m3u8'] },
+  { id: 'kexp', name: 'KEXP 90.3', where: 'Seattle, USA', rg: ['Zk1UxX-Y', 'kexp'],
+    src: ['https://kexp-mp3-128.streamguys1.com/kexp128.mp3', 'https://kexp.streamguys1.com/kexp160.aac'] },
+  { id: 'kutx', name: 'KUTX 98.9', where: 'Austin, USA', rg: ['vbFsCngB', 'kutx-fm-98-9'],
+    src: ['https://streams.kut.org/4428_192.mp3', 'https://streams.kut.org/4428_56?aw_0_1st.playerid=kutx-free'] },
+  { id: 'wwno', name: 'WWNO Jazz', where: 'New Orleans, USA', rg: ['yuBCmvcB', 'wwno3-jazz'],
+    src: ['https://tektite.streamguys1.com:5145/wwnojazz'] },
+  { id: 'bbcws', name: 'BBC World Service', where: 'London, UK', rg: ['FXyhz9Xk', 'bbc-world-service'],
+    src: ['https://stream.live.vc.bbcmedia.co.uk/bbc_world_service'] },
+  { id: 'kiribati', name: 'Radio Kiribati', where: 'Tarawa, Kiribati', rg: ['lWw8pNel', 'kiribati-radio-live'],
+    src: ['https://streamer5.rightclickitservices.com:19790/stream'] },
 ];
-const RAD = { audio: null, cur: -1, on: false, built: false, last: 0 };
-try { const r = parseInt(localStorage.getItem('tiki-radio-v1'), 10); if (r >= 0 && r < RADIO_STATIONS.length) RAD.last = r; } catch (e) {}
+const radioSrc = (st) => st.rg ? st.src.concat('https://radio.garden/api/ara/content/listen/' + st.rg[0] + '/channel.mp3') : st.src;
+// (try: which of its addresses it's on; tk: this go at it, so an answer to an older one is let go; wd: how long it's given)
+const RAD = { audio: null, cur: -1, on: false, built: false, last: 0, try: 0, tk: 0, wd: 0, again: 0, air: false };
+try { const r = RADIO_STATIONS.findIndex(s => s.id === localStorage.getItem('tiki-radio-v2')); if (r >= 0) RAD.last = r; } catch (e) {}
 function radioStatus(t) { const el = document.getElementById('radio-status'); if (el) el.textContent = t || ''; }
 function radioUI() {
   const st = RADIO_STATIONS[RAD.cur >= 0 ? RAD.cur : RAD.last];
@@ -19089,7 +19106,7 @@ function radioUI() {
   document.getElementById('radio-now').textContent = RAD.on ? st.name : 'Off';
   document.getElementById('radio-where').textContent = RAD.on ? st.where : 'Choose a station';
   document.getElementById('radio-power').textContent = RAD.on ? 'Turn off' : 'Turn on';
-  document.getElementById('radio-page').href = 'https://radio.garden/listen/' + st.slug + '/' + st.id;
+  document.getElementById('radio-page').href = st.page || 'https://radio.garden/listen/' + st.rg[1] + '/' + st.rg[0];
   const list = document.getElementById('radio-list');
   for (let i = 0; i < list.children.length; i++) list.children[i].classList.toggle('on', RAD.on && i === RAD.cur);
 }
@@ -19121,33 +19138,58 @@ function radioClose() {
   p.classList.remove('show'); p.setAttribute('aria-hidden', 'true');
 }
 function radioPlay(i) {
-  const st = RADIO_STATIONS[i];
   if (!RAD.audio) {
     const a = RAD.audio = new Audio();
     a.preload = 'none';
-    a.addEventListener('playing', () => { if (RAD.on) radioStatus('on the air · ' + RADIO_STATIONS[RAD.cur].where); });
-    a.addEventListener('waiting', () => { if (RAD.on) radioStatus('tuning in…'); });
-    a.addEventListener('error', () => {
+    a.addEventListener('playing', () => {
       if (!RAD.on) return;
-      RAD.on = false; radioUI();
-      radioStatus('can’t reach ' + RADIO_STATIONS[RAD.cur].name + ' just now — try another, or listen on radio.garden');
+      clearTimeout(RAD.wd); RAD.air = true; RAD.t0 = performance.now(); radioDead(RAD.cur, false);
+      radioStatus('on the air · ' + RADIO_STATIONS[RAD.cur].name);
     });
+    // (it was playing and has run dry: given a while to come back)
+    a.addEventListener('waiting', () => { if (RAD.on && RAD.air) { radioStatus('tuning in…'); radioWait(RAD.tk, 15000); } });
+    a.addEventListener('error', () => { if (a.getAttribute('src')) radioNext(RAD.tk); });
+    // (a stream that hangs up on you: tune in again, once or twice, before giving up on that address)
+    a.addEventListener('ended', () => { if (RAD.on) { if (performance.now() - RAD.t0 > 60000) RAD.again = 0; if (RAD.again++ < 2) radioTry(RAD.try); else radioNext(RAD.tk); } });
   }
-  RAD.cur = RAD.last = i; RAD.on = true; RAD.at = RAD.here || 'boat';
-  try { localStorage.setItem('tiki-radio-v1', String(i)); } catch (e) {}
-  const a = RAD.audio;
-  a.src = 'https://radio.garden/api/ara/content/listen/' + st.id + '/channel.mp3';
-  a.volume = 1;
-  radioStatus('tuning in…');
+  RAD.cur = RAD.last = i; RAD.on = true; RAD.at = RAD.here || 'boat'; RAD.again = 0;
+  try { localStorage.setItem('tiki-radio-v2', RADIO_STATIONS[i].id); } catch (e) {}
+  RAD.audio.volume = 1;
+  radioTry(0);
+  radioUI();
+}
+// (a station that didn't answer on any of its addresses is dimmed in the list, till it does)
+function radioDead(i, dead) { const b = document.getElementById('radio-list').children[i]; if (b) b.classList.toggle('dead', dead); }
+function radioWait(tk, ms) { clearTimeout(RAD.wd); RAD.wd = setTimeout(() => radioNext(tk), ms); }
+function radioTry(k) {
+  const a = RAD.audio, tk = ++RAD.tk;
+  RAD.try = k; RAD.air = false;
+  a.src = radioSrc(RADIO_STATIONS[RAD.cur])[k];
+  radioStatus(k ? 'tuning in… (another way round)' : 'tuning in…');
+  radioWait(tk, 12000);
   const p = a.play();
-  if (p && p.catch) p.catch(() => { if (RAD.on && RAD.cur === i) { RAD.on = false; radioUI(); radioStatus('the radio wouldn’t start — tap the station again'); } });
+  if (p && p.catch) p.catch((e) => {
+    if (!RAD.on || tk !== RAD.tk || (e && e.name === 'AbortError')) return;
+    if (e && e.name === 'NotAllowedError') { radioOff(); radioStatus('the radio wouldn’t start — tap the station again'); }
+    else radioNext(tk);
+  });
+}
+// no answer there: on to its next address, or, out of them, off
+function radioNext(tk) {
+  if (!RAD.on || tk !== RAD.tk) return;
+  if (RAD.try + 1 < radioSrc(RADIO_STATIONS[RAD.cur]).length) { RAD.again = 0; radioTry(RAD.try + 1); return; }
+  const st = RADIO_STATIONS[RAD.cur];
+  radioDead(RAD.cur, true); radioOff();
+  radioStatus('can’t reach ' + st.name + ' just now — try another station, or its own page');
+}
+function radioOff() {
+  RAD.on = false; RAD.tk++; clearTimeout(RAD.wd);
+  try { RAD.audio.pause(); RAD.audio.removeAttribute('src'); RAD.audio.load(); } catch (e) {}
   radioUI();
 }
 function radioStop() {
   if (!RAD.audio || !RAD.on) { RAD.on = false; return; }
-  RAD.on = false;
-  try { RAD.audio.pause(); RAD.audio.removeAttribute('src'); RAD.audio.load(); } catch (e) {}
-  if (RAD.built) { radioUI(); radioStatus(''); }
+  radioOff(); radioStatus('');
 }
 function radioTick() {
   if (!RAD.on || !RAD.audio) return;
@@ -22662,7 +22704,7 @@ function ensureShorebirds() {
   B.board = sailPart(surfboardGeo(), 1, extMaterial(surfBoardTex(), 0xffffff, { vertexColors: true }));
   B.arms = sailPart(surfArmGeo('upper'), 2);
   B.fore = sailPart(surfArmGeo('fore'), 2);
-  B.hands = [sailPart(surfArmGeo('hand', -1), 1), sailPart(surfArmGeo('hand', 1), 1)];
+  B.hands = [sailPart(surfHandGeo(-1), 1), sailPart(surfHandGeo(1), 1)];
   // …and your legs: astride it waiting, in the water either side, and stood on it riding
   B.thigh = sailPart(surfLegGeo('thigh'), 2);
   B.shin = sailPart(surfLegGeo('shin'), 2);
@@ -24329,31 +24371,111 @@ function surfBoardTex() {
   _boardTex = new THREE.CanvasTexture(cv); _boardTex.anisotropy = 4;
   return _boardTex;
 }
-// Your arms, a joint at a time, each along +x from the joint it hangs from: the upper arm (shoulder to elbow), the
-// forearm (elbow to wrist), and a hand (wrist to fingertips, its back +y, the thumb on the inside: side −1 the left
-// hand, +1 the right). Bare and wet: no wetsuit in water this warm
+// Your arms, a joint at a time, each along +x from the joint it hangs from: the upper arm (shoulder to elbow, the back
+// of it +y), the forearm (elbow to wrist), and a hand (wrist to fingertips, its back +y, the thumb on the inside: side
+// −1 the left hand, +1 the right). Bare and wet: no wetsuit in water this warm. Each a skin drawn over rings [how far
+// along, up, half-height, half-width], paler on its underside
 const SURF_ARM = { a: 0.29, b: 0.27 };
-const SURF_SKIN = '#a8765a';
-function surfArmGeo(part, side) {
-  const M = tikiMB(), skin = crGloss(crHex(SURF_SKIN)), A = SURF_ARM;
-  if (part === 'upper') {
-    M.ell([0.01, 0, 0], 0.075, 0.068, 0.07, skin, 8, 5);                 // the shoulder
-    M.ell([0.11, 0.008, 0], 0.11, 0.052, 0.05, skin, 8, 5);              // (its muscle)
-    M.cyl([0, 0, 0], [A.a, 0, 0], 0.054, 0.042, 8, skin);
-    M.ell([A.a, 0, 0], 0.045, 0.043, 0.045, skin, 7, 5);                  // the elbow
-  } else if (part === 'fore') {
-    M.ell([0.085, 0.004, 0], 0.095, 0.045, 0.047, skin, 8, 5);            // (the muscle below the elbow)
-    M.cyl([0, 0, 0], [A.b, 0, 0], 0.042, 0.03, 8, skin);
-    M.ell([A.b, 0, 0], 0.024, 0.022, 0.032, skin, 6, 4);                  // the wrist
-  } else {
-    // a paddler's hand: fingers together and a little cupped, the thumb along the palm's inner edge
-    const zi = -side;
-    M.ell([0.05, 0, 0], 0.058, 0.018, 0.041, skin, 10, 6);               // the palm
-    M.ell([0.118, -0.006, 0.003 * zi], 0.042, 0.0125, 0.036, skin, 10, 5);  // the fingers…
-    M.ell([0.158, -0.017, 0.004 * zi], 0.024, 0.0105, 0.032, skin, 8, 4);   // …curling down at the tips
-    M.ell([0.05, -0.006, 0.033 * zi], 0.034, 0.012, 0.014, skin, 8, 4);    // the thumb, along the palm
+const SURF_SKIN = '#a8765a', SURF_PALE = '#c4937a', SURF_NAIL = '#dcb3a2';
+function surfSkinGeo(n) { return { P: [], N: [], C: [], I: [], n }; }
+function surfSkinIx(I, o, rows, n) { for (let r = 0; r < rows - 1; r++) for (let j = 0; j < n; j++) { const a = o + r * n + j, b = o + r * n + (j + 1) % n; I.push(a, b, a + n, b, b + n, a + n); } }
+function surfSkinMesh(G) {
+  const g = new THREE.BufferGeometry(), nv = G.P.length / 3;
+  g.setIndex(G.I);
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(G.P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(G.N), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(G.C), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(2 * nv).fill(0.5), 2));
+  return g;
+}
+function surfSkinTube(G, R, n, zc) {
+  const top = crGloss(crHex(SURF_SKIN)), und = crGloss(crHex(SURF_PALE)), o = G.P.length / 3;
+  R.forEach(([x, y, hy, hz], r) => {
+    const A = R[Math.max(0, r - 1)], B = R[Math.min(R.length - 1, r + 1)], sl = (B[2] + B[3] - A[2] - A[3]) / 2 / Math.max(1e-4, B[0] - A[0]);
+    for (let j = 0; j < n; j++) {
+      const th = 6.28319 * j / n, c = Math.cos(th), q = Math.sin(th); let ny = c / hy, nz = q / hz; const l = Math.hypot(ny, nz), m = Math.hypot(1, sl); ny /= l; nz /= l;
+      const w = 0.75 * swellSm(-0.05, -0.75, ny);
+      G.P.push(x, y + hy * c, (zc ? zc(x) : 0) + hz * q); G.N.push(-sl / m, ny / m, nz / m);
+      for (let k = 0; k < 3; k++) G.C.push(top[k] + (und[k] - top[k]) * w);
+    }
+  });
+  surfSkinIx(G.I, o, R.length, n);
+}
+function surfArmGeo(part) {
+  const G = surfSkinGeo();
+  if (part === 'upper') surfSkinTube(G, [[-0.062, 0, 0.012, 0.012], [-0.05, 0, 0.042, 0.04], [-0.02, 0.002, 0.066, 0.062], [0.025, 0.005, 0.073, 0.067], [0.07, 0.005, 0.068, 0.06], [0.11, 0.001, 0.058, 0.05],
+    [0.15, -0.003, 0.055, 0.047], [0.19, -0.004, 0.053, 0.045], [0.235, 0, 0.045, 0.041], [0.275, 0.004, 0.041, 0.041], [0.305, 0.004, 0.036, 0.036], [0.322, 0.002, 0.012, 0.012]], 12);
+  else surfSkinTube(G, [[-0.03, 0.004, 0.012, 0.012], [-0.018, 0.004, 0.034, 0.034], [0.01, 0.002, 0.042, 0.043], [0.045, -0.002, 0.045, 0.048], [0.08, -0.003, 0.044, 0.049], [0.12, -0.002, 0.039, 0.045],
+    [0.165, 0, 0.032, 0.038], [0.21, 0, 0.0265, 0.033], [0.245, 0, 0.023, 0.031], [0.268, 0.001, 0.0215, 0.0305], [0.285, 0, 0.02, 0.029], [0.295, 0, 0.008, 0.012]], 12);
+  return surfSkinMesh(G);
+}
+// The hand: a palm, and five fingers with three joints each, bent and spread as they're told (surfHandSet), so that it
+// cups the water, hangs loose, opens out for balance, goes flat on the deck, or takes hold of a rail. SURF_DG: each
+// finger's root (on along the palm; across it, toward the thumb), how thick, and its three bones, the thumb last;
+// SURF_RG: the rings a finger's drawn through: [which bone, how far along it, how thick, how far they face its tip]
+const SURF_DG = [[0.089, 0.0305, 0.0094, 0.04, 0.026, 0.021], [0.093, 0.0105, 0.0098, 0.045, 0.03, 0.022], [0.09, -0.0095, 0.0092, 0.042, 0.028, 0.021], [0.082, -0.028, 0.008, 0.032, 0.021, 0.019], [0.016, 0.02, 0.0115, 0.047, 0.034, 0.027]];
+const SURF_RG = [[0, -0.35, 0.96, 0], [0, 0, 1.04, 0], [0, 0.35, 1, 0], [0, 0.72, 0.95, 0], [1, 0, 1.06, 0], [1, 0.5, 0.92, 0], [2, 0, 1, 0], [2, 0.42, 0.95, 0.05], [2, 0.74, 0.86, 0.3], [2, 0.92, 0.6, 0.7], [2, 1, 0.12, 1]];
+const SURF_DN = 8, SURF_PALM = 13;
+// poses: for each finger how far its root's bent, its middle joint, and how far it's spread; the thumb out, and bent
+const SURF_HP = {
+  cup:   [0.10, 0.18, 0.035, 0.10, 0.20, 0.01, 0.12, 0.21, -0.012, 0.14, 0.20, -0.04, 0.28, 0.2],
+  glide: [0.00, 0.05, 0.03, 0.00, 0.06, 0.01, 0.00, 0.07, -0.012, 0.03, 0.08, -0.035, 0.3, 0.1],
+  loose: [0.18, 0.32, 0.08, 0.27, 0.40, 0.02, 0.35, 0.45, -0.03, 0.40, 0.48, -0.10, 0.5, 0.32],
+  open:  [-0.06, 0.15, 0.19, 0.00, 0.18, 0.05, 0.03, 0.20, -0.08, 0.04, 0.22, -0.26, 0.85, 0.1],
+  flat:  [-0.02, 0.03, 0.14, -0.02, 0.03, 0.04, -0.02, 0.03, -0.07, -0.02, 0.04, -0.2, 0.8, 0],
+  grip:  [0.95, 1.0, 0.03, 1.0, 1.05, 0.0, 1.05, 1.05, -0.01, 1.05, 1.0, -0.03, 0.45, 0.5],
+  shaka: [1.45, 1.65, 0.0, 1.5, 1.7, 0.0, 1.45, 1.7, 0.0, 0.0, 0.08, -0.36, 1.1, -0.05] };
+function surfHandGeo(side) {
+  const G = surfSkinGeo(), zi = -side;
+  surfSkinTube(G, [[-0.022, 0, 0.016, 0.022], [-0.008, 0, 0.0205, 0.029], [0.012, 0, 0.0195, 0.031], [0.038, 0.001, 0.0185, 0.037], [0.064, 0.001, 0.0165, 0.041], [0.082, 0.001, 0.014, 0.0415], [0.094, 0, 0.0095, 0.038], [0.1, -0.001, 0.002, 0.03]], SURF_PALM, () => 0.001 * zi);
+  const o = G.P.length / 3, top = crGloss(crHex(SURF_SKIN)), und = crGloss(crHex(SURF_PALE)), nail = crGloss(crHex(SURF_NAIL));
+  for (let d = 0; d < 5; d++) {
+    surfSkinIx(G.I, G.P.length / 3, SURF_RG.length, SURF_DN);
+    for (let r = 0; r < SURF_RG.length; r++) for (let j = 0; j < SURF_DN; j++) {
+      const c = Math.cos(6.28319 * j / SURF_DN), w = 0.85 * swellSm(-0.05, -0.75, c), nl = c > 0.6 && (r === 8 || r === 9);
+      G.P.push(0, 0, 0); G.N.push(0, 1, 0); for (let k = 0; k < 3; k++) G.C.push(nl ? nail[k] : top[k] + (und[k] - top[k]) * w);
+    }
   }
-  return M.geometry();
+  // (and a cord about the left wrist)
+  if (side < 0) { const cd = crGloss(crHex('#2f7f86')), cr = crGloss(crHex('#d98b3a')), o2 = G.P.length / 3;
+    for (const [x, k] of [[-0.0145, 0.97], [-0.0125, 1.1], [-0.0085, 1.1], [-0.0065, 0.97]]) for (let j = 0; j < 16; j++) { const th = 6.28319 * j / 16, c = Math.cos(th), q = Math.sin(th), C = j % 4 === 1 ? cr : cd; G.P.push(x, 0.0205 * k * c, 0.0292 * k * q); G.N.push(0, c, q); G.C.push(C[0], C[1], C[2]); }
+    surfSkinIx(G.I, o2, 4, 16); }
+  const g = surfSkinMesh(G);
+  g.attributes.position.setUsage(THREE.DynamicDrawUsage); g.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+  g.userData.hand = { side, o, q: Float64Array.from(SURF_HP.loose) };
+  surfHandSet(g);
+  return g;
+}
+function surfHandSet(g) {
+  const H = g.userData.hand, q = H.q, zi = -H.side, P = g.attributes.position.array, N = g.attributes.normal.array, nr = SURF_RG.length;
+  let w = H.o * 3;
+  for (let d = 0; d < 5; d++) {
+    const D = SURF_DG[d], th = d === 4, sp = (th ? q[12] : q[d * 3 + 2]) * zi, b2 = th ? q[13] : q[d * 3 + 1];
+    const a0 = th ? 0.3 * b2 : q[d * 3], a1 = a0 + b2, a2 = a1 + (th ? 0.9 : 0.68) * b2;
+    // e: the way it points, straight; n: the way it bends (into the palm; the thumb, mostly across it); v: across it
+    let ex = Math.cos(sp), ey = 0, ez = Math.sin(sp), nx = 0, ny = -1, nz = 0;
+    if (th) { const l = Math.hypot(1, 0.28); ex /= l; ez /= l; ey = -0.28 / l; nx = Math.sin(Math.abs(sp)); nz = -zi * Math.cos(sp); ny = -0.45; const k = nx * ex + ny * ey + nz * ez; nx -= k * ex; ny -= k * ey; nz -= k * ez; const m = Math.hypot(nx, ny, nz); nx /= m; ny /= m; nz /= m; }
+    const vx = ny * ez - nz * ey, vy = nz * ex - nx * ez, vz = nx * ey - ny * ex;
+    let jx = D[0], jy = th ? -0.006 : 0, jz = D[1] * zi, bone = 0;
+    for (let r = 0; r < nr; r++) {
+      const [b, f, k, tp] = SURF_RG[r];
+      if (b !== bone) { const a = bone ? a1 : a0, c = Math.cos(a), sn = Math.sin(a), L = D[3 + bone]; jx += L * (c * ex + sn * nx); jy += L * (c * ey + sn * ny); jz += L * (c * ez + sn * nz); bone = b; }
+      const a = b === 0 ? (f > 0 ? a0 : f < 0 ? 0 : a0 / 2) : b === 1 ? (f ? a1 : (a0 + a1) / 2) : f ? a2 : (a1 + a2) / 2, c = Math.cos(a), sn = Math.sin(a), L = D[3 + b] * f;
+      const dx = c * ex + sn * nx, dy = c * ey + sn * ny, dz = c * ez + sn * nz, ux = sn * ex - c * nx, uy = sn * ey - c * ny, uz = sn * ez - c * nz;
+      const x = jx + L * dx, y = jy + L * dy, z = jz + L * dz, R = D[2] * k * (th && r < 4 ? [1.5, 1.6, 1.45, 1.15][r] : 1), tq = Math.sqrt(1 - tp * tp);
+      for (let j = 0; j < SURF_DN; j++, w += 3) {
+        const cs = SURF_CS[j], ss = SURF_CS[j + SURF_DN], ru = 0.9 * R * cs, rv = R * ss;
+        P[w] = x + ux * ru + vx * rv; P[w + 1] = y + uy * ru + vy * rv; P[w + 2] = z + uz * ru + vz * rv;
+        N[w] = (ux * cs + vx * ss) * tq + dx * tp; N[w + 1] = (uy * cs + vy * ss) * tq + dy * tp; N[w + 2] = (uz * cs + vz * ss) * tq + dz * tp;
+      }
+    }
+  }
+  g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+}
+const SURF_CS = []; for (let j = 0; j < 2 * SURF_DN; j++) SURF_CS.push(j < SURF_DN ? Math.cos(6.28319 * j / SURF_DN) : Math.sin(6.28319 * j / SURF_DN));
+// (ease its fingers toward a pose q, the little one a touch behind the first: redrawn only while they're moving)
+function surfHandEase(m, q, dt) {
+  const Q = m.geometry.userData.hand.q; let mv = 0;
+  for (let i = 0; i < 14; i++) { const d = (q[i] - Q[i]) * (1 - Math.exp(-dt * (i > 11 ? 10 : 13 - 1.6 * Math.floor(i / 3)))); Q[i] += d; mv = Math.max(mv, Math.abs(d)); }
+  if (mv > 0.0015) surfHandSet(m.geometry);
 }
 // …and your legs, the same way: the thigh (hip to knee, in board shorts to above the knee), the shin (knee to ankle,
 // the calf behind, −y), and a bare foot (from the ankle: toes along +x, its top +y, the big toe on the inside)
@@ -25343,8 +25465,8 @@ function shackGo() {
    They give way if it's you that's going, and throw their arms up at a good one. Gone in after dark. And the fourth
    figure is you, seen from the shoulder of the wave (the chase view). All one mesh, its points worked out each frame from
    their joints: a tube along each limb, through rings [how far along, half-width, half-depth, what it's coloured as]. */
-const RID = { mesh: null, nv: 0, nb: 0, V: null, list: [], J: new Float32Array(54), A: new Float32Array(54), W: new Float32Array(54), D: null, pk: 9, wait: 0, cheer: null };
-const RJ = { pel: 0, nek: 1, hed: 2, shL: 3, shR: 4, elL: 5, elR: 6, haL: 7, haR: 8, hpL: 9, hpR: 10, knL: 11, knR: 12, ftL: 13, ftR: 14, toL: 15, toR: 16, lok: 17 };
+const RID = { mesh: null, nv: 0, nb: 0, V: null, list: [], J: new Float32Array(60), A: new Float32Array(60), W: new Float32Array(60), D: null, pk: 9, wait: 0, cheer: null };
+const RJ = { pel: 0, nek: 1, hed: 2, shL: 3, shR: 4, elL: 5, elR: 6, haL: 7, haR: 8, hpL: 9, hpR: 10, knL: 11, knR: 12, ftL: 13, ftR: 14, toL: 15, toR: 16, lok: 17, fiL: 18, fiR: 19 };
 const RID_LOOK = [
   { skin: '#8a5a3c', hair: '#1d1613', top: null, shorts: '#d9a441', a: [0.95, 0.93, 0.88], b: [0.85, 0.32, 0.24], g: 1, long: 0 },
   { skin: '#c98f6b', hair: '#4a2c1a', top: '#23586b', shorts: '#23586b', a: [0.96, 0.82, 0.36], b: [0.95, 0.94, 0.9], g: -1, long: 1 },
@@ -25356,9 +25478,12 @@ function ridBuild(BR) {
   S.push([J.pel, J.nek, 1, [[-0.16, 0.1, 0.08, 's'], [-0.06, 0.158, 0.118, 's'], [0.1, 0.152, 0.112, 's'], [0.12, 0.146, 0.106, 't'], [0.36, 0.138, 0.098, 't'], [0.66, 0.172, 0.114, 't'], [0.86, 0.168, 0.098, 't'], [0.96, 0.085, 0.07, 't'], [1.06, 0.052, 0.056, 'k']]]);
   S.push([J.nek, J.hed, 2, [[-0.1, 0.05, 0.054, 'k'], [0.36, 0.052, 0.058, 'k'], [0.5, 0.062, 0.086, 'k'], [0.72, 0.072, 0.096, 'h'], [1.0, 0.077, 0.1, 'h'], [1.28, 0.076, 0.098, 'h'], [1.5, 0.062, 0.082, 'c'], [1.66, 0.03, 0.04, 'c'], [1.69, 0.002, 0.002, 'c']]]);
   S.push([J.hed, J.pel, 4, [[-0.1, 0.07, 0.03, 'c'], [0.1, 0.085, 0.045, 'c'], [0.3, 0.075, 0.04, 'c'], [0.48, 0.035, 0.02, 'c'], [0.52, 0.004, 0.004, 'c']]]);
-  for (const [a, b, c] of [[J.shL, J.elL, J.haL], [J.shR, J.elR, J.haR]]) {
+  for (const [a, b, c, f, z] of [[J.shL, J.elL, J.haL, J.fiL, 1], [J.shR, J.elR, J.haR, J.fiR, -1]]) {
     limb(a, b, [[-0.16, 0.02, 0.02, 't'], [-0.06, 0.054, 0.054, 't'], [0.18, 0.056, 0.056, 't'], [0.55, 0.048, 0.048, 't'], [0.58, 0.044, 0.044, 'k'], [1.0, 0.037, 0.037, 'k']]);
-    limb(b, c, [[-0.03, 0.036, 0.036, 'k'], [0.25, 0.041, 0.041, 'k'], [0.95, 0.025, 0.027, 'k'], [1.1, 0.036, 0.02, 'k'], [1.36, 0.034, 0.014, 'k'], [1.55, 0.008, 0.005, 'k']]);
+    limb(b, c, [[-0.03, 0.036, 0.036, 'k'], [0.25, 0.043, 0.043, 'k'], [0.6, 0.034, 0.034, 'k'], [0.95, 0.025, 0.027, 'k'], [1.05, 0.02, 0.022, 'k']]);
+    // (the hand from the wrist: its palm, the fingers a little apart at their ends, and the thumb out on the inside)
+    S.push([c, f, 5, [[-0.08, 0.018, 0.024, 'k'], [0.12, 0.019, 0.034, 'k'], [0.45, 0.016, 0.043, 'k'], [0.66, 0.012, 0.045, 'k'], [0.88, 0.009, 0.042, 'k'], [1.0, 0.006, 0.026, 'k'], [1.03, 0.001, 0.006, 'k']]]);
+    S.push([c, f, 5, [[0.06, 0.006, 0.006, 'k', 0.02 * z], [0.2, 0.013, 0.014, 'k', 0.04 * z], [0.42, 0.011, 0.012, 'k', 0.062 * z], [0.6, 0.008, 0.009, 'k', 0.074 * z], [0.65, 0.001, 0.001, 'k', 0.076 * z]]]);
   }
   for (const [a, b, c, d] of [[J.hpL, J.knL, J.ftL, J.toL], [J.hpR, J.knR, J.ftR, J.toR]]) {
     limb(a, b, [[-0.12, 0.05, 0.05, 's'], [0.02, 0.092, 0.092, 's'], [0.35, 0.09, 0.09, 's'], [0.72, 0.08, 0.08, 's'], [0.73, 0.062, 0.062, 'k'], [1.0, 0.054, 0.054, 'k']]);
@@ -25401,22 +25526,36 @@ function ridIK(J, a, j, b, la, lb, px, py, pz) {
   const l = Math.hypot(px, py, pz) || 1, c = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d))), sn = Math.sqrt(1 - c * c) / l;
   J[j] = J[a] + la * (c * dx + sn * px); J[j + 1] = J[a + 1] + la * (c * dy + sn * py); J[j + 2] = J[a + 2] + la * (c * dz + sn * pz);
 }
+const _rdQ = {};
+// the hand on from the wrist b, the way the forearm (from a) goes, levelled off by fl, its fingers bent down by dn, or
+// back by bk
+function ridHand(J, a, b, c, fl, dn, bk) {
+  a *= 3; b *= 3; c *= 3;
+  let dx = J[b] - J[a], dy = J[b + 1] - J[a + 1], dz = J[b + 2] - J[a + 2]; const l = Math.hypot(dx, dy, dz) || 1;
+  dx = dx / l - (bk || 0); dy = dy / l * (1 - fl) - dn; dz /= l; const m = 0.168 / (Math.hypot(dx, dy, dz) || 1);
+  J[c] = J[b] + dx * m; J[c + 1] = J[b + 1] + dy * m; J[c + 2] = J[b + 2] + dz * m;
+}
 /* Their joints, on the board (x to its nose, y up, z to its right): R.st how far stood up, R.si how far sat up, lying on
    it otherwise, paddling as hard as R.pw at R.ph of the stroke; stood, crouched by R.cr; sat, arms thrown up by R.up; g -1:
    the other foot forward */
 function ridPose(R, g, t) {
   const J = RID.J, A = RID.A, j = RJ, set = (i, x, y, z) => { i *= 3; A[i] = x; A[i + 1] = y; A[i + 2] = z; }, st = R.st * R.st * (3 - 2 * R.st), si = (1 - st) * R.si * R.si * (3 - 2 * R.si), ly = 1 - st - si;
   J.fill(0);
-  const add = (w) => { for (let i = 0; i < 54; i++) J[i] += w * A[i]; };
+  const add = (w) => { for (let i = 0; i < 60; i++) J[i] += w * A[i]; };
   if (st > 0.001) {
     const c = Math.min(1.6, R.cr + 0.7 * Math.sin(Math.PI * R.st) * (R.cr < 1 ? 1 : 0)), h = 0.88 - 0.4 * c, px = -0.1, pz = -0.1 - 0.17 * c, w = 0.05 * Math.sin(t * 2.3 + R.i), l = 0.5 / Math.hypot(0.1 + 0.12 * c, 1, 0.2 + 0.6 * c), nx = px + l * (0.1 + 0.12 * c), ny = h + l, nz = pz + l * (0.2 + 0.6 * c);
     set(j.pel, px, h, pz); set(j.hpL, px + 0.1, h - 0.04, pz + 0.01); set(j.hpR, px - 0.1, h - 0.04, pz - 0.01);
     set(j.ftL, 0.33, 0.12, -0.03); set(j.toL, 0.39, 0.075, 0.13); set(j.ftR, -0.42, 0.12, -0.04); set(j.toR, -0.41, 0.075, 0.13);
     set(j.nek, nx, ny, nz); set(j.shL, nx + 0.17, ny - 0.05, nz + 0.07); set(j.shR, nx - 0.17, ny - 0.05, nz - 0.07);
-    set(j.haL, nx + 0.56, ny - 0.2 - 0.16 * c + w, nz + 0.22 + 0.5 * R.lean); set(j.haR, nx - 0.52, ny + 0.02 - 0.12 * c - w, nz + 0.1 - 0.5 * R.lean);
+    // (their arms swung as yours are: surfSwing)
+    const Q = _rdQ, H = R.sw || (R.sw = {}); Q.T = Math.max(-1, Math.min(1, R.lean / 0.36)) * g; Q.pc = 0; Q.tk = R.tk || 0; Q.fs = (R.fs || 0) * g; Q.air = R.air || 0; Q.dr = R.drop || 0; Q.up = R.st; Q.sd = 1.9 * R.i;
+    surfSwing(H, Q, t);
+    const D = H.p;
+    set(j.haL, nx + 0.56 + 0.8 * (D[0] - 0.5), ny - 0.07 - 0.1 * c + D[2] + w, nz + 0.32 + D[1]); set(j.haR, nx - 0.52 + 0.8 * (D[3] + 0.05), ny + 0.24 - 0.08 * c + D[5] - w, nz - 0.33 + D[4]);
     set(j.hed, nx + 0.07, ny + 0.17, nz + 0.05); set(j.lok, nx + 1.07, ny + 0.08, nz + 0.25);
     ridIK(A, j.hpL, j.knL, j.ftL, 0.43, 0.42, 0.3, 0.2, 1); ridIK(A, j.hpR, j.knR, j.ftR, 0.43, 0.42, 0.35, 0.1, 1);
     ridIK(A, j.shL, j.elL, j.haL, 0.28, 0.26, 0.1, -1, 0.1); ridIK(A, j.shR, j.elR, j.haR, 0.28, 0.26, 0, -1, -0.4);
+    ridHand(A, j.elL, j.haL, j.fiL, 0.55, Math.max(-0.5, Math.min(0.6, 0.12 + 0.3 * H.v[2]))); ridHand(A, j.elR, j.haR, j.fiR, 0.55, Math.max(-0.5, Math.min(0.6, 0.12 + 0.3 * H.v[5])));
     add(st);
   }
   if (si > 0.001) {
@@ -25426,6 +25565,7 @@ function ridPose(R, g, t) {
       set(j['hp' + q], -0.29, 0.15, 0.09 * z); set(j['sh' + q], -0.22 + k, 0.61, 0.185 * z); set(j['ft' + q], 0.02 + 0.06 * Math.sin(t * 1.1 + z), -0.4, 0.33 * z); set(j['to' + q], 0.17, -0.45, 0.34 * z);
       set(j['ha' + q], 0.08 - 0.24 * u, 0.25 + 0.86 * u, (0.21 + 0.17 * u + 0.06 * u * Math.sin(t * 9 + z)) * z);
       ridIK(A, j['hp' + q], j['kn' + q], j['ft' + q], 0.43, 0.42, 1, 0.5, 0); ridIK(A, j['sh' + q], j['el' + q], j['ha' + q], 0.28, 0.26, -1 + u, -0.4, 1.2 * z);
+      ridHand(A, j['el' + q], j['ha' + q], j['fi' + q], 0.7 * (1 - u), 0.25 - 0.3 * u);
     }
     add(si);
   }
@@ -25436,10 +25576,11 @@ function ridPose(R, g, t) {
       set(j['hp' + q], -0.24, 0.15, 0.09 * z); set(j['ft' + q], -1.02, 0.13, 0.085 * z); set(j['to' + q], -1.17, 0.1, 0.09 * z); set(j['sh' + q], 0.27, 0.27 + ro, 0.18 * z);
       set(j['ha' + q], 0.27 + 0.4 * (1 - w) + w * S[0], 0.02 + w * S[2], (0.36 * (1 - w) + w * (0.21 + S[1])) * z);
       ridIK(A, j['hp' + q], j['kn' + q], j['ft' + q], 0.43, 0.42, 0, -1, 0.2 * z); ridIK(A, j['sh' + q], j['el' + q], j['ha' + q], 0.28, 0.26, -0.3, 0.9, 0.9 * z);
+      { const f = surfFlex((R.ph + (z > 0 ? 0.5 : 0)) % 1) * w, k = surfPalmBack((R.ph + (z > 0 ? 0.5 : 0)) % 1) * w; ridHand(A, j['el' + q], j['ha' + q], j['fi' + q], 0, f * (1 - k), f * k); }
     }
     add(ly);
   }
-  if (g < 0) for (let i = 2; i < 54; i += 3) J[i] = -J[i];
+  if (g < 0) for (let i = 2; i < 60; i += 3) J[i] = -J[i];
   return st;
 }
 // figure i's points, on a board placed by M (its frame righted toward the sky by as much as it's stood up), sunk by dy;
@@ -25449,8 +25590,8 @@ function ridDraw(i, R, M, dy, bd, t, body) {
   const x0 = E[0], x1 = E[1], x2 = E[2]; let u0 = E[4] * (1 - 0.74 * st), u1 = E[5] * (1 - 0.74 * st) + 0.74 * st, u2 = E[6] * (1 - 0.74 * st);
   const d = u0 * x0 + u1 * x1 + u2 * x2; u0 -= d * x0; u1 -= d * x1; u2 -= d * x2; const l = Math.hypot(u0, u1, u2) || 1; u0 /= l; u1 /= l; u2 /= l;
   const z0 = x1 * u2 - x2 * u1, z1 = x2 * u0 - x0 * u2, z2 = x0 * u1 - x1 * u0;
-  for (let k = 0; k < 54; k += 3) { const a = J[k], b = J[k + 1], c = J[k + 2]; W[k] = E[12] + a * x0 + b * u0 + c * z0; W[k + 1] = E[13] + dy + a * x1 + b * u1 + c * z1; W[k + 2] = E[14] + a * x2 + b * u2 + c * z2; }
-  const S = RID.S, long = RID_LOOK[i].long;
+  for (let k = 0; k < 60; k += 3) { const a = J[k], b = J[k + 1], c = J[k + 2]; W[k] = E[12] + a * x0 + b * u0 + c * z0; W[k + 1] = E[13] + dy + a * x1 + b * u1 + c * z1; W[k + 2] = E[14] + a * x2 + b * u2 + c * z2; }
+  const S = RID.S, long = RID_LOOK[i].long, hf = RID_LOOK[i].g * (R.g || 1) < 0 ? -1 : 1;   // (hf: the other foot forward, they're drawn as in a mirror, thumbs and all)
   let q = o0, v = 0;
   for (let k = 0; k < S.length; k++) {
     const [a, b, kd, R0] = S[k], a3 = a * 3, b3 = b * 3;
@@ -25462,13 +25603,14 @@ function ridDraw(i, R, M, dy, bd, t, body) {
     const L = RJ.lok * 3, H = RJ.hed * 3, fx = W[L] - W[H], fy = W[L + 1] - W[H + 1], fz = W[L + 2] - W[H + 2];
     if (kd === 1) { const p = RJ.hpL * 3, r = RJ.hpR * 3, m = RJ.shL * 3, n = RJ.shR * 3; s0 = side(W[r] - W[p], W[r + 1] - W[p + 1], W[r + 2] - W[p + 2]); s1 = side(W[n] - W[m], W[n + 1] - W[m + 1], W[n + 2] - W[m + 2]); }
     else if (kd === 2 || kd === 4) s0 = side(fy * ez - fz * ey, fz * ex - fx * ez, fx * ey - fy * ex);
+    else if (kd === 5) { const q = Math.max(0, -ey) * 1.3; s0 = side(u0 + x0 * q, u1 + x1 * q, u2 + x2 * q); }   // (back of the hand up; reaching down, facing ahead, the palm back against the water)
     else if (kd === 3) s0 = side(ey * u2 - ez * u1, ez * u0 - ex * u2, ex * u1 - ey * u0);
     else s0 = side(Math.abs(ey) < 0.8 ? 0 : 1, Math.abs(ey) < 0.8 ? 1 : 0, 0.02);
     const sc = kd === 4 && !long ? 0 : 1, off = kd === 4 ? 0.075 : 0, hl = Math.hypot(fx, fy, fz) || 1, ox = W[a3] - off * fx / hl, oy = W[a3 + 1] - off * fy / hl, oz = W[a3 + 2] - off * fz / hl;
     for (let r = 0; r < R0.length; r++) {
       const w = R0[r][0]; let sx = s0[0], sy = s0[1], sz = s0[2];
       if (s1) { const f = Math.max(0, Math.min(1, w)); sx += (s1[0] - sx) * f; sy += (s1[1] - sy) * f; sz += (s1[2] - sz) * f; const m = Math.hypot(sx, sy, sz) || 1; sx /= m; sy /= m; sz /= m; }
-      const gx = ey * sz - ez * sy, gy = ez * sx - ex * sz, gz = ex * sy - ey * sx, bx = ox + dx * w, by = oy + dy1 * w, bz = oz + dz * w;
+      const gx = ey * sz - ez * sy, gy = ez * sx - ex * sz, gz = ex * sy - ey * sx, of = (R0[r][4] || 0) * hf, bx = ox + dx * w + gx * of, by = oy + dy1 * w + gy * of, bz = oz + dz * w + gz * of;
       for (let j = 0; j < 8; j++, v += 6, q += 3) {
         const rs = V[v + 2] * sc, rf = V[v + 3] * sc, cs = V[v + 4], sn = V[v + 5];
         P[q] = bx + sx * rs + gx * rf; P[q + 1] = by + sy * rs + gy * rf; P[q + 2] = bz + sz * rs + gz * rf;
@@ -25596,7 +25738,7 @@ function ridTick(BR, dt, t) {
   // you, seen from the shoulder
   if (chase && (S.mode !== 'wipe' || S.wp.duck)) {
     const R = Y.self || (Y.self = { i: 3 });
-    R.st = S.k; R.si = S.sit; R.ph = S.st; R.pw = S.pw || 0; R.up = 0; R.lean = S.lean; R.cr = Math.min(1, 0.26 + 0.55 * S.tk + 0.5 * S.pc + (S.air ? 0.45 : 0) + 0.6 * Math.abs(S.lean)); if (S.k < 0.1 || !R.g) R.g = 1; if (S.mode === 'ride' && S.k < 0.5 && S.shx) R.g = ridFacing(3, S.shx, S.shz, { x: S.nx, z: S.nz });
+    R.st = S.k; R.tk = S.tk; R.air = S.air ? 1 : 0; R.drop = S.drop; R.fs = S.tk > 0.02 ? Math.sign(Math.cos(S.a) * S.nx - Math.sin(S.a) * S.nz) * -1 : 0; R.si = S.sit; R.ph = S.st; R.pw = S.pw || 0; R.up = 0; R.lean = S.lean; R.cr = Math.min(1, 0.26 + 0.55 * S.tk + 0.5 * S.pc + (S.air ? 0.45 : 0) + 0.6 * Math.abs(S.lean)); if (S.k < 0.1 || !R.g) R.g = 1; if (S.mode === 'ride' && S.k < 0.5 && S.shx) R.g = ridFacing(3, S.shx, S.shz, { x: S.nx, z: S.nz });
     // (in the tube, down as low as your eyes are, to fit under its lip)
     if (S.tk > 0.1) R.cr = Math.max(R.cr, Math.min(1.6, (1.5 - (c.y - S.M.elements[13])) / 0.5) * Math.min(1, S.tk * 1.5));
     ridDraw(3, R, S.M, 0.03, false, t); any = Y.dirty = true;
@@ -25787,6 +25929,7 @@ function surfEnd(B, why) {
   if (secs < 1) return;
   S.rides++; S.best = Math.max(S.best, secs);
   if (R.tube > 0.3) S.bestTube = Math.max(S.bestTube, R.tube);
+  if (surfScore(R, t) >= 5) S.shk = t;
   const run = secs.toFixed(1) + ' s, ' + d + ' m' + (R.tube > 0.3 ? ' · ' + R.tube.toFixed(1) + ' s in the barrel' : '')
     + surfTally(S, R, t);
   flashCustomHint(why === 'pass' ? 'out into the pass as it backs off — ' + run + ' · paddle back out for another'
@@ -26582,63 +26725,142 @@ function surfIK(sx, sy, sz, wx, wy, wz, px, py, pz, a, b, Ma, Mb) {
   return o;
 }
 const _saM2 = new THREE.Matrix4();
+/* How a surfer's arms go, stood up and riding: where each hand is from its shoulder, [on ahead, to the right, up] for the
+   leading one and then the other. Held out for balance, and swung by what the board's doing: into a turn the inside
+   hand goes down toward the water and the outside one comes up and across after it; dropping in, or in the air, both
+   go up and wide; compressing they come in low, and are thrown up as you extend; in the tube the one by the wall trails
+   in it and the other points the way out. Each on a spring, so it lags what you do, and carries on past it. (Q: T, how
+   hard it's turning, −1 left to 1 right; pc, compressed; tk, in the tube, its wall on the side fs; air; dr, dropping;
+   up, how far onto your feet) */
+function surfSwing(H, Q, t) {
+  if (!H.p) { H.p = new Float64Array(6); H.v = new Float64Array(6); H.x = new Float64Array(6); H.t = null; H.dr = 0; H.pc = 0; }
+  const dt = H.t == null ? 0 : Math.min(0.05, Math.max(0, t - H.t)), X = H.x, sd = Q.sd || 0;
+  H.dr = Math.max(H.dr * Math.exp(-dt * 1.3), 1 - Q.up, Q.dr);
+  const tk = Q.tk, g = 1 - tk, l = Math.max(0, -Q.T) * g, r = Math.max(0, Q.T) * g, wr = tk * Math.max(0, Q.fs), wl = tk * Math.max(0, -Q.fs), d = H.dr * g, A = Q.air, pc = Q.pc;
+  const ex = dt > 0 ? Math.max(-1, Math.min(1, (pc - H.pc) / dt / 5)) : 0; H.pc = pc;
+  X[0] = 0.5 - 0.05 * pc - 0.12 * l - 0.06 * r - 0.07 * d - 0.24 * wl + 0.02 * Math.sin(t * 0.7 + 2 + sd);
+  X[1] = -0.1 + 0.34 * r - 0.17 * l - 0.14 * d - 0.16 * A - 0.36 * wl + 0.12 * wr + 0.025 * Math.sin(t * 1.1 + sd);
+  X[2] = -0.13 - 0.18 * pc - 0.2 * l + 0.11 * r + 0.18 * d + 0.3 * A - 0.12 * wl + 0.05 * wr - 0.13 * ex + 0.022 * Math.sin(t * 0.9 + sd) + 0.012 * Math.sin(t * 2.3 + sd);
+  X[3] = -0.05 + 0.32 * l + 0.08 * r - 0.07 * d + 0.36 * wr + 0.42 * wl + 0.02 * Math.sin(t * 0.8 + 4 + sd);
+  X[4] = 0.43 - 0.22 * l + 0.05 * r + 0.06 * d + 0.05 * A - 0.02 * wr - 0.18 * wl - 0.05 * pc + 0.02 * Math.sin(t * 0.63 + 1 + sd);
+  X[5] = -0.24 - 0.12 * pc + 0.26 * l - 0.22 * r + 0.22 * d + 0.32 * A + 0.12 * wr + 0.1 * wl - 0.16 * ex + 0.025 * Math.sin(t * 1.0 + 2.2 + sd);
+  for (let i = 0; i < 6; i++) {
+    if (H.t == null) { H.p[i] = X[i]; H.v[i] = 0; continue; }
+    H.v[i] += (90 * (X[i] - H.p[i]) - 10.5 * H.v[i]) * dt; H.p[i] += H.v[i] * dt;
+  }
+  H.t = t;
+}
+// how far the wrist's bent through the stroke, the palm's way: straight going in, fingertips first; over to catch the
+// water; past straight as it pushes off by the hip; then hanging loose as the elbow lifts it out and carries it forward
+const SURF_FLEX = [[0, -0.12], [0.1, 0.34], [0.28, 0.1], [0.46, -0.42], [0.55, -0.1], [0.67, 0.85], [0.84, 0.5], [1, -0.12]];
+function surfFlex(ph) { let k = 0; while (SURF_FLEX[k + 1][0] < ph) k++; const a = SURF_FLEX[k], b = SURF_FLEX[k + 1]; return a[1] + (b[1] - a[1]) * swellSm(a[0], b[0], ph); }
+const _saQ = new Float64Array(14), _saW = {}, _saD = new THREE.Vector3();
+function surfHq(P, w) { if (w > 0) for (let i = 0; i < 14; i++) _saQ[i] += (P[i] - _saQ[i]) * Math.min(1, w); }
 // Your arms: a shoulder, an elbow and a wrist each, the wrist following the stroke and the elbow found to suit it (out
-// and high, as a paddler's is), the two arms half a stroke apart and the shoulders rolling with them. Stopping, they
-// ease to rest in the water by the rails, sculling; sat up, leaning on forward, out over the water ahead either side,
-// hands flat, sculling at the top of it; getting up, the hands go flat on the deck by your chest and push. Riding,
-// the leading arm's out ahead of you low, the other back and out, and both go down as you compress
+// and high, as a paddler's is), the two arms half a stroke apart, each shoulder reaching out ahead and dropping into the
+// pull with its own, no two strokes quite alike. Stopping, they ease to rest in the water by the rails, trailing; sat
+// up, sculling either side, or one of them resting on the deck a while. Getting up, the hands are planted on the deck
+// under your chest, push, and swing out from there to where they're held riding (surfSwing). Duck diving, they've hold
+// of the rails. A good ride done, a shaka.
 // (sk: how far you're sat up; e: how far stood up)
 function surfArms(BR, S, F, t, fx, fz, dt, e, sk) {
   if (!BR || !BR.arms) return;
-  const ride = S.mode === 'ride' && e > 0.5;
-  if (!ride && !((S.mode === 'paddle' || S.mode === 'ride') && e < 0.3)) { surfArmsHide(BR); return; }
-  const rx = -fz, rz = fx, c0 = camera.position, A = SURF_ARM, K = _saK, pc = S.pc;
-  S.pw = (S.pw || 0) + ((S.paddling ? 1 : 0) - (S.pw || 0)) * (1 - Math.exp(-dt * 5));
-  const pw = S.pw * (1 - 0.8 * sk), up = ride ? 0 : Math.max(S.sl, swellSm(0, 0.16, e));
+  const dk = S.mode === 'wipe' && S.wp && S.wp.duck ? swellSm(0, 0.12, S.wt) * (1 - swellSm(S.wp.T, S.wp.T + 0.3, S.wt)) : 0;
+  if (!(dk > 0) && S.mode !== 'paddle' && S.mode !== 'ride') { surfArmsHide(BR); S.sw = null; return; }
+  const rx = -fz, rz = fx, c0 = camera.position, A = SURF_ARM, K = _saK, E = S.M.elements, D = _saD;
+  S.pw = (S.pw || 0) + ((S.paddling && S.mode === 'paddle' ? 1 : 0) - (S.pw || 0)) * (1 - Math.exp(-dt * 5));
+  const rk = S.mode === 'ride' ? swellSm(0.27, 0.66, e) : 0, pw = S.pw * (1 - 0.8 * sk), up = Math.max(S.sl, swellSm(0, 0.16, e), dk);
+  const W = _saW; let H = null;
+  if (S.mode === 'ride') {
+    H = S.sw || (S.sw = {});
+    W.T = Math.max(-1, Math.min(1, S.lean / 0.36)); W.pc = S.pc; W.tk = S.tk; W.fs = S.tk > 0.02 ? Math.sign(-(rx * S.nx + rz * S.nz)) || 1 : 0; W.air = S.air ? 1 : 0; W.dr = S.drop; W.up = swellSm(0.3, 1, e);
+    surfSwing(H, W, t);
+  } else S.sw = null;
+  // (a point on the board: u along it from its middle, v across, y up off it)
+  const deck = (u, y, v) => D.set(E[12] + u * E[0] + y * E[4] + v * E[8], E[13] + u * E[1] + y * E[5] + v * E[9], E[14] + u * E[2] + y * E[6] + v * E[10]);
+  const hk = S.shk != null && S.mode === 'paddle' ? swellSm(0.9, 1.5, t - S.shk) * swellSm(3.9, 3.3, t - S.shk) * (1 - pw) : 0;
   for (let i = 0; i < 2; i++) {
-    const sd = i ? 1 : -1, ph = (S.st + i * 0.5) % 1;
-    let sx, sy, sz, wx0, wy0, wz0, px, py, pz, pb = 0;
-    if (ride) {
-      sx = c0.x - fx * 0.06 + rx * sd * 0.19; sy = c0.y - 0.24; sz = c0.z - fz * 0.06 + rz * sd * 0.19;
-      const a = i ? -0.04 + 0.04 * pc : 0.52 - 0.05 * pc, o = (i ? 0.44 : 0.1) * sd + 0.5 * S.lean;
-      const h = (i ? -0.27 - 0.12 * pc : -0.12 - 0.24 * pc) + 0.025 * Math.sin(t * 0.9 + i * 2);
-      wx0 = sx + fx * a + rx * o; wy0 = sy + h; wz0 = sz + fz * a + rz * o;
-      px = rx * sd * 0.55 - fx * 0.2; py = -0.75; pz = rz * sd * 0.55 - fz * 0.2;
-    } else {
-      const pull = surfPull(ph) * pw, reach = (ph > 0.7 ? swellSm(0.7, 0.98, ph) : 1 - swellSm(0.0, 0.12, ph)) * pw;
-      pb = surfPalmBack(ph) * pw * (1 - up);
-      // the shoulder: reaching forward with the arm, dropping a little as it pulls (sat up, leaning on forward)
-      const fo = -0.06 + 0.05 * reach + 0.14 * sk;
-      sx = c0.x + fx * fo + rx * sd * 0.19; sy = c0.y - 0.24 - 0.025 * pull + 0.04 * sk; sz = c0.z + fz * fo + rz * sd * 0.19;
-      // the wrist: on the stroke, or resting (sculling a little), or flat on the deck pushing up
-      surfStrokeAt(ph, K);
-      const sc = Math.sin(t * 1.5 + i * 2.4);
-      let a = 0.27 + 0.03 * Math.sin(t * 1.1 + i * 1.7), o = 0.15, h = -0.03 + 0.02 * Math.sin(t * 1.3 + i * 2.1);
-      a += (0.42 + 0.05 * sc - a) * sk; o += (0.3 + 0.03 * sc - o) * sk; h += (0.08 + 0.03 * Math.sin(t * 1.5 + i * 2.4 + 1.3) - h) * sk;
-      a += (K[0] - a) * pw; o += (K[1] - o) * pw; h += (K[2] - h) * pw;
-      a += (-0.02 - a) * up; o += (0.07 - o) * up; h += (0.09 - h) * up;
-      wx0 = sx + fx * a + rx * sd * o; wz0 = sz + fz * a + rz * sd * o; wy0 = surfH(F, wx0, wz0, t) + h;
-      // the elbow: out to the side and up, and back a little as it pulls (back and out pushing up; sat up, out and a
-      // little down)
-      px = rx * sd * (0.8 - 0.3 * up) - fx * (0.2 * pb + 0.8 * up); py = 0.55 + 0.25 * (1 - pb) - 0.25 * up; pz = rz * sd * (0.8 - 0.3 * up) - fz * (0.2 * pb + 0.8 * up);
-      px += (rx * sd * 0.8 - px) * sk; py += (-0.25 - py) * sk; pz += (rz * sd * 0.8 - pz) * sk;
+    const sd = i ? 1 : -1, sp = S.st + i * 0.5, cyc = Math.floor(sp), ph = sp - cyc, hv = surfHash(cyc * 1.7 + 3.1 * i) - 0.5, Hm = BR.hands[i];
+    const pull = surfPull(ph) * pw, reach = (ph > 0.66 ? swellSm(0.66, 0.98, ph) : 1 - swellSm(0.02, 0.2, ph)) * pw, pb = surfPalmBack(ph) * pw * (1 - up), rec = ph > 0.5 ? Math.sin(Math.PI * (ph - 0.5) / 0.5) * pw : 0;
+    // the shoulder: reaching on ahead with the arm, rolling up as it comes over, down into the pull (sat up, leaning forward)
+    const fo = -0.06 + 0.11 * reach - 0.03 * pull + 0.03 * sk * (1 - up);
+    let sx = c0.x + fx * fo + rx * sd * 0.19, sy = c0.y - 0.24 + 0.03 * rec - 0.045 * pull - 0.03 * sk, sz = c0.z + fz * fo + rz * sd * 0.19;
+    // the wrist: on the stroke, or trailing in the water by the rail
+    surfStrokeAt(ph, K);
+    const vw = Math.min(1, (S.vw || 0) / 2.2), w0 = t * 1.35 + i * 2.4;
+    let a = 0.29 - 0.1 * vw + 0.03 * Math.sin(t * 1.1 + i * 1.7), o = 0.15 + 0.015 * Math.sin(t * 0.8 + i), h = -0.03 + 0.02 * Math.sin(t * 1.3 + i * 2.1);
+    // (sat up: sculling, out and back in a slow figure of eight; or resting a hand on the deck in front of you)
+    const rs = sk * (1 - pw) * swellSm(0.3, 0.6, Math.sin(t * 0.23 + i * 2.7 + 0.4));
+    a += (0.45 + 0.055 * Math.sin(w0) - a) * sk; o += (0.24 + 0.045 * Math.sin(2 * w0 + 0.6) - o) * sk; h += (0.06 + 0.025 * Math.sin(w0 + 1.3) - h) * sk;
+    a += (K[0] * (1 + 0.05 * S.spr) + 0.02 * hv - a) * pw; o += (K[1] + 0.05 * hv - o) * pw; h += (K[2] * (1 + 0.12 * S.spr * (K[2] < 0 ? 1 : 0.4)) + 0.04 * hv - h) * pw;
+    let wx0 = sx + fx * a + rx * sd * o, wz0 = sz + fz * a + rz * sd * o, wy0 = surfH(F, wx0, wz0, t) + h;
+    // the elbow: out to the side and up, high as it comes over, and back a little as it pulls (sat up, out and a little down)
+    let px = rx * sd * (0.8 - 0.15 * rec) - fx * 0.2 * pb, py = 0.55 + 0.25 * (1 - pb) + 0.35 * rec, pz = rz * sd * (0.8 - 0.15 * rec) - fz * 0.2 * pb;
+    px += (rx * sd * 0.5 - fx * 0.2 - px) * sk; py += (-0.9 - py) * sk; pz += (rz * sd * 0.5 - fz * 0.2 - pz) * sk;
+    // planted: resting, pushing up off the deck, or on the rails, pulling yourself down onto it
+    const dn = Math.max(up, rs);
+    if (dn > 0) {
+      if (dk > 0) deck(SURF_EYE.uLie + 0.2, 0.085, sd * 0.205); else deck(SURF_EYE.uLie - 0.1 + (SURF_EYE.uSit + 0.46 - SURF_EYE.uLie + 0.1) * rs * (1 - up), 0.09, sd * (0.17 - 0.03 * rs * (1 - up)));
+      wx0 += (D.x - wx0) * dn; wy0 += (D.y - wy0) * dn; wz0 += (D.z - wz0) * dn;
+      px += (rx * sd * 0.5 - fx * 0.8 - px) * up; py += (0.45 - py) * up; pz += (rz * sd * 0.5 - fz * 0.8 - pz) * up;
+    }
+    // the hand: which way its fingers go (over and above the forearm's own way), the way its back faces, how far the
+    // wrist's bent, and its fingers
+    let fw = Math.max(up, rs), flt = Math.max(up, rs, 0.6 * sk * (1 - pw)), Yx = fx * pb, Yy = 1 - pb, Yz = fz * pb, fl = surfFlex(ph) * pw * (1 - up) + (1 - pw) * (1 - dn) * (0.16 + 0.1 * Math.sin(w0 + 0.7)), Xx = 0, Xy = 0, Xz = 0;
+    { const tl = sk * (1 - pw) * (1 - dn) * 0.45 * Math.cos(w0 + 0.4); Yx += rx * sd * tl; Yz += rz * sd * tl; }
+    _saQ.set(SURF_HP.loose); surfHq(SURF_HP.glide, reach); surfHq(SURF_HP.cup, Math.min(1, 1.6 * pull)); surfHq(SURF_HP.flat, Math.max(up * (1 - dk), rs));
+    if (dk > 0) { surfHq(SURF_HP.grip, 0.72 * dk); Xx = rx * sd * 1.1 * dk; Xz = rz * sd * 1.1 * dk; }
+    if (rk > 0) {
+      // up on your feet: from the deck, up and out, to where the spring has them
+      const q = i * 3, P = H.p, sg = Math.sin(Math.PI * rk), lf = 0.12 * sg, out = 0.1 * sg * sd, wall = W.fs && (W.fs > 0) === (i === 1) ? W.tk : 0, vh = H.v[q + 2], bal = Math.min(1, 0.45 + 0.6 * H.dr + 0.6 * Math.abs(W.T) + W.air);
+      const hx = sx + fx * P[q] + rx * (P[q + 1] + out), hy = sy + P[q + 2] + lf, hz = sz + fz * P[q] + rz * (P[q + 1] + out);
+      wx0 += (hx - wx0) * rk; wy0 += (hy - wy0) * rk; wz0 += (hz - wz0) * rk;
+      px += (rx * sd * 0.55 - fx * 0.2 - px) * rk; py += (-0.75 - py) * rk; pz += (rz * sd * 0.55 - fz * 0.2 - pz) * rk;
+      fw *= 1 - rk; flt += (0.5 - flt) * rk; fl += (Math.max(-0.55, Math.min(0.7, 0.3 * vh)) + 0.1 + 0.05 * Math.sin(t * 1.7 + i * 2) - 0.25 * wall - fl) * rk;
+      // (its back up, tipped out a little; the hand by the wall flat to it, fingers trailing)
+      Yx += (rx * (sd * 0.22 - W.fs * wall) - Yx) * rk; Yy += (1 - 0.65 * wall - Yy) * rk; Yz += (rz * (sd * 0.22 - W.fs * wall) - Yz) * rk;
+      Xx += ((rx * W.fs * 0.3 - fx * 0.12) * wall - Xx) * rk; Xz += ((rz * W.fs * 0.3 - fz * 0.12) * wall - Xz) * rk;
+      surfHq(SURF_HP.loose, rk); surfHq(SURF_HP.open, rk * bal);
+    }
+    if (hk > 0 && i) {
+      // hang loose: the hand up in front of you, thumb and little finger out, rocked from the wrist
+      const tw = 0.55 * Math.sin((t - S.shk) * 15);
+      wx0 += (sx + fx * 0.36 + rx * 0.06 - wx0) * hk; wy0 += (sy + 0.1 - wy0) * hk; wz0 += (sz + fz * 0.36 + rz * 0.06 - wz0) * hk;
+      px += (rx * 0.7 - px) * hk; py += (-0.8 - py) * hk; pz += (rz * 0.7 - pz) * hk;
+      Yx += (-fx + rx * tw - Yx) * hk; Yy += (-Yy) * hk; Yz += (-fz + rz * tw - Yz) * hk; Xy = 2.2 * hk; fl *= 1 - hk; flt *= 1 - hk; surfHq(SURF_HP.shaka, hk);
     }
     // the upper arm, the forearm…
     const w = surfIK(sx, sy, sz, wx0, wy0, wz0, px, py, pz, A.a, A.b, _saM, _saM2);
-    BR.arms.setMatrixAt(i, _saM); BR.fore.setMatrixAt(i, _saM2);
-    // …and the hand: fingers on from the forearm, bent down into the pull with the palm turned back against the water;
-    // flat, fingers forward, pushing up; flat over the water, sat up or riding
-    const fl = Math.max(up, sk * (1 - pw), ride ? 1 : 0);
-    _saX.y -= 0.55 * pb;
-    _saX.x += (fx - _saX.x) * up; _saX.y += (0 - _saX.y) * fl; _saX.z += (fz - _saX.z) * up; _saX.normalize();
-    _saY.set(fx * pb, 1 - pb, fz * pb);
-    _saY.addScaledVector(_saX, -_saY.dot(_saX)).normalize(); _saZ.crossVectors(_saX, _saY);
-    const Hm = BR.hands[i];
+    BR.arms.setMatrixAt(i, _saM);
+    const ax = _saX.x, ay = _saX.y, az = _saX.z;
+    // …and the hand
+    _saX.y *= 1 - flt; _saX.x += (E[0] - _saX.x) * fw; _saX.y += E[1] * fw; _saX.z += (E[2] - _saX.z) * fw;
+    _saX.x += Xx; _saX.y += Xy; _saX.z += Xz; _saX.normalize();
+    _saY.set(Yx, Yy, Yz); _saY.x += (E[4] - _saY.x) * fw; _saY.y += (E[5] - _saY.y) * fw; _saY.z += (E[6] - _saY.z) * fw;
+    // (the forearm turns over with the palm, as they do)
+    { const Y = _saY, M = _saM2.elements, k = Y.x * ax + Y.y * ay + Y.z * az; let x = Y.x - k * ax, y = Y.y - k * ay, z = Y.z - k * az; const l = Math.hypot(x, y, z);
+      if (l > 0.05) { x /= l; y /= l; z /= l; M[4] = x; M[5] = y; M[6] = z; M[8] = ay * z - az * y; M[9] = az * x - ax * z; M[10] = ax * y - ay * x; }
+      BR.fore.setMatrixAt(i, _saM2); }
+    _saY.addScaledVector(_saX, -_saY.dot(_saX)).normalize();
+    if (fl) { const c = Math.cos(fl), sn = Math.sin(fl), x = _saX.x, y = _saX.y, z = _saX.z; _saX.set(c * x - sn * _saY.x, c * y - sn * _saY.y, c * z - sn * _saY.z); _saY.set(c * _saY.x + sn * x, c * _saY.y + sn * y, c * _saY.z + sn * z); }
+    _saZ.crossVectors(_saX, _saY);
     Hm.setMatrixAt(0, _saM.makeBasis(_saX, _saY, _saZ).setPosition(w.x, w.y, w.z));
     Hm.instanceMatrix.needsUpdate = true; surfShow(Hm, true);
-    // a hand going in
-    const cyc = Math.floor(S.st + i * 0.5);
-    if (cyc !== S.splash[i]) { S.splash[i] = cyc; if (pw > 0.6) fishRing(w.x + _saX.x * 0.12, w.z + _saX.z * 0.12, 0.22); }
+    surfHandEase(Hm, _saQ, dt);
+    // a hand going in, and the water running off its fingers as it comes over; one trailing in the wave, or skimming it
+    // on the inside of a turn, cuts a little spray
+    const tx = w.x + _saX.x * 0.16, ty = w.y + _saX.y * 0.16, tz = w.z + _saX.z * 0.16;
+    if (cyc !== S.splash[i]) {
+      S.splash[i] = cyc;
+      if (pw > 0.6) { fishRing(tx, tz, 0.22); for (let k = 0; k < 2 + 5 * S.spr; k++) spray(tx, surfH(F, tx, tz, t) + 0.02, tz, fx * (0.3 + Math.random()) + rx * (Math.random() - 0.5) * 1.4, 0.5 + 1.1 * Math.random(), fz * (0.3 + Math.random()) + rz * (Math.random() - 0.5) * 1.4, 0.006 + 0.012 * Math.random(), 0.3 + 0.2 * Math.random()); }
+    }
+    let n = pw > 0.4 && ph > 0.55 && ph < 0.86 ? 26 * (1 - (ph - 0.55) / 0.31) : 0;
+    if (rk > 0.9 && !S.air && S.vt > 3) n = Math.max(n, W.tk > 0.4 && W.fs && (W.fs > 0) === (i === 1) ? 60 * W.tk : Math.abs(W.T) > 0.5 && ty < surfH(F, tx, tz, t) + 0.12 ? 70 : 0);
+    S.drp = S.drp || [0, 0];
+    for (S.drp[i] = Math.min(3, S.drp[i] + n * dt); S.drp[i] >= 1; S.drp[i]--) {
+      const v = rk > 0.9 ? 1 : 0, f = Math.random() - 0.5;
+      spray(tx + _saZ.x * 0.05 * f, ty, tz + _saZ.z * 0.05 * f, v * (S.shx || 0) * S.vt * 0.45 + 0.7 * v * f, v * (0.6 + 1.2 * Math.random()), v * (S.shz || 0) * S.vt * 0.45 + 0.7 * v * f, 0.004 + (0.004 + 0.012 * v) * Math.random(), 0.32 + 0.2 * v);
+    }
   }
   BR.arms.instanceMatrix.needsUpdate = BR.fore.instanceMatrix.needsUpdate = true;
   surfShow(BR.arms, true); surfShow(BR.fore, true);
@@ -27445,27 +27667,37 @@ function surfPuffs(Pm, F, n, ma, mb, t, dt) {
   return n;
 }
 // …and on in across the flat: the wall of white water tumbling over itself, tufts of it heaped along its front as far
-// as it still stands (every place along the reef near you where a wave's that far in), sinking back into it as it dies
+// as it still stands, sinking back into it as it dies; and on over the lagoon, lower and fewer, along the front of the
+// foam as that runs on toward the beach (every place along the reef near you where a wave's in there: w2, the wave
+// before, still on its way in while the next one's out on the reef)
 function surfBoreFoam(A, n, F, camM, camS, t) {
   const cl = F.C.dot(F.L);
-  for (let mg = Math.ceil(Math.max(-345, camM - 48) / SURF_PG) * SURF_PG; mg <= Math.min(385, camM + 48) && n + 5 <= SURF_PN; mg += SURF_PG) {
-    const rw = isleRW(mg), p = surfPhase(mg, t), Rc = surfCrest(rw, p - Math.floor(p)), k = Rc - rw;
-    if (k > -3.2 || Rc < BORE_IN[1] - 3) continue;
-    const w = swellSm(-3.2, -5.2, k) * swellSm(BORE_IN[1] - 3, BORE_IN[1] + 9, Rc) * swellSm(22, 34, Math.abs(mg - ISLE.ch));
-    if (w < 0.05) continue;
-    let s = beachShore(cl + mg) + isleW(100, mg) + Rc;
-    if (Math.abs(s - camS) > 60) continue;
-    s = beachShore(cl + mg) + isleW(s, mg) + Rc;
-    const Q = isleToWorld(F, s, mg), qx = Q.x, qz = Q.z, N = surfShore(F, qx, qz, _lsN), nx = N.x, nz = N.z;
-    const h0 = surfH(F, qx, qz, t), H = h0 - surfH(F, qx + nx * 5, qz + nz * 5, t);
-    if (H < 0.35) continue;
-    for (let j = 0; j < 5; j++) {
-      const a = surfHash(mg * 1.3 + 2.7 * j + 0.6), b = surfHash(mg * 0.7 + 4.9 * j + 2.2), wob = Math.sin(t * (2.2 + 1.8 * a) + 6.28 * b);
-      const r = Math.min(0.95, 0.42 * H + 0.1) * (j < 2 ? 0.95 + 0.3 * a : 0.5 + 0.45 * a) * (1 + 0.1 * wob) * w, x = (j < 2 ? 1.7 + 0.5 * a : j === 2 ? 2.7 + a : 0.5 + 0.9 * a) * Math.min(1.25, 0.5 + 0.35 * H) + 0.18 * wob;
-      const dm = j < 2 ? (j - 0.5) * 0.5 * SURF_PG : (b - 0.5) * 1.3 * SURF_PG;
-      if (r < 0.05) continue;
-      const px = qx + nx * x + F.L.x * dm, pz = qz + nz * x + F.L.z * dm;
-      foamPut(A, n++, px, surfH(F, px, pz, t) + (j > 2 ? 0.2 : 0.72) * r, pz, r, (a < 0.5 ? -1 : 1) * (0.4 + 0.4 * Math.sin(6.28 * b + t * (0.8 + a))), 0.42 + 0.1 * b);
+  for (let mg = Math.ceil(Math.max(-345, camM - 48) / SURF_PG) * SURF_PG; mg <= Math.min(385, camM + 48) && n + 10 <= SURF_PN; mg += SURF_PG) {
+    const wc = swellSm(22, 34, Math.abs(mg - ISLE.ch));
+    if (wc < 0.05) continue;
+    const rw = isleRW(mg), p = surfPhase(mg, t), R0 = surfCrest(rw, p - Math.floor(p)), b0 = beachShore(cl + mg);
+    for (let w2 = 0; w2 < 2; w2++) {
+      const Rc = R0 - w2 * (rw + 26) / swellG(), k = Rc - rw;
+      if (k > -3.2) continue;
+      let D = isleW(100, mg) + Rc;
+      if (D < 8 || Math.abs(b0 + D - camS) > 60) continue;
+      D = isleW(b0 + D, mg) + Rc;
+      const la = Math.max(0, -Rc / Math.max(1, D - Rc)), w = swellSm(-3.2, -5.2, k) * wc * swellSm(0.62, 0.34, la);
+      if (w < 0.05) continue;
+      // (how high it stands: the sea's own height there, and once that's drawn flat, what the shader makes of it)
+      const Q = isleToWorld(F, b0 + D, mg), qx = Q.x, qz = Q.z, N = surfShore(F, qx, qz, _lsN), nx = N.x, nz = N.z;
+      let H = Rc > BORE_IN[0] ? Math.max(0, surfH(F, qx, qz, t) - surfH(F, qx + nx * 5, qz + nz * 5, t)) : 0;
+      if (Rc < BORE_IN[1]) H += 1.1 * swellBoreK(k) * (1 - swellSm(BORE_IN[0], BORE_IN[1], Rc)) * (0.3 + 0.7 * swellSm(0.4, 0.95, swellSet(Math.floor(p) - w2)));
+      if (H < 0.14) continue;
+      for (let j = 0; j < 5; j++) {
+        const a = surfHash(mg * 1.3 + 2.7 * j + 0.6), b = surfHash(mg * 0.7 + 4.9 * j + 2.2), wob = Math.sin(t * (2.2 + 1.8 * a) + 6.28 * b);
+        if (b < 0.9 * la) continue;
+        const r = Math.min(0.95, 0.42 * H + 0.1 * swellSm(0, 0.35, H)) * (j < 2 ? 0.95 + 0.3 * a : 0.5 + 0.45 * a) * (1 + 0.1 * wob) * w, x = (j < 2 ? 1.7 + 0.5 * a : j === 2 ? 2.7 + a : 0.5 + 0.9 * a) * Math.min(1.25, 0.5 + 0.35 * H) * (1 - 0.4 * swellSm(0.1, 0.3, la)) + 0.18 * wob;
+        const dm = j < 2 ? (j - 0.5) * 0.5 * SURF_PG : (b - 0.5) * 1.3 * SURF_PG;
+        if (r < 0.05) continue;
+        const px = qx + nx * x + F.L.x * dm, pz = qz + nz * x + F.L.z * dm;
+        foamPut(A, n++, px, surfH(F, px, pz, t) + (j > 2 ? 0.2 : 0.72) * r, pz, r, (a < 0.5 ? -1 : 1) * (0.4 + 0.4 * Math.sin(6.28 * b + t * (0.8 + a))), 0.42 + 0.1 * b);
+      }
     }
   }
   return n;
@@ -28054,7 +28286,7 @@ const BEACH_HOLE_FRAG = [
   '  float d1 = 8.0, d2 = 8.0;',
   '  for ( int j = -1; j <= 1; j ++ ) for ( int i = -1; i <= 1; i ++ ) {',
   '    vec2 g = vec2( float( i ), float( j ) );',
-  '    vec2 o = vec2( hash( n + g ), hash( n + g + 17.31 ) );',
+  '    float hh = hash( n + g ); vec2 o = vec2( hh, fract( hh * 57.31 ) );',
   '    vec2 r = g + o - f;',
   '    float d = dot( r, r );',
   '    if ( d < d1 ) { d2 = d1; d1 = d; } else if ( d < d2 ) { d2 = d; }',
@@ -28136,6 +28368,8 @@ const BEACH_HOLE_FRAG = [
   '// what it stands up to',
   'float swBore( float r, float rw ) { return smoothstep( ' + BORE_IN[0].toFixed(1) + ', ' + BORE_IN[1].toFixed(1) + ', r ) * ( 1.0 - smoothstep( rw + 4.0, rw + 9.0, r ) ); }',
   'float swBoreK( float k ) { return ( 1.0 - smoothstep( 1.0, 4.5, k ) ) * exp( -max( 1.0 - k, 0.0 ) / ' + BORE_L.toFixed(1) + ' ); }',
+  // (and how much of its foam)
+  'float swFoamK( float k ) { return ( 1.0 - smoothstep( 1.0, 4.5, k ) ) * exp( -max( 1.0 - k, 0.0 ) / ' + BORE_LF.toFixed(1) + ' ); }',
   'float swBoreH( float x, float k ) {',
   '  return swBoreK( k ) * smoothstep( -1.8, 0.2, x ) * exp( -max( x, 0.0 ) / ' + BORE_BK.toFixed(1) + ' ) * ( 1.0 - smoothstep( ' + BORE_TL[0].toFixed(1) + ', ' + BORE_TL[1].toFixed(1) + ', x ) );',
   '}',
@@ -28919,7 +29153,7 @@ const BEACH_HOLE_FRAG = [
   // in across the flat to die in the lagoon; between sets the flat stays
   // streaked with old foam. None in the pass. Far off, where a few metres of
   // water fall inside one pixel, the bands widen so they never flicker.
-  '      if ( rR > ' + (BORE_FM[0] - 2).toFixed(1) + ' && rR < rw + 26.0 && chan < 0.99 ) {',
+  '      if ( d > 1.0 && rR < rw + 26.0 && chan < 0.99 ) {',
   '        float gq = min( uBrlX.w, 1.0 ), Pq = uBrlX.z + gq * Tm, q = fract( Pq );',
   // (how big the wave breaking here is: a set wave white right across, a small one in a lull breaking thin; bigger
   // off the points)
@@ -28930,45 +29164,66 @@ const BEACH_HOLE_FRAG = [
   '        float face = exp( -( x + 1.6 * fw ) * ( x + 1.6 * fw ) / ( 2.5 * fw * fw ) ) * smoothstep( 1.0, 5.0, k ) * ( 1.0 - smoothstep( 4.0, 14.0, k ) );',
   // (all of it dies away before the edge of this stretch: cut off there, the old foam trailing a broken wave out to sea ended in a straight line)
   '        float fade = 1.0 - smoothstep( rw + 12.0, rw + 25.0, rR );',
-  // the foam's own lumps and holes, carried in with the wave and churning as it goes (x: with the crest; finer near by)
-  '        vec2 fq = vec2( x * 0.8, m * 0.5 ) + vec2( 0.0, uTime * 0.35 );',
+  // Which wave's foam this is: the last to have gone over here (nw: how many back from the one coming over the reef's
+  // edge now; xb, kb: how far behind that one's crest, and where that stands; id: which it is). la: how far in across
+  // the lagoon, 0 at the reef to 1 at the sand; fe: nothing left of it right by the sand
+  '        float Wv = ( rw + 26.0 ) / gq, la = clamp( -rR / max( d - rR, 1.0 ), 0.0, 1.0 ), fe = smoothstep( 1.4, 13.0, d ), fk = swFoamK( rR - rw );',
+  // (in the lagoon, where the sea's drawn flat, its front still stands up a little, less and less: seen from the beach
+  // the face of it covers that much of what lies behind — hs, how far — and is shaded as one)
+  '        float hs = rR < ' + BORE_IN[1].toFixed(1) + ' ? min( 1.25 * swBoreK( rR - rw ) * ( 1.0 - smoothstep( ' + BORE_IN[0].toFixed(1) + ', ' + BORE_IN[1].toFixed(1) + ', rR ) ) * fe * max( dot( rd, O ), 0.0 ) / max( -rd.y, 0.02 ), 12.0 ) : 0.0;',
+  '        float nw = max( ceil( ( -5.0 - x ) / Wv ), 0.0 ), xb = x + nw * Wv, kb = k - nw * Wv, id = mod( Pq - q - nw, 17.0 ) * 13.1;',
+  // the foam's own lumps and holes, carried in with the wave and churning as it goes (finer near by); where neither its
+  // wall can be nor one's breaking, the noise is left out
+  '        vec2 fq = vec2( xb * 0.8 + id, m * 0.5 ) + vec2( 0.0, uTime * 0.35 );',
   '        float n1 = 0.5, n2 = 0.5, nf = 0.5;',
-  // (which wave's foam this is, xb, kb: see below; where neither its wall can be nor one's breaking, the noise is left out)
-  '        float xb = x, kb = k, bm = smoothstep( ' + BORE_FM[0].toFixed(1) + ', ' + BORE_FM[1].toFixed(1) + ', rR );',
-  '        if ( x < -5.0 ) { float Wv = ( rw + 26.0 ) / gq; xb += Wv; kb -= Wv; }',
-  '        bool wl = xb > -4.0 && xb < ' + (BORE_TL[1] + 2).toFixed(1) + ' && swBoreK( kb ) * bm * exp( -max( xb - 1.7, 0.0 ) / ' + BORE_BK.toFixed(1) + ' ) > 0.008, br = k > -13.0 && abs( x ) < 16.0;',
+  '        bool wl = xb > -4.0 && xb < ' + (BORE_TL[1] + 2).toFixed(1) + ' && fk * exp( -max( xb - 1.7, 0.0 ) / ' + BORE_BK.toFixed(1) + ' ) > 0.008, br = k > -13.0 && abs( x ) < 16.0;',
   '        if ( tG < 110.0 && ( wl || br ) ) { n1 = vnoise( fq ); n2 = vnoise( fq * 2.3 + vec2( 3.1, 7.7 ) - vec2( uTime * 0.6, 0.0 ) ); nf = mix( 0.65 * n1 + 0.35 * n2, 0.5, smoothstep( 40.0, 110.0, tG ) ); }',
+  // (its front goes in tongues and bays, more so the farther it's come)
+  '        if ( wl && la > 0.0 ) xb += 5.0 * la * ( vnoise( vec2( m * 0.13 + id, 3.0 + uTime * 0.03 ) ) - 0.5 ) + 2.2 * la * ( vnoise( vec2( m * 0.42, id ) ) - 0.5 ) + ( tG < 45.0 ? 1.1 * min( 5.0 * la, 1.0 ) * ( vnoise( vec2( m * 2.1 + id, uTime * 0.7 ) ) - 0.5 ) : 0.0 );',
   // Breaking, all along the reef: as the crest pitches over it turns white at its top, and the white pours on down the
   // face to its foot until the whole of it is broken water; and it goes with the wave, in over the edge and on across
   // the flat as the wall of white water the wave's become, thinning as that falls away (x: from its crest, which the
   // face stands a few metres ahead of). Where a barrel's lip is drawn (surfBarrels) the curl is that, and less of this.
   '        float bk = swBrl( m ), prog = 1.0 - smoothstep( 2.0, 7.5, k );',
-  '        float cur = prog * smoothstep( -7.0, -2.5, k ) * smoothstep( -0.8, 0.8, x + 1.5 + 3.5 * prog + 1.6 * ( nf - 0.5 ) ) * ( 1.0 - smoothstep( 0.2, 1.6 + 2.0 * prog, x ) ) * ( 1.0 - 0.75 * bk );',
-  // and once broken, a wall of white water rolling in over the flat and on into the lagoon (swBoreH, the same as the
-  // sea's own height there): solid at its front, breaking up into patches and lace behind as it thins. The wave this
-  // follows (Rc) is the one coming over the reef's edge; well ahead of it, what's there is the one before's: its wall
-  // still running in, and the foam it left (xb, kb: from that one's crest, and where that stands; Ew: how big it was)
+  '        float cur = !br ? 0.0 : prog * smoothstep( -7.0, -2.5, k ) * smoothstep( -0.8, 0.8, x + 1.5 + 3.5 * prog + 1.6 * ( nf - 0.5 ) ) * ( 1.0 - smoothstep( 0.2, 1.6 + 2.0 * prog, x ) ) * ( 1.0 - 0.75 * bk );',
+  // and once broken, a wall of white water rolling in over the flat (swBoreH, the sea's own height there, white from
+  // its foot up) and on over the lagoon: solid at its front, breaking up into patches and lace behind as it thins, and
+  // the more of it eaten away the farther in it comes. (Ew: how big that wave was; er: how far gone it is)
   '        float Ew = Eb;',
-  '        if ( x < -5.0 ) { Ew = ( 0.3 + 0.7 * smoothstep( 0.4, 0.95, swSet( Pq - q - 1.0 ) * Fm ) ) * ( 1.0 - smoothstep( -9.0, -5.2, x + 1.6 * ( nf - 0.5 ) ) ); }',
-  '        float bh = wl ? swBoreH( xb, kb ) * bm : 0.0, bj = wl ? swBoreH( xb + 2.4 * ( nf - 0.5 ) + 0.9 * ( n2 - 0.5 ), kb ) * bm : 0.0, wall = smoothstep( 0.06, 0.2, bj );',
+  '        if ( nw > 0.0 ) { Ew = 0.3 + 0.7 * smoothstep( 0.4, 0.95, swSet( Pq - q - nw ) * Fm ); if ( nw < 1.5 ) Ew *= 1.0 - smoothstep( -9.0, -5.2, x + 1.6 * ( nf - 0.5 ) ); }',
+  '        float er = 0.62 * la * la + 0.3 * ( 1.0 - Ew ) * smoothstep( 0.0, 0.3, la ) + 0.45 * ( 1.0 - fe );',
+  '        float fx = xb + 0.8 + 1.8 * ( nf - 0.5 ) + 0.9 * ( n2 - 0.5 );',
+  '        float bj = wl ? fk * smoothstep( -1.8, 0.2, fx ) * exp( -max( fx, 0.0 ) / ' + BORE_BK.toFixed(1) + ' ) * ( 1.0 - smoothstep( ' + BORE_TL[0].toFixed(1) + ', ' + BORE_TL[1].toFixed(1) + ', fx ) ) : 0.0, wall = smoothstep( 0.06, 0.2, bj );',
+  '        if ( er > 0.05 && wall > 0.0 ) wall *= smoothstep( er - 0.12, er + 0.12, nf + 0.22 * ( 1.0 - smoothstep( 0.0, 3.5, xb ) ) );',
   '        float lc = 1.0;',
   '        if ( tG < 60.0 && bj > 0.01 ) {',
-  '          vec2 fv = vec2( x * 0.9, m * 0.7 ) + 1.4 * vec2( n2, n1 ) + vec2( 0.0, uTime * 0.2 );',
+  '          vec2 fv = vec2( xb * 0.9 + id, m * 0.7 ) + 1.4 * vec2( n2, n1 ) + vec2( 0.0, uTime * 0.2 );',
   '          float rg = 1.0 - abs( 2.0 * vnoise( fv ) - 1.0 );',
   '          lc = mix( 0.3 + 0.7 * smoothstep( 0.78, 0.95, rg ), 1.0, smoothstep( 30.0, 60.0, tG ) );',
   '        }',
-  '        float trail = smoothstep( 0.01, 0.08, bj ) * smoothstep( 0.3, 0.6, nf + 0.4 * bj ) * lc;',
+  '        float trail = smoothstep( 0.01, 0.08, bj ) * smoothstep( 0.3 + 0.5 * er, 0.6 + 0.5 * er, nf + 0.4 * bj ) * lc;',
   // Behind the wall the foam it churned up lies on the water where it was made (it doesn't run in with the wave), most
   // where the wall stood highest, and goes slowly: the sheet of it opens into holes, the holes into patches ringed
-  // with lace, the patches away to nothing, some nine or ten seconds on (ff: the flat's own drifting streaks of old foam)
-  '        float age = smoothstep( 2.0, 74.0, xb ), fth = 0.24 + 0.52 * age;',
-  '        float lie = swBoreK( rR - rw ) * bm * smoothstep( -0.5, 2.5, xb ) * ( 1.0 - age ) * ( 1.0 - smoothstep( rw + 2.0, rw + 6.0, rR ) );',
-  '        float ff = lie > 0.004 || rflat > 0.0 ? fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ) : 0.0;',
-  '        float lf = lie > 0.004 ? max( smoothstep( fth, fth + 0.1, ff ), 0.7 * ( 1.0 - smoothstep( 0.0, 0.03, abs( ff - fth + 0.07 ) ) ) ) * smoothstep( 0.0, 0.12, lie ) * ( 0.55 + 0.45 * ( 1.0 - age ) ) : 0.0;',
-  '        float wf = max( cur * Eb, max( max( wall, trail * 0.8 ), lf * 0.9 ) * Ew ) * fade;',
+  // with lace, the patches away to nothing, some ten seconds on over the reef, sooner the farther in, where there's
+  // less of it to begin with (ff: the flat's own drifting streaks of old foam)
+  '        float age = smoothstep( 1.0, 74.0 - 40.0 * la, xb ), fth = 0.24 + 0.52 * age + 0.2 * er;',
+  '        float lie = fk * smoothstep( -0.5, 2.5, xb ) * ( 1.0 - age ) * ( 1.0 - smoothstep( rw + 2.0, rw + 6.0, rR ) );',
+  '        float ff = lie > 0.008 || rflat > 0.0 ? fbm( sp * 0.45 - vec2( uTime * 0.08, 0.0 ) ) : 0.0;',
+  '        float lf = lie > 0.008 ? max( smoothstep( fth, fth + 0.1, ff ), 0.7 * ( 1.0 - smoothstep( 0.0, 0.03, abs( ff - fth + 0.07 ) ) ) ) * smoothstep( 0.0, 0.1, lie ) : 0.0;',
+  // (close by, the sheet's a skin of bubbles, and it opens cell by cell: pinholes at first, then a net, its strands
+  // thinner and thinner)
+  '        if ( lf > 0.01 && tG < 24.0 ) {',
+  '          float nt = 0.95 - 0.86 * smoothstep( 0.0, 0.75, age + 0.5 * er ), nw1 = vnoise( sp * 1.3 ), nl = lace( sp * 1.75 + 1.1 * vec2( nw1, 1.0 - nw1 ) - vec2( uTime * 0.05, 0.0 ) );',
+  '          lf *= mix( 1.0 - 0.85 * smoothstep( nt, nt + 0.14, nl ), 1.0, smoothstep( 12.0, 24.0, tG ) );',
+  '        }',
+  '        lf *= 0.62 + 0.38 * ( 1.0 - age );',
+  '        float wf = max( cur * Eb, max( max( wall, trail * 0.8 ), lf * 0.92 ) * mix( Ew, 1.0, 0.5 * Ew * smoothstep( 0.0, 0.3, la ) ) ) * fade;',
+  // (and the water under it's full of fine bubbles: milky, paler, for a while after the foam's gone off it)
+  '        float mk = 0.42 * smoothstep( 0.0, 0.35, lie ) * Ew * fade * ( 1.0 - chan ) * dk;',
+  '        c = mix( c, vec3( 0.47, 0.72, 0.74 ) * ( 0.66 + 0.34 * sunK ), mk );',
   // where a barrel's lip lands, ahead of the face: a burst of white water on the instant it hits, spreading as the curl
   // closes, then filling in back to the crest as the whole tube comes down (the lip itself is drawn by surfBarrels)
-  '        if ( bk > 0.0 ) {',
+  '        if ( bk > 0.0 && br ) {',
   '          float xl = m > -78.0 ? uBrlX.x : uBrlX.y, sw = max( 1.0 + 0.4 * max( 3.4 - k, 0.0 ), fw * 0.6 );',
   '          float hit = bk * ( 1.0 - smoothstep( 3.1, 3.9, k ) ) * smoothstep( -9.0, -3.0, k ), xh = ( x + xl ) / sw;',
   '          float fill = ( 1.0 - smoothstep( -1.0, 1.0, k ) ) * smoothstep( -12.0, -4.0, k ) * smoothstep( -0.8, 0.8, 1.4 * ( nf - 0.5 ) - x ) * smoothstep( -0.8, 0.8, x + xl + sw + 1.4 * ( nf - 0.5 ) );',
@@ -28979,20 +29234,31 @@ const BEACH_HOLE_FRAG = [
   '        c *= 1.0 - 0.3 * face * Eb * fade * ( 1.0 - chan ) * dk;',
   // (and on the face as it stands up, the water's own lines: streaks drawn up it from the trough, curving on over into
   // the lip, close by; far off they're lost in the face's own shade)
-  '        if ( tG < 150.0 ) {',
+  '        if ( tG < 150.0 && k > -3.0 && k < 14.0 && x < 0.8 ) {',
   '          float fz = smoothstep( 0.02, 0.3, swAmpM( k, x ) ) * ( 1.0 - smoothstep( -0.8, 0.8, x ) ) * smoothstep( -3.0, 1.0, k ) * ( 1.0 - smoothstep( 9.0, 14.0, k ) ), xf = x + 4.5;',
   '          float ln = sin( m * 2.6 + xf * ( 0.9 - 0.12 * xf ) + 2.8 * n1 ), lw = 1.0 - smoothstep( 50.0, 150.0, tG );',
   '          c *= 1.0 + ( 0.13 * smoothstep( 0.55, 1.0, ln ) - 0.08 * smoothstep( 0.4, 1.0, -ln ) ) * fz * Eb * fade * ( 1.0 - chan ) * dk * lw; gf = max( gf, ( 0.16 + 0.22 * smoothstep( 0.2, 1.0, ln ) ) * fz * Eb * fade * prog * ( 1.0 - chan ) );',
   '        }',
   // (the foam lit as the lumpy thing it is: bright where its lumps face the sun, blue-grey in their shade and down in
   // the hollows between; a dark wash of churned water at the foot of the wall)
-  '        float n3 = 0.5;',
-  '        if ( tG < 40.0 && wf > 0.01 ) n3 = mix( vnoise( fq * 4.3 + vec2( uTime * 0.9, uTime * 0.3 ) ), 0.5, smoothstep( 20.0, 40.0, tG ) );',
-  '        vec3 nb = normalize( wn + ( O * ( n1 - 0.5 ) + L * ( n2 - 0.5 ) ) * 1.1 + ( O - L ) * ( n3 - 0.5 ) * 1.2 );',
-  '        float fl = max( dot( nb, sun ), 0.0 ) * sunK;',
-  '        vec3 fc = mix( vec3( 0.64, 0.74, 0.8 ), vec3( 1.0, 0.99, 0.96 ), 0.42 + 0.58 * fl ) * ( 0.9 + 0.1 * nf + 0.08 * ( n3 - 0.5 ) );',
-  '        c *= 1.0 - 0.28 * smoothstep( -3.4, -2.0, xb ) * ( 1.0 - smoothstep( -1.6, -0.6, xb ) ) * smoothstep( 0.05, 0.2, bh + ( x < -5.0 ? 0.0 : 0.3 * prog * ( 1.0 - prog ) ) ) * Ew * ( 1.0 - chan ) * dk;',
-  '        c = mix( c, fc, clamp( wf, 0.0, 1.0 ) * 0.95 * dk ); gf = max( gf, min( wf, 1.0 ) * ( 0.12 + 0.88 * max( min( wall * Ew, 1.0 ), prog * step( abs( x ), 16.0 ) ) ) );',
+  '        if ( xb > -3.4 && xb < -0.6 ) c *= 1.0 - 0.28 * smoothstep( -3.4, -2.0, xb ) * ( 1.0 - smoothstep( -1.6, -0.6, xb ) ) * smoothstep( 0.05, 0.2, ( wl ? 0.5 * fk * smoothstep( -3.4, -1.0, xb ) : 0.0 ) + ( nw > 0.0 ? 0.0 : 0.3 * prog * ( 1.0 - prog ) ) ) * Ew * ( 1.0 - 0.6 * la ) * ( 1.0 - chan ) * dk;',
+  '        if ( wf > 0.003 ) {',
+  '          float n3 = 0.5;',
+  // (the wall's go along with it; the sheet left lying behind has its own, fine, and stays where it is)
+  '          if ( tG < 40.0 && wf > 0.01 ) {',
+  '            bool lies = max( wall, cur ) < 0.4;',
+  '            n3 = mix( vnoise( lies ? sp * 5.2 + vec2( uTime * 0.12, 0.0 ) : fq * 4.3 + vec2( uTime * 0.9, uTime * 0.3 ) ), 0.5, smoothstep( 20.0, 40.0, tG ) );',
+  '            if ( lies && tG < 12.0 ) n3 += ( vnoise( sp * 15.0 ) - 0.5 ) * 0.7 * ( 1.0 - tG / 12.0 );',
+  '          }',
+  '          vec3 nb = normalize( wn + ( O * ( n1 - 0.5 ) + L * ( n2 - 0.5 ) ) * 1.1 + ( O - L ) * ( n3 - 0.5 ) * 1.2 );',
+  '          float fl = max( dot( nb, sun ), 0.0 ) * sunK;',
+  '          vec3 fc = mix( vec3( 0.64, 0.74, 0.8 ), vec3( 1.0, 0.99, 0.96 ), 0.42 + 0.58 * fl ) * ( 0.9 + 0.1 * nf + 0.08 * ( n3 - 0.5 ) );',
+  // (its low front, in the lagoon: in its own shade at the foot, bright along the top; and what's left of the foam behind
+  // thin enough for the water to show blue through it)
+  '          if ( hs > 0.2 ) fc = mix( fc, vec3( 0.55, 0.7, 0.76 ), 0.75 * ( 1.0 - smoothstep( 0.0, 0.9, ( xb + 1.0 ) / hs + 1.5 * ( nf - 0.5 ) + 0.8 * ( n3 - 0.5 ) ) ) * smoothstep( 0.2, 1.0, hs ) );',
+  '          fc = mix( fc, vec3( 0.7, 0.86, 0.9 ), 0.3 * smoothstep( 0.1, 0.9, age ) * ( 1.0 - max( wall, cur ) ) );',
+  '          c = mix( c, fc, clamp( wf, 0.0, 1.0 ) * 0.95 * dk ); gf = max( gf, min( wf, 1.0 ) * ( 0.12 + 0.88 * max( min( wall * Ew, 1.0 ) * ( 1.0 - 0.55 * la ), prog * step( abs( x ), 16.0 ) ) ) );',
+  '        }',
   '      }',
   '      // whitecaps where the swell crests: a few in the lagoon, many out on the open sea, and the big swell breaking white along its tops',
   // (each cap a ragged strip: a little noise wobbles its edges along the crest and across it, so none comes out a block)
