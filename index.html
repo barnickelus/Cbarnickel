@@ -17066,11 +17066,13 @@ const SURF_BEND = 180;   // (how far out past the reef the lines bend round its 
    its height, most about its crest (a peak on a long back); its foot catches on the reef's edge while the crest comes
    on, so the face between them stands up short and steep; and it keeps coming: over the edge, foot and all, its top
    pitching forward and falling into the white water running on ahead of it, most of its height still there as the lip
-   lands, and what's left spent a few metres on across the flat. o.a: its height there, as a share of the swell's out
-   at sea. o.d: ahead of the face the water's drawn off the reef and up into it, a trough under the still level (the
+   lands, and what's left going down slowly as it runs on across the flat, so that behind the peel its top slopes away
+   gently into the white water. o.a: its height there, as a share of the swell's out at sea. o.d: ahead of the face the water's drawn off the reef and up into it, a trough under the still level (the
    shader's swAmpK). */
+// (SURF_SP: from where, and to where, it's spent, its crest so far past the reef's edge)
+const SURF_SP = [-24, 2];
 function swellAmpK(k, x, o) {
-  const e = (k - 7) / 7, f = x / 7, C = (1 - 0.3 * swellSm(4.5, 1, k)) * swellSm(-7, 1.5, k), x0 = Math.min(0.5 - k, -4);
+  const e = (k - 7) / 7, f = x / 7, C = (1 - 0.3 * swellSm(4.5, 1, k)) * swellSm(SURF_SP[0], SURF_SP[1], k), x0 = Math.min(0.5 - k, -4);
   let u = Math.min(1, Math.max(0, (x + 13) / 11.5)); u *= 1 - u;
   o.a = C * (1 + 1.1 * Math.exp(-e * e - f * f)) * swellSm(x0, x0 + 4.5, x); o.d = C * 4.8 * u * u * (1 - swellSm(8, 16, k));
   return o;
@@ -27048,11 +27050,10 @@ function surfLipAt(F, m, t, o, cK) {
   const rw = isleRW(m), p = surfPhase(m, t), q = p - Math.floor(p), Rc = surfCrest(rw, q), k = Rc - rw, brl = cK === undefined ? surfBrlK(m) : cK;
   o.m = m; o.k = k; o.Rc = Rc; o.wid = Math.floor(p);
   o.thr = brl * swellSm(7.5, 4.5, k);
-  o.col = swellSm(1.0, -1.5, k);
-  o.ok = o.pf = false;
-  // (drawn, a lip that's landed and gone still has its white water heaped on the wall as that runs on across the flat)
-  const wo = o.col >= 0.999 && cK !== undefined && k > -11.5;
-  if (o.thr <= 0.001 || (o.col >= 0.999 && !wo)) return o;
+  // (drawn, it goes down into its white water slowly, its top running back nearly level into the thick of it)
+  o.col = cK === undefined ? swellSm(1.0, -1.5, k) : swellSm(0.5, -5.0, k);
+  o.ok = false;
+  if (o.thr <= 0.001 || o.col >= 0.999) return o;
   // the crest in the world (out here the distance from the coast is just s less the shore)
   const cl = F.C.dot(F.L);
   let s = beachShore(cl + m) + isleW(100, m) + Rc;
@@ -27078,13 +27079,12 @@ function surfLipAt(F, m, t, o, cK) {
   o.xr = xr; o.yr = hr; o.H = H; o.lo = lo;
   const xb = surfFaceAt(o, xr, hr - 0.05 * H, 0.1, 6), xh = surfFaceAt(o, xb, lo + 0.5 * H, 0.1, 8);
   o.xb = xb;
-  if (wo) { o.pf = true; o.ld = 1; o.sz = swellSm(0.15, 0.75, brl); o.xt = xb + 0.6 * H * o.sz; return o; }
   o.thr *= swellSm(1.6, 1.0, (xh - xb) / H);
   if (o.thr <= 0.001) return o;
   // (how far its tip's come down into the trough: once it's thrown right out)
   o.st = o.thr / brl; o.sz = swellSm(0.15, 0.75, brl);
   o.ld = swellSm(4.3, 3.0, k) * swellSm(0.6, 1.0, o.st);
-  o.ok = o.pf = true;
+  o.ok = true;
   surfLipShape(o);
   return o;
 }
@@ -27261,7 +27261,7 @@ function surfCurlRuns(t, camM) {
   const m0 = Math.ceil(Math.max(-345, camM - 260) / 1.5) * 1.5, m1 = Math.min(385, camM + 260);
   for (let m = m0; m <= m1 + 0.01; m += 1.5) {
     const rw = isleRW(m), p = surfPhase(m, t), q = p - Math.floor(p), k = surfCrest(rw, q) - rw;
-    const on = k > -4.5 && surfCurlK(m) * swellSm(7.5, 4.5, k) > 0.02;
+    const on = k > -5 && surfCurlK(m) * swellSm(7.5, 4.5, k) > 0.02;
     if (on) { if (!run) run = { a: m, b: m, d: 0 }; else run.b = m; }
     else if (run) { if (run.b - run.a >= 2) R.push(run); run = null; }
   }
@@ -27471,18 +27471,18 @@ function surfBarrels(BR, dt, t) {
     any = on[b] = dirty = true;
     put(o0, per, _brT, _brT, _brNo, _brCo, _brCo, flipOf(_brT, _brNo, SURF_BC, SURF_LI - 4));
     UV.set(_brUv, b * SURF_BN * 2); UV.set(_brUv, b * SURF_BN * 2 + _brUv.length);
-    if (BR.puff) np = surfPuffs(BR.puff, F, np, r.ma, r.mb, t, dt);
   }
   // (after dark the foam and the spray glow, as the water they're thrown from does)
   const gl = swellSm(0.42, 0.2, _beachExpo.value.y);
   if (gl !== BR.foamGl) {
     BR.foamGl = gl;
-    if (BR.puff) BR.puff.material.uniforms.diffuse.value.setRGB(1 - 0.6 * gl, 1 + 1.3 * gl, 1 + 1.25 * gl);
+    if (BR.puff) BR.puff.material.uniforms.diffuse.value.setRGB(1 - 0.65 * gl, 1 + 0.6 * gl, 1 + 0.7 * gl);
     Lm.material.uniforms.diffuse.value.setRGB(1 - 0.3 * gl, 1 + 1.1 * gl, 1 + 1.0 * gl);
   }
   if (dirty) G.attributes.position.needsUpdate = G.attributes.normal.needsUpdate = G.attributes.color.needsUpdate = G.attributes.uv.needsUpdate = true;
   Lm.visible = any;
   const Pm = BR.puff;
+  if (Pm && camS < 420) np = surfBurst(Pm.instanceMatrix.array, np, F, camM, t, dt);
   if (Pm && camS < 200) np = surfBoreFoam(Pm.instanceMatrix.array, np, F, camM, camS, t);
   if (Pm) np = sprayTick(Pm.instanceMatrix.array, boatFoam(BR, Pm.instanceMatrix.array, np, dt, t), dt);
   if (Pm && (np || Pm.visible)) {
@@ -27490,12 +27490,13 @@ function surfBarrels(BR, dt, t) {
     Pm.instanceMatrix.updateRange.count = np * 16; Pm.instanceMatrix.needsUpdate = true;
   }
 }
-/* The white water where the lip lands: it explodes up off the trough in a cloud of round billows, as high as half the
-   wave, the moment the lip hits; rolls on in ahead of the tube, churning, as the wave spends itself; and rides in on
-   the wall of white water running across the flat (the sea's own, swBoreH), sinking away into it half-way over. Puffs set every SURF_PG along the
-   reef (fixed there, so each bursts in its turn as the break peels past), three to a place: one low and broad on the
-   water, one heaped on it and a smaller one thrown up on top, each a little to one side. */
-const SURF_PG = 1.6, SURF_PP = 8, SURF_PN = 2 * 56 * SURF_PP;
+/* The white water where the lip lands. It explodes: up off the trough in a cloud of round billows, half as high as the
+   wave the moment the lip hits, as high as its crest and over by the time the tube behind it has shut; stands so, a
+   wall of it boiling and throwing up plumes, right along all that's just broken, from the mouth of one barrel to the
+   mouth of the next; then sinks, slowly, into the wall of white water rolling in across the flat (the sea's own,
+   swBoreH). Places set every SURF_PG along the reef (fixed there, so each goes up in its turn as the break peels past),
+   SURF_PF's puffs to each. */
+const SURF_PG = 1.6, SURF_PN = 1500;
 // (each a flat tuft of it turned to face you, drawn from both sides so that half of them can be mirrored. Nothing in it
 // lies off its plane, so the third axis of a puff's place in the mesh isn't needed to place it: it's the way it faces
 // for the light instead, set for each by foamPut)
@@ -27620,48 +27621,68 @@ function foamPut(A, n, x, y, z, r, a, b) {
   A[o + 12] = x; A[o + 13] = y; A[o + 14] = z; A[o + 15] = 1;
 }
 const surfHash = (x) => { const v = Math.sin(x * 12.9898) * 43758.5453; return v - Math.floor(v); };
-// each puff about a place: [across (shoreward, in its size), up (how far it's thrown up, in its size), its size, how far
-// it strays along the reef (in SURF_PG)]: a broad base on the water, heaped in the middle, a smaller one thrown up on top,
-// and a little one bulging out of the heap
-const SURF_PF = [[0.15, 0.1, 1.0, 0], [1.35, 0.05, 0.95, 0.5], [0.75, 0.95, 0.85, 0.6], [0.45, 1.6, 0.64, 0.7], [1.2, 1.35, 0.42, 0.8],
-  [1.75, 0.55, 0.45, 0.9], [-0.25, 0.75, 0.4, 0.9], [0.85, 1.9, 0.38, 1.0]];
-function surfPuffs(Pm, F, n, ma, mb, t, dt) {
-  const A = Pm.instanceMatrix.array, step = (mb - ma) / (SURF_BA - 1);
-  for (let mg = Math.ceil(ma / SURF_PG) * SURF_PG; mg <= mb && n + SURF_PP <= SURF_PN; mg += SURF_PG) {
-    // (the sections either side, as far as each is there)
-    const ua = (mg - ma) / step, i0 = Math.min(SURF_BA - 2, Math.max(0, Math.floor(ua))), f = Math.min(1, ua - i0);
-    const Sa = _brS[i0], Sb = _brS[i0 + 1], wa = Sa.pf ? 1 - f : 0, wb = Sb.pf ? f : 0, ws = wa + wb;
-    if (ws < 0.05) continue;
-    const ka = wa / ws, kb = wb / ws;
-    const ld = (wa ? Sa.ld * ka : 0) + (wb ? Sb.ld * kb : 0), k = (wa ? Sa.k * ka : 0) + (wb ? Sb.k * kb : 0);
-    // born as the lip's tip comes down into the trough; thrown up over the next couple of metres the crest runs on;
-    // riding in on the wall of white water, sinking and shrinking away into it as that loses its height
-    const sk = swellSm(-1.5, -11, k), env = swellSm(0.5, 0.92, ld) * (1 - sk) * ws;
-    if (env < 0.02) continue;
-    const H = (wa ? Sa.H * ka : 0) + (wb ? Sb.H * kb : 0), sz = (wa ? Sa.sz * ka : 0) + (wb ? Sb.sz * kb : 0), xt = (wa ? Sa.xt * ka : 0) + (wb ? Sb.xt * kb : 0);
-    // (riding on in, only where there's a wall under them to ride: none left bobbing by the pass, where there isn't)
-    const h1 = surfHash(mg), Rb = H * 0.26 * Math.pow(sz, 0.35) * env * (0.75 + 0.5 * h1) * (1 - swellSm(-1, -3.5, k) * (1 - swellSm(0.8, 1.4, H) * swellSm(22, 34, Math.abs(mg - ISLE.ch))));
-    if (Rb < 0.06) continue;
-    // the lip landing throws bits of it clear, up and on ahead
-    if (ld > 0.55 && k > 0.4 && dt > 0 && H > 1 && Math.random() < dt * 5 * sz * swellSm(2.8, 1.8, k)) {
-      const S0 = wa > wb ? Sa : Sb, sx = xt + 0.5 + Math.random(), gx = S0.qx + S0.nx * sx + F.L.x * (mg - S0.m), gz = S0.qz + S0.nz * sx + F.L.z * (mg - S0.m);
-      if (Math.hypot(gx - camera.position.x, gz - camera.position.z) < 45) for (let j = 0; j < 7; j++) {
-        const u = Math.random(), w = 3 * (Math.random() - 0.5), vo = 1 + 3 * u;
-        spray(gx + F.L.x * w * 0.5, surfFaceH(S0, Math.min(8, sx)) + 0.1 + 0.5 * Math.random(), gz + F.L.z * w * 0.5, S0.nx * vo + F.L.x * w, 1.5 + 1.5 * H * Math.random(), S0.nz * vo + F.L.z * w, 0.014 + 0.05 * Math.random() ** 3, 0.6 + 0.6 * u);
+// each puff of a place: [how far up the heap, as a share of its height; its size, as a share of that; how far it's off to
+// one side along the reef (in the spacing of the places); how much it's thrown up and falls back; how far it bulges out of
+// the heap toward the shore, in the heap's height]
+const SURF_PF = [[0.1, 0.29, 0, 0, 0], [0.16, 0.28, 0.5, 0, 0], [0.36, 0.27, 0.05, 0.03, 0], [0.5, 0.26, 0.55, 0.04, 0], [0.66, 0.23, 0.1, 0.07, 0], [0.78, 0.19, 0.6, 0.1, 0],
+  [0.85, 0.12, 0.3, 0.16, 0], [0.52, 0.14, 0.8, 0.06, 0.08], [0.26, 0.15, 0.3, 0.04, 0.1], [0.9, 0.06, 0.8, 0.18, 0.02]];
+// (the way in to the shore at the i-th place along the reef, by its edge: worked out once for each, since the reef stays put)
+const _sfWay = { F: null, i0: -220, d: new Float32Array(2 * 464), on: new Uint8Array(464), x: 0, z: 0 };
+function surfWay(F, i) {
+  const W = _sfWay, j = i - W.i0;
+  if (W.F !== F) { W.F = F; W.on.fill(0); }
+  if (!W.on[j]) {
+    const m = i * SURF_PG, b = beachShore(F.C.dot(F.L) + m), Q = isleToWorld(F, b + isleW(100, m) + isleRW(m) - 5, m), N = surfShore(F, Q.x, Q.z, _lsN);
+    W.d[2 * j] = N.x; W.d[2 * j + 1] = N.z; W.on[j] = 1;
+  }
+  W.x = W.d[2 * j]; W.z = W.d[2 * j + 1];
+  return W;
+}
+const SURF_XK = [-27, 3.9];                         // (from its first splash till it's sunk away: where the crest is, past the reef's edge)
+function surfBurst(A, n, F, camM, t, dt) {
+  const cl = F.C.dot(F.L), E = _foamEye, i0 = Math.ceil(Math.max(-345, camM - 150) / SURF_PG), i1 = Math.floor(Math.min(385, camM + 150) / SURF_PG);
+  for (let i = i0; i <= i1 && n + SURF_PF.length <= SURF_PN; i++) {
+    const mg = i * SURF_PG, rw = isleRW(mg), ps = surfPhase(mg, t), wid = Math.floor(ps), Rc = surfCrest(rw, ps - wid), k = Rc - rw;
+    if (k > SURF_XK[1] || k < SURF_XK[0]) continue;
+    const cz = surfCurlK(mg), wc = swellSm(0.03, 0.35, cz);
+    if (wc < 0.03) continue;
+    // (how high the wave stood as it broke, near enough)
+    const Hb = 1.95 * surfFace(mg, t);
+    if (Hb < 0.4) continue;
+    const D = isleW(beachShore(cl + mg) + isleW(100, mg) + Rc, mg) + Rc, Q = isleToWorld(F, beachShore(cl + mg) + D, mg), qx = Q.x, qz = Q.z;
+    const far = Math.sqrt((qx - E.x) * (qx - E.x) + (qz - E.z) * (qz - E.z));
+    const N = surfWay(F, i), nx = N.x, nz = N.z;
+    // how high it's thrown here: up as the lip lands, over the crest as the tube shuts, holding, then sinking; higher
+    // and lower along the reef, as each wave has it
+    const ln = mg / 5.2 + 7.31 * wid, l0 = Math.floor(ln), lf = ln - l0, lu = surfHash(l0) + (surfHash(l0 + 1) - surfHash(l0)) * lf * lf * (3 - 2 * lf);
+    const born = swellSm(SURF_XK[1], 3.0, k), sink = swellSm(-7, -25, k), up = 0.36 + 0.7 * swellSm(1.6, -3.6, k);
+    const T = Hb * wc * born * up * (1 - 0.8 * sink) * (0.84 + 0.32 * lu) * (0.94 + 0.06 * Math.sin(t * 1.7 + mg * 0.6));
+    if (T < 0.25) continue;
+    // (big, or a long way off, every other place will do: those between shrink away as they're not wanted)
+    const th = Math.max(swellSm(3.5, 5.5, T), swellSm(60, 90, far) * swellSm(3, 4.6, T)), od = i & 1 ? 1 - th : 1 + 0.12 * th;
+    if (od < 0.05) continue;
+    const gone = swellSm(-18, SURF_XK[0], k), vig = swellSm(3.4, 1.5, k) * (1 - 0.75 * swellSm(-3, -14, k));
+    // where: out where the lip came down, its top over the splash; drawn back onto the wave's own front as that comes up
+    // through it
+    const xl = Math.min(7.8, 0.4 + 1.0 * Hb * swellSm(0.15, 0.75, cz)), dn = swellSm(1.5, -6, k), x0 = xl + 0.6 + 0.26 * T, xf = x0 + (2.0 + 0.44 * T - x0) * dn, xt = xl - 0.12 * T + (0.2 - xl + 0.12 * T) * swellSm(1.2, -4, k);
+    const y0 = surfH(F, qx + nx * (xf + 0.6), qz + nz * (xf + 0.6), t), rk = T * od * (1 + 0.5 * swellSm(5, 2, T));
+    if (far < 45 && k > 0.2 && k < 2.9 && dt > 0 && Hb > 1 && Math.random() < dt * 6) {
+      // the lip landing throws bits of it clear, up and on ahead
+      const sx = xl + 0.5 + Math.random(), gx = qx + nx * sx, gz = qz + nz * sx;
+      for (let j = 0; j < 7; j++) {
+        const u = Math.random(), v = 3 * (Math.random() - 0.5), vo = 1 + 3 * u;
+        spray(gx + F.L.x * v * 0.5, y0 + 0.1 + 0.5 * Math.random(), gz + F.L.z * v * 0.5, nx * vo + F.L.x * v, 1.5 + 1.2 * Math.min(6, Hb) * Math.random(), nz * vo + F.L.z * v, 0.014 + 0.05 * Math.random() ** 3, 0.6 + 0.6 * u);
       }
     }
-    const rs = swellSm(3.8, 2.2, k) * (1 - 0.5 * sk), x0 = xt + 0.3 + 0.35 * Math.max(0, 3.6 - k);
-    for (let p = 0; p < SURF_PP; p++) {
-      const P = SURF_PF[p], hp = surfHash(mg + 3.1 * p + 1.7), hq = surfHash(mg + 5.3 * p + 4.1);
-      const wob = Math.sin(t * (1.6 + 0.9 * hp) + 6.28 * hq), r = Rb * P[2] * (0.85 + 0.3 * hp) * (1 + 0.06 * wob) * (p > 2 ? swellSm(0.2, 0.7, rs) : 1);
-      if (r < 0.04) continue;
-      const x = x0 + Rb * (P[0] + 0.3 * (hq - 0.5) + 0.08 * wob), dm = P[3] * (hp - 0.5) * SURF_PG;
-      const wy = (wa ? surfFaceH(Sa, x) * ka : 0) + (wb ? surfFaceH(Sb, x) * kb : 0);
-      const y = wy + Rb * (P[1] * (p === 0 || p === 1 ? 1 : rs) + 0.06 * wob) + (p < 2 ? 0.55 * r : 0.25 * r);
-      const qx = (wa ? (Sa.qx + Sa.nx * x) * ka : 0) + (wb ? (Sb.qx + Sb.nx * x) * kb : 0) + F.L.x * dm;
-      const qz = (wa ? (Sa.qz + Sa.nz * x) * ka : 0) + (wb ? (Sb.qz + Sb.nz * x) * kb : 0) + F.L.z * dm;
+    for (let p = 0; p < SURF_PF.length; p++) {
+      const P = SURF_PF[p];
+      if (p > 5 && far > 75) break;
+      const hp = surfHash(mg + 3.1 * p + 1.7), hq = surfHash(mg + 5.3 * p + 4.1 + 0.37 * wid), u = t * (0.42 + 0.3 * hp) + hq, uf = u - Math.floor(u), pu = 4 * uf * (1 - uf);
+      const r = rk * P[1] * (0.82 + 0.36 * hp) * (P[3] > 0.1 ? 1 - 0.45 * vig * (1 - pu) : 1 + 0.05 * Math.sin(6.28 * u));
+      if (r < 0.05) continue;
+      const h = P[0] + vig * P[3] * (pu - 0.45) + 0.05 * (hq - 0.5), x = xf + (xt - xf) * Math.min(1, h) + T * (P[4] + 0.08 * (hp - 0.5)), dm = (P[2] + 0.5 * (hp - 0.5)) * SURF_PG * (1 + th);
       // (rocking over one way and the other as it goes; the higher on the heap, the more sun it has)
-      foamPut(A, n++, qx, y, qz, r, (hp < 0.5 ? -1 : 1) * (0.42 + 0.4 * Math.sin(6.28 * hq + t * (0.6 + 0.8 * hp))), 0.34 + 0.14 * P[1] + 0.1 * hq);
+      foamPut(A, n++, qx + nx * x + F.L.x * dm, y0 + Math.max(0.3 * r, h * T - 0.35 * r) - 1.7 * r * gone, qz + nz * x + F.L.z * dm, r, (hp < 0.5 ? -1 : 1) * (0.42 + 0.4 * Math.sin(6.28 * hq + t * (0.5 + 0.7 * hp))), 0.2 + 0.3 * h + 0.1 * hq);
     }
   }
   return n;
@@ -27672,31 +27693,35 @@ function surfPuffs(Pm, F, n, ma, mb, t, dt) {
 // before, still on its way in while the next one's out on the reef)
 function surfBoreFoam(A, n, F, camM, camS, t) {
   const cl = F.C.dot(F.L);
-  for (let mg = Math.ceil(Math.max(-345, camM - 48) / SURF_PG) * SURF_PG; mg <= Math.min(385, camM + 48) && n + 10 <= SURF_PN; mg += SURF_PG) {
+  for (let i = Math.ceil(Math.max(-345, camM - 120) / SURF_PG), i1 = Math.min(385, camM + 120) / SURF_PG; i <= i1 && n + 10 <= SURF_PN; i++) {
+    // (well off along the reef every other place will do, with fewer and bigger tufts)
+    const mg = i * SURF_PG, th = swellSm(40, 60, Math.abs(mg - camM)), od = i & 1 ? 1 - th : 1 + 0.45 * th;
+    if (od < 0.05) continue;
     const wc = swellSm(22, 34, Math.abs(mg - ISLE.ch));
     if (wc < 0.05) continue;
     const rw = isleRW(mg), p = surfPhase(mg, t), R0 = surfCrest(rw, p - Math.floor(p)), b0 = beachShore(cl + mg);
     for (let w2 = 0; w2 < 2; w2++) {
       const Rc = R0 - w2 * (rw + 26) / swellG(), k = Rc - rw;
-      if (k > -3.2) continue;
+      if (k > -14) continue;
       let D = isleW(100, mg) + Rc;
-      if (D < 8 || Math.abs(b0 + D - camS) > 60) continue;
+      if (D < 8 || Math.abs(b0 + D - camS) > 105) continue;
       D = isleW(b0 + D, mg) + Rc;
-      const la = Math.max(0, -Rc / Math.max(1, D - Rc)), w = swellSm(-3.2, -5.2, k) * wc * swellSm(0.62, 0.34, la);
+      const la = Math.max(0, -Rc / Math.max(1, D - Rc)), w = swellSm(-14, -20, k) * wc * swellSm(0.62, 0.34, la) * swellSm(105, 90, Math.abs(b0 + D - camS)) * (1 - th * swellSm(0.06, 0.25, la));
       if (w < 0.05) continue;
       // (how high it stands: the sea's own height there, and once that's drawn flat, what the shader makes of it)
-      const Q = isleToWorld(F, b0 + D, mg), qx = Q.x, qz = Q.z, N = surfShore(F, qx, qz, _lsN), nx = N.x, nz = N.z;
-      let H = Rc > BORE_IN[0] ? Math.max(0, surfH(F, qx, qz, t) - surfH(F, qx + nx * 5, qz + nz * 5, t)) : 0;
+      const Q = isleToWorld(F, b0 + D, mg), qx = Q.x, qz = Q.z, N = surfWay(F, i), nx = N.x, nz = N.z;
+      const wet = Rc > BORE_IN[0], h0 = wet ? surfH(F, qx, qz, t) : 0, h5 = wet ? surfH(F, qx + nx * 5, qz + nz * 5, t) : 0;
+      let H = Math.max(0, h0 - h5);
       if (Rc < BORE_IN[1]) H += 1.1 * swellBoreK(k) * (1 - swellSm(BORE_IN[0], BORE_IN[1], Rc)) * (0.3 + 0.7 * swellSm(0.4, 0.95, swellSet(Math.floor(p) - w2)));
       if (H < 0.14) continue;
-      for (let j = 0; j < 5; j++) {
+      for (let j = 0, nj = th > 0.95 ? 3 : 5; j < nj; j++) {
         const a = surfHash(mg * 1.3 + 2.7 * j + 0.6), b = surfHash(mg * 0.7 + 4.9 * j + 2.2), wob = Math.sin(t * (2.2 + 1.8 * a) + 6.28 * b);
         if (b < 0.9 * la) continue;
-        const r = Math.min(0.95, 0.42 * H + 0.1 * swellSm(0, 0.35, H)) * (j < 2 ? 0.95 + 0.3 * a : 0.5 + 0.45 * a) * (1 + 0.1 * wob) * w, x = (j < 2 ? 1.7 + 0.5 * a : j === 2 ? 2.7 + a : 0.5 + 0.9 * a) * Math.min(1.25, 0.5 + 0.35 * H) * (1 - 0.4 * swellSm(0.1, 0.3, la)) + 0.18 * wob;
-        const dm = j < 2 ? (j - 0.5) * 0.5 * SURF_PG : (b - 0.5) * 1.3 * SURF_PG;
+        const r = Math.min(0.95, 0.42 * H + 0.1 * swellSm(0, 0.35, H)) * (j < 2 ? 0.95 + 0.3 * a : 0.5 + 0.45 * a) * (1 + 0.1 * wob) * w * od, x = (j < 2 ? 1.7 + 0.5 * a : j === 2 ? 2.7 + a : 0.5 + 0.9 * a) * Math.min(1.25, 0.5 + 0.35 * H) * (1 - 0.4 * swellSm(0.1, 0.3, la)) + 0.18 * wob;
+        const dm = j < 2 ? (j - 0.5) * (0.5 + 0.5 * th) * SURF_PG : (b - 0.5) * 1.3 * SURF_PG;
         if (r < 0.05) continue;
         const px = qx + nx * x + F.L.x * dm, pz = qz + nz * x + F.L.z * dm;
-        foamPut(A, n++, px, surfH(F, px, pz, t) + (j > 2 ? 0.2 : 0.72) * r, pz, r, (a < 0.5 ? -1 : 1) * (0.4 + 0.4 * Math.sin(6.28 * b + t * (0.8 + a))), 0.42 + 0.1 * b);
+        foamPut(A, n++, px, (th > 0.95 ? h5 + (h0 - h5) * swellSm(3.2, 0, x) : surfH(F, px, pz, t)) + (j > 2 ? 0.2 : 0.72) * r, pz, r, (a < 0.5 ? -1 : 1) * (0.4 + 0.4 * Math.sin(6.28 * b + t * (0.8 + a))), 0.42 + 0.1 * b);
       }
     }
   }
@@ -27717,7 +27742,7 @@ function surfBarrelBuild(F, run, camM, t) {
     const S = surfLipAt(F, m, t, _brS[i], surfCurlK(m) * tp);
     if (!S.ok) {
       // (none here: a section shrunk to nothing on the crest, so the skin closes off)
-      if (!S.pf && (S.qx === undefined || S.thr <= 0.001 || S.col >= 0.999)) {
+      if (S.qx === undefined || S.thr <= 0.001 || S.col >= 0.999) {
         const rw = isleRW(S.m), s0 = beachShore(F.C.dot(F.L) + S.m) + isleW(100, S.m) + S.Rc, Q = isleToWorld(F, s0, S.m);
         S.qx = Q.x; S.qz = Q.z; const nn = surfShore(F, Q.x, Q.z, _lsN); S.nx = nn.x; S.nz = nn.z;
       }
@@ -28317,7 +28342,7 @@ const BEACH_HOLE_FRAG = [
   // seaward. swellAmpK in the script. swAmpC: how much of it is left as it pitches over the edge and falls into its
   // white water; swAmpM: its foot, caught on the reef's edge till the crest is nearly on it, then going on over with
   // it; x: its height, a peak about the crest on a long back; y: the trough drawn down ahead of the face)
-  'float swAmpC( float k ) { return ( 0.7 + 0.3 * smoothstep( 1.0, 4.5, k ) ) * smoothstep( -7.0, 1.5, k ); }',
+  'float swAmpC( float k ) { return ( 0.7 + 0.3 * smoothstep( 1.0, 4.5, k ) ) * smoothstep( ' + SURF_SP[0].toFixed(1) + ', ' + SURF_SP[1].toFixed(1) + ', k ); }',
   'float swAmpM( float k, float x ) { float x0 = min( 0.5 - k, -4.0 ); return smoothstep( x0, x0 + 4.5, x ); }',
   'vec2 swAmpK( float k, float x ) {',
   '  float e = ( k - 7.0 ) / 7.0, f = x / 7.0, u = clamp( ( x + 13.0 ) / 11.5, 0.0, 1.0 ); u *= 1.0 - u;',
@@ -29176,7 +29201,7 @@ const BEACH_HOLE_FRAG = [
   // wall can be nor one's breaking, the noise is left out
   '        vec2 fq = vec2( xb * 0.8 + id, m * 0.5 ) + vec2( 0.0, uTime * 0.35 );',
   '        float n1 = 0.5, n2 = 0.5, nf = 0.5;',
-  '        bool wl = xb > -4.0 && xb < ' + (BORE_TL[1] + 2).toFixed(1) + ' && fk * exp( -max( xb - 1.7, 0.0 ) / ' + BORE_BK.toFixed(1) + ' ) > 0.008, br = k > -13.0 && abs( x ) < 16.0;',
+  '        bool wl = xb > -4.0 && xb < ' + (BORE_TL[1] + 2).toFixed(1) + ' && fk * exp( -max( xb - 1.7, 0.0 ) / ' + BORE_BK.toFixed(1) + ' ) > 0.008, br = k > -20.0 && abs( x ) < 16.0;',
   '        if ( tG < 110.0 && ( wl || br ) ) { n1 = vnoise( fq ); n2 = vnoise( fq * 2.3 + vec2( 3.1, 7.7 ) - vec2( uTime * 0.6, 0.0 ) ); nf = mix( 0.65 * n1 + 0.35 * n2, 0.5, smoothstep( 40.0, 110.0, tG ) ); }',
   // (its front goes in tongues and bays, more so the farther it's come)
   '        if ( wl && la > 0.0 ) xb += 5.0 * la * ( vnoise( vec2( m * 0.13 + id, 3.0 + uTime * 0.03 ) ) - 0.5 ) + 2.2 * la * ( vnoise( vec2( m * 0.42, id ) ) - 0.5 ) + ( tG < 45.0 ? 1.1 * min( 5.0 * la, 1.0 ) * ( vnoise( vec2( m * 2.1 + id, uTime * 0.7 ) ) - 0.5 ) : 0.0 );',
@@ -29185,7 +29210,7 @@ const BEACH_HOLE_FRAG = [
   // the flat as the wall of white water the wave's become, thinning as that falls away (x: from its crest, which the
   // face stands a few metres ahead of). Where a barrel's lip is drawn (surfBarrels) the curl is that, and less of this.
   '        float bk = swBrl( m ), prog = 1.0 - smoothstep( 2.0, 7.5, k );',
-  '        float cur = !br ? 0.0 : prog * smoothstep( -7.0, -2.5, k ) * smoothstep( -0.8, 0.8, x + 1.5 + 3.5 * prog + 1.6 * ( nf - 0.5 ) ) * ( 1.0 - smoothstep( 0.2, 1.6 + 2.0 * prog, x ) ) * ( 1.0 - 0.75 * bk );',
+  '        float cur = !br ? 0.0 : prog * smoothstep( -20.0, -10.0, k ) * smoothstep( -0.8, 0.8, x + 1.5 + 3.5 * prog + 1.6 * ( nf - 0.5 ) ) * ( 1.0 - smoothstep( 0.2, 1.6 + 2.0 * prog, x ) ) * ( 1.0 - 0.75 * bk );',
   // and once broken, a wall of white water rolling in over the flat (swBoreH, the sea's own height there, white from
   // its foot up) and on over the lagoon: solid at its front, breaking up into patches and lace behind as it thins, and
   // the more of it eaten away the farther in it comes. (Ew: how big that wave was; er: how far gone it is)
