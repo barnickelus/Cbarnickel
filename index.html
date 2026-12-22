@@ -2230,7 +2230,6 @@ const VIC_MIN_WARP = 0.55;  // …and at most ~0.55× narrower
 const FRAME_FLOAT = 0.127;        // metres every frame hovers off the wall (~5 in)
 const VIC_FLOAT = FRAME_FLOAT;    // Victorian mesh self-applies the same float
 const VIC_PANEL_Z = 0.012;        // extra metres the panel sits behind the painting
-const VIC_PANEL_COLOR = 0xd9d4ca; // warm off-white, a touch darker than the frame
 const VIC_PANEL_PROFILE = [
   [VIC_OPEN_YB - 0.05, 0.968],    // opening floor (tucked behind the sill)
   [4.20, 0.968],                  // top of the straight opening / arch spring
@@ -8162,23 +8161,12 @@ function addBoldOutline(mesh, colorHex, worldWidth) {
   return shell;
 }
 
-// Crisp edge lines (EdgesGeometry) — the silhouette hull can't draw convex
-// CREASES (e.g. where a frame's flat front meets its side), so we trace the
-// actual geometry edges too. thresholdDeg keeps only meaningful edges.
+// Fine lines in the ink or chalk colour, for edges drawn as LineSegments.
 const _edgeLineMats = {};
 function edgeLineMaterial(colorHex) {
   if (!_edgeLineMats[colorHex]) _edgeLineMats[colorHex] = new THREE.LineBasicMaterial({ color: colorHex });
   return _edgeLineMats[colorHex];
 }
-function addEdgeLines(mesh, colorHex, thresholdDeg) {
-  if (!mesh.geometry) return null;
-  const eg = new THREE.EdgesGeometry(mesh.geometry, thresholdDeg == null ? 25 : thresholdDeg);
-  const ls = new THREE.LineSegments(eg, edgeLineMaterial(colorHex));
-  ls.userData.isLineworkOutline = true;
-  mesh.add(ls);
-  return ls;
-}
-
 // Frames cast a soft fake shadow on the wall; in the (now dimmer) white cube we
 // deepen it so pieces sit off the wall more convincingly. Dark/Ink keep the base.
 function applyShadowOpacityForTheme(group) {
@@ -8187,6 +8175,9 @@ function applyShadowOpacityForTheme(group) {
   const base = group.userData.shadowBaseOpacity != null ? group.userData.shadowBaseOpacity : m.opacity;
   const mul = theme === 'white' ? 1.45 : 1.0;
   m.opacity = Math.min(0.9, base * mul);
+  if (!m.userData.own) return;                    // Blue Glass: how strong its light is on this wall, and the wall's in it
+  m.opacity = theme === 'white' ? 0.62 : 0.9; m.color.setScalar(theme === 'white' ? 1 : 0.42);
+  const u = group.userData; for (const q of [u.frameMat, u.victorianMeshMat, u.victorianPanel && u.victorianPanel.material]) if (q && q.userData.cobalt) q.emissive.setHex(GLASS_WALL_LIGHT());
 }
 
 // Resolve which line-art mode (if any) the active frame is in, and the colors.
@@ -8197,91 +8188,171 @@ function lineworkSpec() {
 }
 
 // ── Blue Glass frames (colour key 'cobalt') ──
-// Thick, heavy cobalt sea glass. Semi-transparent: the wall shows through,
-// most clearly where the glass faces you; toward the glancing edges the view
-// runs through more glass, so it deepens, darkens and turns nearly opaque, as a
-// heavy casting does. Glossy dielectric surface: crisp white spotlight
-// highlights and Fresnel reflections of a studio light set (getGlassEnvMap).
-// Nothing emits light.
-// Transparency is front-to-back correct (see below), so only the nearest glass
-// surface blends over the wall. No lights are added; one program for all.
-function _cobaltOnBeforeCompile(shader) {
-  shader.fragmentShader = shader.fragmentShader
-    // Victorian: the carving's baked shading (its painted map, as luminance)
-    // becomes the glass's depth — recesses run deep and dark, raised work clear
-    .replace('#include <map_fragment>', `#ifdef USE_MAP
-    float gDepth = dot( mapTexelToLinear( texture2D( map, vUv ) ).rgb, vec3( 0.299, 0.587, 0.114 ) );
-    diffuseColor.rgb *= mix( 0.4, 1.3, smoothstep( 0.03, 0.5, gDepth ) );
-    #endif`)
-    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    float gCos = saturate( dot( normal, normalize( vViewPosition ) ) );
-    float gThick = pow( 1.0 - gCos, 1.4 );   // 0 face-on, 1 at the glancing edge
-    diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.42, 0.52, 0.74 ), gThick );`)
-    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-    // the room's light scatters through the body of the glass (sea glass's soft
-    // inner colour) — it follows the room's lighting, nothing is emitted
-    reflectedLight.indirectDiffuse *= 1.2;
-    // polished glass: the spotlights' highlights are small and hot
-    reflectedLight.directSpecular *= 2.5;`)
-    .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
-    // Glass composition (premultiplied, see makeCobaltFrameMaterial): the body
-    // covers the wall by gA — clear face-on, nearly solid where the view runs
-    // through thick glass — and the reflections/highlights are added on top at
-    // full strength instead of being thinned with the body.
-    float gA = saturate( mix( diffuseColor.a, 0.9, gThick ) );
-    vec3 gBody = ( reflectedLight.directDiffuse * 0.4 + reflectedLight.indirectDiffuse * 0.8 ) * gA;
-    gl_FragColor = vec4( gBody + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance, gA );`);
+// Heavy cast cobalt glass. What you see is light that has gone THROUGH it: a
+// ray enters, bends, strikes the back, comes forward again and leaves, and the
+// cobalt takes the red and green out of it on the way (Beer's law, gThrough).
+// So the thick flats are nearly black-blue, thin and turning edges run electric
+// blue, and only the lamps' own reflections are white. The room it reflects is
+// a photographer's studio written as a function (gStudio) in the frame's own
+// axes, so a frame looks the same on every wall and needs no environment map.
+// Transparency is front-to-back correct (see below): only the nearest surface
+// covers the wall. No lights are added; one program for all, one for the pane.
+const GLASS_CHUNK = `
+varying vec3 vGZ;
+varying vec3 vGP;
+vec3 gThrough( float d ) { return exp( vec3( -5.4, -2.7, -0.5 ) * d ); }   // white light after d of cobalt
+float gBox( vec2 p, vec2 c, vec2 h, float s ) { vec2 q = abs( p - c ) - h; return ( 1.0 - smoothstep( -s, s, q.x ) ) * ( 1.0 - smoothstep( -s, s, q.y ) ); }
+float gStudio( vec3 d ) {   // a tall window on the left, a strip light on the right, a lamp overhead, a dim room
+  vec2 p = d.xy / ( abs( d.z ) + 0.3 );
+  float w = gBox( p, vec2( -1.25, 0.55 ), vec2( 0.34, 0.75 ), 0.05 ) * ( 1.0 - 0.75 * gBox( p, vec2( -1.25, 0.5 ), vec2( 0.03, 2.0 ), 0.02 ) );
+  return w + 0.8 * gBox( p, vec2( 1.5, 0.1 ), vec2( 0.1, 1.3 ), 0.04 ) + 1.3 * gBox( p, vec2( 0.25, 1.9 ), vec2( 0.8, 0.3 ), 0.1 ) + 0.05 + 0.07 * max( 0.0, d.y );
 }
-// What the glass reflects: a small studio cube — dark room, a broad overhead
-// light, tall side lights and a front spot — so every curve of the carving
-// carries a crisp highlight, which is what reads as polished glass (the
-// gallery's own environment is a flat warm gradient). Glass reflects only ~4%
-// head-on, so the lights are pushed far above the backdrop (envMapIntensity),
-// the way real light sources outshine the room. Built once, the first time a
-// glass frame is made: one PMREM target, ~3 MB.
-let _glassEnvMap = null;
-function getGlassEnvMap() {
-  if (_glassEnvMap) return _glassEnvMap;
-  const face = (draw) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const x = c.getContext('2d');
-    x.fillStyle = '#06070a'; x.fillRect(0, 0, 128, 128);
-    x.shadowColor = '#ffffff'; x.shadowBlur = 14;
-    x.fillStyle = '#ffffff';
-    draw(x);
-    return c;
-  };
-  const side = face(x => { x.fillRect(84, 10, 14, 92); x.globalAlpha = 0.35; x.fillRect(22, 18, 8, 70); });
-  const top = face(x => { x.fillRect(30, 30, 68, 68); });
-  const floor = face(x => { x.fillStyle = '#2a2622'; x.shadowBlur = 0; x.fillRect(0, 0, 128, 128); });
-  const front = face(x => { x.beginPath(); x.arc(64, 26, 13, 0, Math.PI * 2); x.fill(); });
-  const back = face(x => { x.globalAlpha = 0.5; x.fillRect(40, 6, 48, 10); });
-  const cube = new THREE.CubeTexture([side, side, top, floor, front, back]);
-  cube.needsUpdate = true;
-  const pm = new THREE.PMREMGenerator(renderer);
-  _glassEnvMap = pm.fromCubemap(cube).texture;
-  pm.dispose();
-  cube.dispose();
-  return _glassEnvMap;
+`;
+function _glassVertex(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGZ;\nvarying vec3 vGP;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\n  vGZ = normalMatrix * vec3( 0.0, 0.0, 1.0 );\n  vGP = transformed * length( modelMatrix[ 0 ].xyz );');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>' + GLASS_CHUNK)
+    .replace('#include <map_fragment>', '')
+    .replace('#include <lights_fragment_maps>', '');   // (gStudio stands in for the environment map)
+}
+// the frame's own axes, the ray's way in, and how bright the room is
+const GLASS_RAYS = `
+    vec3 gY = normalize( viewMatrix[ 1 ].xyz ), gZ = normalize( vGZ );
+    mat3 gM = mat3( cross( gY, gZ ), gY, gZ );
+    vec3 gN = normal * gM, gV = normalize( vViewPosition ) * gM;
+    float gC = clamp( dot( gN, gV ), 0.0, 1.0 ), gF = 0.045 + 0.955 * pow( 1.0 - gC, 5.0 );
+    vec3 gT = refract( -gV, gN, 0.66 );
+    float gRoom = min( 1.7, 0.2 + 1.9 * dot( ambientLightColor, vec3( 0.3, 0.5, 0.2 ) ) );`;
+function _cobaltOnBeforeCompile(shader) {
+  _glassVertex(shader);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', GLASS_RAYS + `
+    // the carving's painted map, read as shading: hollows are deep glass, raised work thin
+    float gDeep = 0.5;
+    #ifdef USE_MAP
+    gDeep = 1.0 - smoothstep( 0.02, 0.5, dot( mapTexelToLinear( texture2D( map, vUv ) ).rgb, vec3( 0.3, 0.59, 0.11 ) ) );
+    #endif
+    float gD = ( 0.62 + 0.9 * gDeep ) / max( 0.45, -gT.z );
+    // off the back and out again, bent both times
+    vec3 gB = normalize( vec3( gT.xy * 1.5 + gN.xy * 0.75, 0.55 ) ), gB2 = normalize( vec3( gN.x * 1.7 - gT.x, gN.y * 1.5 + 0.35, 0.6 ) );
+    float gTurn = 1.0 - gC, gEdge = gTurn * gTurn;
+    vec3 gLit = gThrough( gD * 0.6 ) * gStudio( gB ) * 2.6 + gThrough( gD * 0.36 ) * gStudio( gB2 ) * 1.3;
+    // fine bright threads where the turning glass gathers the light
+    float gPh = dot( gB, vec3( 7.0, 9.0, 3.0 ) ) + gT.x * 6.0, gW = fwidth( gPh ), gLine = pow( 0.5 + 0.5 * cos( gPh * 2.2 ), 14.0 ) * smoothstep( 1.3, 0.35, gW ) * smoothstep( 0.0, 0.05, gW );
+    gLit += gThrough( 0.42 ) * gLine * 0.8;
+    gLit += gThrough( mix( 0.95, 0.26, gEdge ) ) * ( 0.06 + 1.15 * gEdge );             // light piped along to the edges
+    vec3 gBody = gLit * gRoom + gThrough( gD * 0.8 ) * totalEmissiveRadiance;            // and the wall's own light behind it
+    vec3 gSpec = reflectedLight.directSpecular * 2.2 + vec3( 0.72, 0.84, 1.0 ) * gStudio( reflect( -gV, gN ) ) * gF * 2.6 * gRoom;
+    // premultiplied (see makeCobaltFrameMaterial): the glints lie on top at full strength
+    float gA = mix( diffuseColor.a, 1.0, gEdge );
+    gl_FragColor = vec4( gBody + gSpec, gA );`);
+}
+// The slab behind the crest's openwork: smooth clear glass with the picture
+// lamp caught in the point of the gable, its rays fanning down (the drawing is
+// getGlassCaughtLight). It lies a little inside the glass, so it swims as you walk.
+function _paneOnBeforeCompile(shader) {
+  _glassVertex(shader);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', GLASS_RAYS + `
+    vec3 gL = texture2D( map, vUv + gT.xy / max( 0.3, -gT.z ) * vec2( 0.16, 0.12 ) ).rgb;
+    float gGlow = gL.r, gRay = gL.g, gEdge = ( 1.0 - gC ) * ( 1.0 - gC );
+    vec3 gB = normalize( vec3( gT.xy * 1.5 + gN.xy * 0.9, 0.55 ) );
+    vec3 gLit = gThrough( 1.2 ) * ( 0.07 + 0.5 * gStudio( gB ) + 0.34 * gL.b * gL.b ) + gThrough( mix( 0.8, 0.12, gGlow ) ) * ( gGlow * 2.1 + gRay * 1.5 ) + gThrough( 0.3 ) * gEdge * 0.4;
+    vec3 gBody = gLit * gRoom + gThrough( 0.85 - 0.35 * gRay ) * totalEmissiveRadiance;
+    vec3 gSpec = reflectedLight.directSpecular * 1.4 + vec3( 0.72, 0.84, 1.0 ) * gStudio( reflect( -gV, gN ) ) * gF * 1.6 * gRoom;
+    gl_FragColor = vec4( gBody + gSpec, diffuseColor.a );`);
+}
+let _glassCaughtLight = null;
+const GLASS_LIGHT_SPAN = 0.62;        // metres of pane the drawing covers, down from the gable's point
+function getGlassCaughtLight() {      // red: the lamp's glow; green: rays and rippled caustics; blue: slow clouds in the glass
+  if (_glassCaughtLight) return _glassCaughtLight;
+  const S = 128, d = new Uint8Array(S * S * 4), rays = [];
+  for (let i = 0; i < 9; i++) rays.push([-1.15 + 2.3 * _fnHash(i, 61), 0.02 + 0.05 * _fnHash(i, 62), 0.3 + 0.7 * _fnHash(i, 63)]);
+  for (let j = 0, o = 0; j < S; j++) for (let i = 0; i < S; i++, o += 4) {
+    const x = (i + 0.5) / S - 0.5, y = 0.9 - (j + 0.5) / S, r = Math.hypot(x * 1.15, y), a = Math.atan2(x, Math.max(y, 1e-3));
+    let g = 0.75 * Math.exp(-r * r * 1500) + 0.34 * Math.exp(-r * r * 130) + 0.2 * Math.exp(-r * r * 20), q = 0;
+    if (y > 0) for (const [c, w, k] of rays) q += k * Math.exp(-Math.pow((a - c) / w, 2)) * Math.exp(-r * 3.4) * Math.min(1, r * 14);
+    const n = _fnNoise(i / 26, j / 15, 71) * 0.6 + _fnNoise(i / 11, j / 7, 72) * 0.4, wv = Math.pow(1 - Math.abs(Math.sin((n * 3.1 + x * 2.2 + y * 3.4) * 3)), 7);
+    q += wv * 0.35 * Math.exp(-Math.abs(y - 0.22) * 3);
+    d[o] = 255 * Math.min(1, g); d[o + 1] = 255 * Math.min(1, q); d[o + 2] = 255 * Math.min(1, Math.max(0, n)); d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return (_glassCaughtLight = t);
 }
 // Material.clone() does not carry onBeforeCompile; re-arm it on every copy.
-function applyCobaltShader(mat) {
-  mat.onBeforeCompile = _cobaltOnBeforeCompile;
-  mat.customProgramCacheKey = () => 'frame-blue-glass';
+function applyCobaltShader(mat, pane) {
+  mat.onBeforeCompile = pane ? _paneOnBeforeCompile : _cobaltOnBeforeCompile;
+  mat.customProgramCacheKey = () => pane ? 'frame-glass-pane' : 'frame-blue-glass';
   mat.userData.cobalt = true;
   return mat;
 }
 function makeCobaltFrameMaterial(hex) {
   return applyCobaltShader(new THREE.MeshStandardMaterial({
-    color: hex, roughness: 0.08, metalness: 0.0,
-    envMap: getGlassEnvMap(), envMapIntensity: 9,
-    // on the White gallery's pale walls the wall would wash through as lilac
-    // (the blend dims what is behind, it cannot tint it), so the glass is denser
-    transparent: true, opacity: theme === 'white' ? 0.74 : 0.42, depthWrite: false,
+    color: hex, roughness: 0.1, metalness: 0.0, emissive: GLASS_WALL_LIGHT(),
+    transparent: true, opacity: 0.94, depthWrite: false,
     // premultiplied: result = glass + wall × (1 − body coverage)
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   }));
+}
+// how much light a wall sends back through the glass: a white one a great deal
+const GLASS_WALL_LIGHT = () => theme === 'white' ? 0xa8a8a8 : 0x222222;
+/* The light a glass frame throws on its wall: a blue shadow, down and to the
+   left of the picture lamp, deepest where the glass is thickest, with a
+   brighter rim where it gathers, and a blue bloom around it. The frame's own
+   triangles are dropped onto a small grid along the lamp's ray and the shadow
+   plane shows the result. It takes a few ms a frame, so when many are made at
+   once they take turns; until then the plane keeps its plain shadow. */
+const GLASS_RAY = [-0.95, -0.62];     // metres the light has moved across the wall for each metre in from the glass
+const _glassQueue = [];
+function queueGlassWallLight(group) {
+  const sm = group.children.find(c => c.material && c.material === group.userData.shadowMat); if (!sm) return;
+  const step = () => { const q = _glassQueue.shift(), g = q.parent; if (g && g.userData.shadowMat === q.material) glassWallLight(g, q); if (_glassQueue.length) setTimeout(step, 24); };
+  if (_glassQueue.push(sm) === 1) setTimeout(step, 0);   // (by then a rebuilt frame's parts are in their own group)
+}
+function glassWallLight(group, sm) {
+  const pW = group.userData.glassArt[0], pH = group.userData.glassArt[1], bb = new THREE.Box3(), list = [];
+  for (const c of group.children) if (c !== sm && c.isMesh && c.geometry.attributes.position && !c.userData.isVictorianPlaceholder) { c.updateMatrix(); if (!c.geometry.boundingBox) c.geometry.computeBoundingBox(); bb.union(c.geometry.boundingBox.clone().applyMatrix4(c.matrix)); list.push(c); }
+  if (!list.length) return;
+  const PAD = 0.36, x0 = bb.min.x + GLASS_RAY[0] * bb.max.z - PAD, y0 = bb.min.y + GLASS_RAY[1] * bb.max.z - PAD, w = bb.max.x + PAD - x0, h = bb.max.y + PAD - y0;
+  const cell = Math.max(w, h) / 128, W = Math.ceil(w / cell), H = Math.ceil(h / cell), ic = 1 / cell;
+  let den = new Float32Array(W * H), solid = new Float32Array(W * H);
+  for (const m of list) {
+    const p = m.geometry.attributes.position.array, ix = m.geometry.index ? m.geometry.index.array : null, n = ix ? ix.length : p.length / 3, e = m.matrix.elements, sx = e[0], sy = e[5], sz = e[10], ox = e[12], oy = e[13], oz = e[14];
+    const step = n > 90000 ? 9 : 3, wt = step / 3;
+    for (let t = 0; t < n; t += step) {
+      const a = (ix ? ix[t] : t) * 3, b = (ix ? ix[t + 1] : t + 1) * 3, c = (ix ? ix[t + 2] : t + 2) * 3;
+      const za = p[a + 2] * sz + oz, zb = p[b + 2] * sz + oz, zc = p[c + 2] * sz + oz;
+      const ax = (p[a] * sx + ox + GLASS_RAY[0] * za - x0) * ic, ay = (p[a + 1] * sy + oy + GLASS_RAY[1] * za - y0) * ic, bx = (p[b] * sx + ox + GLASS_RAY[0] * zb - x0) * ic, by = (p[b + 1] * sy + oy + GLASS_RAY[1] * zb - y0) * ic, cx = (p[c] * sx + ox + GLASS_RAY[0] * zc - x0) * ic, cy = (p[c + 1] * sy + oy + GLASS_RAY[1] * zc - y0) * ic;
+      const A = Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2, L = Math.max(Math.abs(bx - ax), Math.abs(cx - ax), Math.abs(cx - bx), Math.abs(by - ay), Math.abs(cy - ay), Math.abs(cy - by)), k = Math.max(1, Math.ceil(L * 1.5));
+      if (k === 1) { const i = ((ay + by + cy) / 3 | 0) * W + ((ax + bx + cx) / 3 | 0); den[i] += A * wt; continue; }
+      const q = A * wt / (k * k);
+      for (let i = 0; i < k; i++) for (let j = 0; j < 2 * (k - i) - 1; j++) { const o = j & 1, u = (i + (o ? 2 : 1) / 3) / k, v = ((j >> 1) + (o ? 2 : 1) / 3) / k; den[((ay + (by - ay) * u + (cy - ay) * v) | 0) * W + ((ax + (bx - ax) * u + (cx - ax) * v) | 0)] += q; }
+    }
+  }
+  const pz = FRAME_FLOAT, X = v => Math.max(0, Math.min(W - 1, Math.round((v + GLASS_RAY[0] * pz - x0) * ic))), Y = v => Math.max(0, Math.min(H - 1, Math.round((v + GLASS_RAY[1] * pz - y0) * ic)));
+  for (let j = Y(-pH / 2); j <= Y(pH / 2); j++) for (let i = X(-pW / 2); i <= X(pW / 2); i++) solid[j * W + i] = 1;   // the canvas stops the light
+  const tmp = new Float32Array(W * H), blur = (f, r, n) => {
+    for (let k = 0; k < n; k++) {
+      for (let j = 0; j < H; j++) { let s = 0; const o = j * W; for (let i = -r; i <= r; i++) s += i >= 0 && i < W ? f[o + i] : 0; for (let i = 0; i < W; i++) { tmp[o + i] = s / (2 * r + 1); s += (i + r + 1 < W ? f[o + i + r + 1] : 0) - (i - r >= 0 ? f[o + i - r] : 0); } }
+      for (let i = 0; i < W; i++) { let s = 0; for (let j = 0; j <= r; j++) s += tmp[j * W + i]; for (let j = 0; j < H; j++) { f[j * W + i] = s / (2 * r + 1); s += (j + r + 1 < H ? tmp[(j + r + 1) * W + i] : 0) - (j - r >= 0 ? tmp[(j - r) * W + i] : 0); } }
+    }
+    return f;
+  };
+  for (let i = 0; i < den.length; i++) if (den[i] > 6) den[i] = 6;
+  blur(den, 1, 2); blur(solid, 2, 2);
+  const far = new Float32Array(W * H); for (let i = 0; i < far.length; i++) far[i] = Math.max(Math.min(1, den[i]), solid[i] * 0.8); const near = blur(far.slice(), 3, 2); blur(far, 12, 2);
+  const d = new Uint8Array(W * H * 4);
+  for (let i = 0, o = 0; i < den.length; i++, o += 4) {
+    const cov = Math.min(1, den[i] * 1.4), sol = solid[i], sh = Math.max(cov, sol), th = Math.min(3, den[i]);
+    const rim = Math.max(0, near[i] - sh * 0.8) * 0.9 + cov * (1 - sol) * Math.max(0, 0.75 - th * 0.2);          // gathered light at the edges and where the glass is thin
+    const x = i % W, y = (i / W) | 0, fade = Math.min(1, Math.min(x, W - 1 - x, y, H - 1 - y) / 10);
+    const lean = Math.min(1, x / W * 1.6), a = Math.min(0.93, sh * 0.88 + far[i] * 0.95) * fade, g = 0.2 + 0.62 * rim + 0.3 * far[i] * (1 - sh) + 0.16 * lean * (1 - sol);
+    d[o] = 255 * Math.min(1, 0.03 + 0.24 * g * g); d[o + 1] = 255 * Math.min(1, 0.07 + 0.13 * g + 0.42 * g * g); d[o + 2] = 255 * Math.min(1, 0.2 + 1.05 * g); d[o + 3] = 255 * a;
+  }
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  const m = group.userData.shadowMat; if (m.userData.own) m.map.dispose(); m.map = t; m.userData.own = true;
+  sm.geometry.dispose(); sm.geometry = new THREE.PlaneGeometry(W * cell, H * cell); sm.position.set(x0 + W * cell / 2, y0 + H * cell / 2, sm.position.z);
+  applyShadowOpacityForTheme(group);
 }
 // A frame is only ever seen from in front of its wall, so drawing the carving's
 // triangles front (+z) to back with depth writes on lets each nearer surface
@@ -8343,9 +8414,180 @@ function makeFrameMaterialFromHex(hex, finish) {
   return new THREE.MeshStandardMaterial({ color: hex, roughness, metalness });
 }
 
+/* ── Frame finishes ──
+   One small strip per colour, shared by every frame that wears it. Along it
+   (u) runs the material — wood grain, brushwork, worn gilding; across it (v)
+   runs the tone, from the dark of a recess to a rubbed edge, in three bands:
+   the frame's body, its trim and its accent. The carving picks its tone with
+   v, so hollows are dark and crests catch the light without any extra maps. */
+const FB = t => 0.02 + t * 0.56, FT = t => 0.65 + t * 0.14, FA = t => 0.85 + t * 0.13;
+const FRAME_U = 0.6;               // metres of moulding to one length of the strip
+const _frameFinishes = {};         // kept for the page's life; never disposed with a frame
+// the presets are plain light values; a texture holds them as a screen would show them
+const _presetRGB = (h, metal) => [16, 8, 0].map(q => 255 * Math.pow(((h >> q) & 255) / 255, 1 / (metal ? 1.65 : 2.2)));   // (metal keeps more of its colour)
+function _fnHash(x, y) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function _fnNoise(x, y, px) {      // value noise, repeating every px along x
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, x0 = ((xi % px) + px) % px, x1 = (x0 + 1) % px;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = _fnHash(x0, yi), b = _fnHash(x1, yi), c = _fnHash(x0, yi + 1), d = _fnHash(x1, yi + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function frameFinishTexture(preset) {
+  const key = [preset.finish, preset.body, preset.trim, preset.accent].join();
+  if (_frameFinishes[key]) return _frameFinishes[key];
+  const W = 512, H = 128, px = new Uint8Array(W * H * 4);
+  const metal = preset.finish === 'metal', wood = preset.finish === 'wood', trim = _presetRGB(preset.trim, metal), acc = _presetRGB(preset.accent, metal);
+  const body = _presetRGB(preset.body, metal);
+  const cold = body[2] >= body[0] - 8;                    // silver wears to a dark ground, gold and bronze to red clay
+  const bole = cold ? [58, 54, 56] : [122, 46, 30];
+  const dark = wood ? [34, 19, 11] : metal ? (cold ? [22, 22, 26] : [30, 15, 7]) : [body[0] * 0.24, body[1] * 0.23, body[2] * 0.26];
+  // enough lift that a rubbed edge shows, even on black
+  const lift = c => { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], k = metal ? 0.42 : 0.24; return c.map(v => Math.min(255, v + (255 - v) * k * (l < 110 ? 0.8 : 1))); };
+  const bands = [[body, lift(body)], [trim, lift(trim)], [acc, lift(acc)]];
+  for (let j = 0; j < H; j++) {
+    const v = (j + 0.5) / H, k = v < 0.615 ? 0 : v < 0.82 ? 1 : 2;
+    const t = Math.min(1, Math.max(0, k === 0 ? (v - 0.02) / 0.56 : k === 1 ? (v - 0.65) / 0.14 : (v - 0.85) / 0.13));
+    const [base, hi] = bands[k];
+    const deep = Math.min(1, t / 0.42), sm = deep * deep * (3 - 2 * deep), edge = Math.max(0, (t - 0.72) / 0.28);
+    for (let i = 0; i < W; i++) {
+      let g, wear = 0;
+      if (wood) {
+        const wob = _fnNoise(i / 64, j / 40, 8) * 9;
+        g = 0.62 + 0.36 * _fnNoise(i / 42, (j + wob) * 0.62, 13) + 0.2 * _fnNoise(i / 9, (j + wob) * 1.5, 57) - (_fnNoise(i / 5, j * 0.9, 103) > 0.86 ? 0.2 : 0);
+      } else if (metal) {
+        const n = _fnNoise(i / 22, j / 9, 24), f = _fnNoise(i / 3, j / 2, 171);
+        g = 0.82 + 0.2 * n + 0.1 * (f - 0.5); wear = Math.max(0, _fnNoise(i / 32 + 7, j / 5 + 40, 16) * 0.7 + _fnNoise(i / 6, j / 3 + 11, 85) * 0.3 + edge * 0.1 - 0.76) * 2.6;
+      } else {
+        g = 0.88 + 0.12 * _fnNoise(i / 30, j / 2.2, 17) + 0.08 * (_fnNoise(i / 2.5, j / 2.5, 205) - 0.5);
+        wear = edge * Math.max(0, _fnNoise(i / 11, j / 7 + 9, 47) - 0.55) * 0.9;
+      }
+      const o = (j * W + i) * 4;
+      for (let c = 0; c < 3; c++) {
+        let q = (base[c] + (hi[c] - base[c]) * edge) * g;
+        q = dark[c] + (q - dark[c]) * (0.12 + 0.88 * sm);
+        if (wear > 0) q += ((metal ? bole[c] : dark[c]) - q) * Math.min(0.75, wear);
+        px[o + c] = Math.max(0, Math.min(255, q));
+      }
+      px[o + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(px, W, H, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = Math.min(4, PERF.aniso || 4); tex.needsUpdate = true;
+  return (_frameFinishes[key] = tex);
+}
+// The line-art frame, drawn: a bold line round the outside, one at the sight
+// edge, a fine one inside each, and hatching on the shaded sides (the upper
+// half of the sheet). Mipmapped, so from across a room it stays a clean line.
+// `carved` = the ramp for the carved styles: ink in the hollows, then paper.
+function frameLineTexture(spec, carved) {
+  const key = 'line' + spec.body + carved;
+  if (_frameFinishes[key]) return _frameFinishes[key];
+  const css = h => '#' + ('000000' + h.toString(16)).slice(-6);
+  const c = document.createElement('canvas'), W = 512, H = carved ? 128 : 512; c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.fillStyle = css(spec.body); x.fillRect(0, 0, W, H); x.fillStyle = x.strokeStyle = css(spec.line);
+  if (carved) {
+    for (const f of [FB, FT, FA]) {
+      const y0 = (1 - f(f === FB ? -0.03 : -0.1)) * H, y1 = (1 - f(0.24)) * H, y2 = (1 - f(0.42)) * H; x.fillRect(0, y1, W, y0 - y1);
+      x.lineWidth = 2.2; x.beginPath(); for (let i = 0; i < W; i += 8) { x.moveTo(i, y1 + 1); x.lineTo(i + 1, y2 + (y1 - y2) * 0.5 * _fnHash(i, 5)); } x.stroke();
+    }
+  } else {
+    const wob = (i, s) => (_fnNoise(i / 37, s, 512) - 0.5) * 3 * Math.sin(Math.PI * i / W);
+    const line = (y0, v, w) => { x.beginPath(); for (let i = 0; i <= W; i += 8) x.lineTo(i, y0 - v * 256 + wob(i, v * 91)); x.lineWidth = w; x.stroke(); };
+    for (const y0 of [512, 256]) {                        // v = 0 is the bottom of the sheet
+      x.fillRect(0, y0 - 14, W, 14); x.fillRect(0, y0 - 256, W, 30);
+      line(y0, 0.125, 5); line(y0, 0.80, 5); line(y0, 0.755, 2.6);
+    }
+    x.lineWidth = 3; x.lineCap = 'round'; x.beginPath();
+    for (let i = 4; i < W; i += 11) { const a = 0.71 - 0.05 * _fnHash(i, 1), b = 0.34 + 0.2 * _fnNoise(i / 60, 3, 9) + 0.07 * _fnHash(i, 2); x.moveTo(i, 256 - a * 256); x.lineTo(i + 9, 256 - b * 256); }
+    x.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = PERF.aniso || 8;
+  return (_frameFinishes[key] = tex);
+}
+// The frame's one material. It is lit like the paintings and, like them, keeps
+// a little light of its own, so gilding still glows in a dim room (and it
+// draws with the paintings' own shader).
 function getFrameMaterial(isSeriesRoom) {
-  const preset = getFramePreset(isSeriesRoom);
-  return makeFrameMaterialFromHex(preset.body, preset.finish);
+  const preset = getFramePreset(isSeriesRoom), lw = lineworkSpec();
+  if (preset.finish === 'cobalt') return makeCobaltFrameMaterial(preset.body);
+  const map = lw ? frameLineTexture(lw, activeFrame.style !== 'minimal') : frameFinishTexture(preset), metal = preset.finish === 'metal';
+  return new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: lw ? 0.24 : metal ? 0.27 : 0.08,
+    roughness: lw ? 0.9 : metal ? 0.38 : preset.finish === 'wood' ? 0.46 : 0.42, metalness: metal ? 0.2 : 0 });
+}
+/* ── Carving ──
+   Everything is laid down as smooth sheets into one mesh: mouldings swept round
+   the opening with mitred corners, bands of repeated ornament, bosses, leaves
+   and scrolls. A point of a moulding is [d, z, v]: metres out from the opening,
+   metres off the wall, tone. The moulding begins at d = 0, so nothing of the
+   painting is covered. */
+function frameCarver() {
+  const P = [], N = [], U = [], I = [], o = [0, 0, 0, 0, 0], TAU = Math.PI * 2;
+  // f(a, w, out) → x, y, z, u, v for a, w in 0…1; faces the viewer when (da × dw) does
+  const sheet = (nu, nw, f, wrap) => {
+    const b = P.length / 3, m = nw + 1;
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nw; j++) { f(i / nu, j / nw, o); P.push(o[0], o[1], o[2]); N.push(0, 0, 0); U.push(o[3], o[4]); }
+    const tri = (p, q, r) => {
+      const i = p * 3, j = q * 3, k = r * 3, ax = P[j] - P[i], ay = P[j + 1] - P[i + 1], az = P[j + 2] - P[i + 2], bx = P[k] - P[i], by = P[k + 1] - P[i + 1], bz = P[k + 2] - P[i + 2];
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+      if (x * x + y * y + z * z < 1e-18) return;
+      I.push(p, q, r); for (const n of [i, j, k]) { N[n] += x; N[n + 1] += y; N[n + 2] += z; }
+    };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nw; j++) { const a = b + i * m + j, c = a + m; tri(a, c, c + 1); tri(a, c + 1, a + 1); }
+    if (wrap) for (let j = 0; j <= nw; j++) { const p = (b + j) * 3, q = (b + nu * m + j) * 3; for (let c = 0; c < 3; c++) N[p + c] = N[q + c] = N[p + c] + N[q + c]; }
+  };
+  const quad = (a, b, c, d, v) => sheet(1, 1, (s, w, q) => { const p = s ? (w ? c : b) : (w ? d : a); q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; q[3] = (p[0] + p[1] * 0.37) / FRAME_U; q[4] = Array.isArray(v) ? (w ? v[1] : v[0]) : v; });
+  // the four sides of the opening: along × out = toward the viewer
+  const SIDES = [[1, 0, 0, 1], [0, -1, 1, 0], [-1, 0, 0, -1], [0, 1, -1, 0]];
+  const at = (q, S, hw, hh, s, d, z, u, v) => { const A = S[0] ? hw : hh, O = S[0] ? hh : hw; q[0] = S[0] * s * (A + d) + S[2] * (O + d); q[1] = S[1] * s * (A + d) + S[3] * (O + d); q[2] = z; q[3] = u; q[4] = v; };
+  const rect = (hw, hh, runs, vOf) => SIDES.forEach((S, k) => { const A = S[0] ? hw : hh; for (const R of runs) sheet(1, R.length - 1, (a, w, q) => { const r = R[Math.round(w * (R.length - 1))], s = a * 2 - 1; at(q, S, hw, hh, s, r[0], r[1], s * (A + r[0]) / FRAME_U + k * 0.27 + 0.11, vOf ? vOf(r[2], k) : r[2]); }); });
+  // ornament repeated along a band from [d0, z0] to [d1, z1]; fn(a, w) → [height, tone]
+  const relief = (hw, hh, b0, b1, pitch, nu, nw, fn) => SIDES.forEach((S, k) => {
+    const A = S[0] ? hw : hh, n = Math.max(1, Math.round(2 * A / pitch));
+    sheet(n * nu, nw, (a, w, q) => { const c = a * n, r = fn(c - Math.floor(c + 1e-6), w), d = b0[0] + (b1[0] - b0[0]) * w, s = a * 2 - 1; at(q, S, hw, hh, s, d, b0[1] + (b1[1] - b0[1]) * w + r[0], s * (A + d) / FRAME_U + k * 0.27, r[1]); });
+  });
+  const dome = (x, y, z, r, h, v0, v1, seg, ring, ky) => sheet(seg || 7, ring || 2, (a, w, q) => { const t = a * TAU, f = w * Math.PI / 2; q[0] = x + r * Math.cos(f) * Math.cos(t); q[1] = y + r * (ky || 1) * Math.cos(f) * Math.sin(t); q[2] = z + h * Math.sin(f); q[3] = (x + y) * 3.1 + a * 0.05; q[4] = v0 + (v1 - v0) * Math.sin(f); }, true);
+  const beads = (hw, hh, d, z, r, pitch, v0, v1) => { for (const S of SIDES) { const A = (S[0] ? hw : hh) + d, n = Math.max(2, Math.round(2 * A / pitch)); for (let i = 0; i < n; i++) { at(o, S, hw, hh, 0, d, z, 0, 0); const t = (i / n * 2 - 1) * A; dome(o[0] + S[0] * t, o[1] + S[1] * t, z, r, r * 0.9, v0, v1, 6, 2); } } };
+  // a round moulding along a path (seen from the front only), r(w) its radius
+  const tube = (pts, r, v0, v1, seg) => { const n = pts.length - 1; sheet(seg || 5, n, (a, w, q) => {
+    const j = Math.round(w * n), p = pts[j], e = pts[Math.max(0, j - 1)], g = pts[Math.min(n, j + 1)], l = Math.hypot(g[0] - e[0], g[1] - e[1]) || 1, nx = -(g[1] - e[1]) / l, ny = (g[0] - e[0]) / l, t = Math.PI * (a * 1.3 - 0.15), R = typeof r === 'function' ? r(w) : r;
+    q[0] = p[0] + nx * R * Math.cos(t); q[1] = p[1] + ny * R * Math.cos(t); q[2] = p[2] + R * Math.sin(t); q[3] = w * l * n / FRAME_U; q[4] = v0 + (v1 - v0) * Math.max(0, Math.sin(t)); }); };
+  // a scroll: starts at (x, y) heading `dir`, and curls up into an eye
+  const scroll = (x, y, z, dir, size, turn, r, v0, v1) => { const pts = [], n = 13; let h = dir, px = x, py = y; for (let i = 0; i <= n; i++) { pts.push([px, py, z]); const w = i / n, step = size * 0.258 * (1 - 0.72 * w); h += turn * (0.17 + 0.76 * w); px += Math.cos(h) * step; py += Math.sin(h) * step; }
+    tube(pts, w => r * (0.55 + 0.6 * Math.sin(Math.PI * Math.min(1, w * 0.9 + 0.12)) * (1 - 0.35 * w)), v0, v1, 5); const e = pts[n - 1]; dome(e[0], e[1], z, r * 1.25, r * 1.5, v0, v1, 7, 2); };
+  // a palmette: ribbed lobes spreading from (x, y) about `dir`, standing h off z; `back` closes its edge down to the wall side
+  const fan = (x, y, z, dir, R, spread, lobes, h, v0, v1, back, shape) => {
+    const nu = lobes * 4, edge = a => { const c = a * lobes - Math.floor(a * lobes + 1e-6), m = Math.cos((a - 0.5) * Math.PI * 0.86); return R * (0.58 + 0.42 * m * (shape || 1)) * (0.74 + 0.26 * Math.pow(Math.sin(Math.PI * c), 0.7)); };
+    const rib = a => Math.abs(Math.sin(Math.PI * a * lobes));
+    sheet(nu, 4, (a, w, q) => { const t = dir - (a - 0.5) * spread, r = edge(a) * w, k = rib(a); q[0] = x + Math.cos(t) * r; q[1] = y + Math.sin(t) * r; q[2] = z + h * (0.45 + 0.55 * k) * Math.sin(Math.PI * (0.12 + 0.76 * w)); q[3] = a * 0.3; q[4] = v0 + (v1 - v0) * k * (0.35 + 0.65 * w); });
+    if (back) sheet(nu, 1, (a, w, q) => { const t = dir - (a - 0.5) * spread, r = edge(a); q[0] = x + Math.cos(t) * r; q[1] = y + Math.sin(t) * r; q[2] = w ? z - back : z + h * (0.45 + 0.55 * rib(a)) * Math.sin(Math.PI * 0.88); q[3] = a * 0.3; q[4] = v0; });
+  };
+  // a moulding [d, z, v] swept along any path; out is to the left of travel. `breaks`: the corners that stay sharp
+  const sweep = (pts, closed, runs, breaks) => {
+    const n = pts.length, M = [], L = [0]; const nrm = (i) => { const a = pts[(i + n) % n], b = pts[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+    for (let i = 0; i < n; i++) { const p = !closed && i === 0 ? nrm(0) : nrm(i - 1), q = !closed && i === n - 1 ? nrm(n - 2) : nrm(i), k = 1 / Math.max(0.3, 1 + p[0] * q[0] + p[1] * q[1]); M.push([(p[0] + q[0]) * k, (p[1] + q[1]) * k]); const b = pts[(i + 1) % n]; L.push(L[i] + Math.hypot(b[0] - pts[i][0], b[1] - pts[i][1])); }
+    const cut = [0].concat(breaks || [], closed ? n : n - 1);
+    for (let c = 0; c + 1 < cut.length; c++) { const i0 = cut[c], len = cut[c + 1] - i0; if (len > 0) for (const R of runs) sheet(len, R.length - 1, (a, w, q) => { const i = i0 + Math.round(a * len), p = pts[i % n], m = M[i % n], r = R[Math.round(w * (R.length - 1))]; q[0] = p[0] + m[0] * r[0]; q[1] = p[1] + m[1] * r[0]; q[2] = r[1]; q[3] = L[i] / FRAME_U; q[4] = r[2]; }, closed && cut.length === 2); }
+  };
+  // a flat field, and a box standing off the wall
+  const plate = (pts, z, v) => { const S = pts.map(p => new THREE.Vector2(p[0], p[1])); if (THREE.ShapeUtils.isClockWise(S)) S.reverse(); const b = P.length / 3; let lo = 1e9, hi = -1e9; for (const p of S) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } for (const p of S) { P.push(p.x, p.y, z); N.push(0, 0, 1); U.push(p.x / FRAME_U, v + ((p.y - lo) / (hi - lo) - 0.5) * 0.045); } for (const t of THREE.ShapeUtils.triangulateShape(S, [])) I.push(b + t[0], b + t[1], b + t[2]); };
+  // from (y0, half-width w0, depth z0) up to (y1, w1, z1) about x = cx: front and the two cheeks
+  const frus = (cx, y0, w0, z0, y1, w1, z1, vf, vs, zb) => { const b = zb || 0; quad([cx - w0, y0, z0], [cx + w0, y0, z0], [cx + w1, y1, z1], [cx - w1, y1, z1], vf); quad([cx + w0, y0, z0], [cx + w0, y0, b], [cx + w1, y1, b], [cx + w1, y1, z1], vs); quad([cx - w0, y0, b], [cx - w0, y0, z0], [cx - w1, y1, z1], [cx - w1, y1, b], vs); };
+  const box = (x0, x1, y0, y1, z, vf, vs, zb) => { frus((x0 + x1) / 2, y0, (x1 - x0) / 2, z, y1, (x1 - x0) / 2, z, vf, vs, zb); quad([x0, y1, z], [x1, y1, z], [x1, y1, zb || 0], [x0, y1, zb || 0], vf); quad([x0, y0, zb || 0], [x1, y0, zb || 0], [x1, y0, z], [x0, y0, z], vs); };
+  const mesh = (mat) => {
+    const g = new THREE.BufferGeometry(), nrm = new Int8Array(N.length / 3 * 4);
+    for (let i = 0, k = 0; i < N.length; i += 3, k += 4) { const l = 127 / (Math.hypot(N[i], N[i + 1], N[i + 2]) || 1); nrm[k] = Math.round(N[i] * l); nrm[k + 1] = Math.round(N[i + 1] * l); nrm[k + 2] = Math.round(N[i + 2] * l); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nrm, 4), 3, 0, true)); g.setIndex(I);
+    return new THREE.Mesh(g, mat);
+  };
+  return { sheet, quad, rect, relief, dome, beads, tube, scroll, fan, sweep, plate, frus, box, mesh, at, SIDES };
+}
+// quarter hollows and rounds between two points of a moulding: k < 0 hollow, > 0 round
+function mouldCurve(a, b, k, n) {
+  const R = []; for (let i = 0; i <= n; i++) { const t = i / n, s = Math.sin(Math.PI * t) * k * Math.hypot(b[0] - a[0], b[1] - a[1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; R.push([a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / l * s, a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / l * s, a[2] + (b[2] - a[2]) * t + (k < 0 ? -0.24 : 0.12) * Math.sin(Math.PI * t) * 0.56]); }
+  return R;
 }
 
 // For Victorian style: returns three coordinated materials (body, trim, accent).
@@ -8378,12 +8620,14 @@ function buildFrame(pW, pH, isSeriesRoom, resolved) {
   // per-frame rebuild can recover what this frame was built with.
   group.userData.frameStyle = activeFrame.style;
   group.userData.frameColor = activeFrame.color;
+  group.userData.glassArt = [pW, pH];
   // For Victorian style we use 3 coordinated materials; other styles use 1.
   // Track all materials we create so rebuildAllFrames can dispose them.
   const matSet = (activeFrame.style === 'victorian')
     ? getFrameMaterialSet(isSeriesRoom)
     : null;
   const mat = matSet ? matSet.bodyMat : getFrameMaterial(isSeriesRoom);
+  group.userData.framePreset = getFramePreset(isSeriesRoom);   // (the Victorian mesh is painted when it loads)
   group.userData.frameMat = mat;
   group.userData.frameMatSet = matSet;   // for victorian-style cleanup
 
@@ -8455,17 +8699,12 @@ function buildFrame(pW, pH, isSeriesRoom, resolved) {
       group.children[i].position.z += FRAME_FLOAT;
     }
   }
-  // LINE ART: trace bold inked/chalk outlines over the flat frame meshes so the
-  // frame reads as a 2D drawing. Victorian's mesh loads async, so it adds its
-  // own outline in addVictorianMesh; here we handle the procedural styles.
+  // LINE ART: the plain frame has its lines drawn on; the carved ones get an
+  // inked/chalk outline round their silhouette. Victorian's mesh loads async,
+  // so it adds its own outline in addVictorianMesh.
   const lwGroup = lineworkSpec();
-  if (lwGroup && activeFrame.style !== 'victorian') {
-    for (let i = frameChildStart; i < group.children.length; i++) {
-      const ch = group.children[i];
-      if (!ch.isMesh) continue;
-      addBoldOutline(ch, lwGroup.line);   // bold silhouette
-      addEdgeLines(ch, lwGroup.line);     // crisp creases (front/side edges)
-    }
+  if (lwGroup && (activeFrame.style === 'ornate' || activeFrame.style === 'gothic')) {
+    for (let i = frameChildStart, n = group.children.length; i < n; i++) if (group.children[i].isMesh) addBoldOutline(group.children[i], lwGroup.line, 0.007);
   }
   // Blue Glass: depth twins so only the front-most glass blends (Victorian
   // sorts its own triangles once the mesh loads).
@@ -8473,6 +8712,7 @@ function buildFrame(pW, pH, isSeriesRoom, resolved) {
     for (let i = frameChildStart; i < group.children.length; i++) {
       if (group.children[i].isMesh) addGlassDepthPrepass(group.children[i]);
     }
+    queueGlassWallLight(group);
   }
   return group;
 }
@@ -8497,221 +8737,150 @@ function getFrameShadowTexture() {
   return _frameShadowTex;
 }
 
-// Style 1: MINIMAL — a clean rectangular box, no ornaments.
+// Style 1: MINIMAL — a clean moulding: a fine slip at the sight edge, a broad
+// face that swells very slightly, a chamfer, and mitred corners.
 function buildMinimalFrame(group, pW, pH, mat) {
-  const frameThk = Math.max(0.07, Math.min(0.13, pH * 0.08));
-  const frameDepth = 0.045;
-  const geo = new THREE.BoxGeometry(pW + frameThk * 2, pH + frameThk * 2, frameDepth);
-  const mesh = new THREE.Mesh(geo, mat);
-  // Push out so the back face sits flush with the wall surface
-  mesh.position.z = frameDepth / 2;
-  group.add(mesh);
-}
-
-// Style 2: ORNATE — rectangular base + 4 fleur ornaments at midpoints of
-// top, bottom, left, right edges (matching IMG_8337/IMG_8336 references).
-function buildOrnateFrame(group, pW, pH, mat) {
-  const frameThk = Math.max(0.08, Math.min(0.15, pH * 0.09));
-  const frameDepth = 0.05;
-  const baseW = pW + frameThk * 2;
-  const baseH = pH + frameThk * 2;
-  // Base rectangle
-  const baseGeo = new THREE.BoxGeometry(baseW, baseH, frameDepth);
-  const base = new THREE.Mesh(baseGeo, mat);
-  base.position.z = frameDepth / 2;
-  group.add(base);
-  // Ornament size scales with painting size
-  const ornSize = Math.min(pW, pH) * 0.22;
-  // Top ornament — points UP, beyond the frame's top edge
-  const topOrn = makeFleurOrnament(ornSize, ornSize * 1.05, frameDepth, mat);
-  topOrn.position.set(0, baseH / 2 + ornSize * 0.45, frameDepth / 2);
-  group.add(topOrn);
-  // Bottom ornament — points DOWN, mirrored
-  const botOrn = makeFleurOrnament(ornSize, ornSize * 1.05, frameDepth, mat);
-  botOrn.position.set(0, -baseH / 2 - ornSize * 0.45, frameDepth / 2);
-  botOrn.rotation.z = Math.PI;
-  group.add(botOrn);
-  // Left ornament — points LEFT
-  const leftOrn = makeFleurOrnament(ornSize * 0.9, ornSize * 0.95, frameDepth, mat);
-  leftOrn.position.set(-baseW / 2 - ornSize * 0.4, 0, frameDepth / 2);
-  leftOrn.rotation.z = Math.PI / 2;
-  group.add(leftOrn);
-  // Right ornament — points RIGHT
-  const rightOrn = makeFleurOrnament(ornSize * 0.9, ornSize * 0.95, frameDepth, mat);
-  rightOrn.position.set(baseW / 2 + ornSize * 0.4, 0, frameDepth / 2);
-  rightOrn.rotation.z = -Math.PI / 2;
-  group.add(rightOrn);
-}
-
-// A stylized fleur ornament — symmetric outline with central spear and
-// curling side scrolls. Built as an ExtrudeGeometry from a 2D shape.
-function makeFleurOrnament(width, height, depth, mat) {
-  const shape = new THREE.Shape();
-  const w = width, h = height;
-  // Build the fleur as a single closed shape, traversing counterclockwise:
-  //   bottom-center → left-arc out → up to top-center spear → down right-arc → close
-  shape.moveTo(0, -h * 0.45);
-  // Left side curl
-  shape.bezierCurveTo(
-    -w * 0.2, -h * 0.35,
-    -w * 0.55, -h * 0.18,
-    -w * 0.5, h * 0.0
-  );
-  shape.bezierCurveTo(
-    -w * 0.45, h * 0.18,
-    -w * 0.18, h * 0.05,
-    -w * 0.12, h * 0.18
-  );
-  // Up to spear tip
-  shape.bezierCurveTo(
-    -w * 0.15, h * 0.3,
-    -w * 0.05, h * 0.42,
-    0, h * 0.5
-  );
-  // Mirror — down right side
-  shape.bezierCurveTo(
-    w * 0.05, h * 0.42,
-    w * 0.15, h * 0.3,
-    w * 0.12, h * 0.18
-  );
-  shape.bezierCurveTo(
-    w * 0.18, h * 0.05,
-    w * 0.45, h * 0.18,
-    w * 0.5, 0
-  );
-  shape.bezierCurveTo(
-    w * 0.55, -h * 0.18,
-    w * 0.2, -h * 0.35,
-    0, -h * 0.45
-  );
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: depth * 1.1,
-    bevelEnabled: true,
-    bevelThickness: depth * 0.15,
-    bevelSize: depth * 0.1,
-    bevelSegments: 2,
-  });
-  // Center the extrusion in z
-  geo.translate(0, 0, -depth * 0.55);
-  return new THREE.Mesh(geo, mat);
-}
-
-// Style 3: GOTHIC — single unified silhouette: cathedral peak + side rails +
-// bottom rail + small flourish, with the painting opening cut as a hole.
-// Plus side buttress towers and apex/corner finials. Inspired by IMG_8340.
-function buildGothicFrame(group, pW, pH, mat) {
-  const frameThk = Math.max(0.08, Math.min(0.14, pH * 0.085));
-  const frameDepth = 0.06;
-  const peakH = pH * 0.55;          // height of the gothic peak above painting top
-  const flourishH = pH * 0.16;      // decorative scrollwork below the painting
-  const halfPaintW = pW / 2;
-  const halfPaintH = pH / 2;
-  const sideExtra = frameThk;       // outer width beyond the painting opening on each side
-
-  // OUTER outline of the entire frame — a single closed path.
-  // We trace counterclockwise:
-  //   bottom-left flourish point → up the left side → over the gothic arch peak
-  //   → down the right side → bottom-right flourish point → back across bottom
-  const outer = new THREE.Shape();
-  // Bottom flourish — 5-pointed scallop centered below painting opening
-  const flourishY = -halfPaintH - frameThk - flourishH;
-  outer.moveTo(-halfPaintW - sideExtra, -halfPaintH - frameThk);   // bottom-left of frame body
-  // Bottom flourish: scalloped curve down to a point in the middle and back up
-  outer.bezierCurveTo(
-    -halfPaintW - sideExtra * 0.5, flourishY * 0.7,
-    -halfPaintW * 0.5, flourishY * 0.95,
-    0, flourishY                                                    // bottom point
-  );
-  outer.bezierCurveTo(
-    halfPaintW * 0.5, flourishY * 0.95,
-    halfPaintW + sideExtra * 0.5, flourishY * 0.7,
-    halfPaintW + sideExtra, -halfPaintH - frameThk                  // bottom-right of frame body
-  );
-  // Right side — straight up to top of painting opening
-  outer.lineTo(halfPaintW + sideExtra, halfPaintH);
-  // Right shoulder — slope inward as the gothic peak begins
-  outer.lineTo(halfPaintW + frameThk * 0.3, halfPaintH + frameThk * 0.2);
-  // Curve up and over to the apex
-  outer.quadraticCurveTo(
-    halfPaintW * 0.5, halfPaintH + peakH * 0.85,
-    0, halfPaintH + peakH                                            // apex
-  );
-  // Mirror back down the left side
-  outer.quadraticCurveTo(
-    -halfPaintW * 0.5, halfPaintH + peakH * 0.85,
-    -halfPaintW - frameThk * 0.3, halfPaintH + frameThk * 0.2
-  );
-  outer.lineTo(-halfPaintW - sideExtra, halfPaintH);
-  outer.lineTo(-halfPaintW - sideExtra, -halfPaintH - frameThk);    // close back to start
-
-  // INNER hole — the rectangular painting opening (CW winding for proper hole)
-  const hole = new THREE.Path();
-  hole.moveTo(-halfPaintW, -halfPaintH);
-  hole.lineTo(-halfPaintW, halfPaintH);
-  hole.lineTo(halfPaintW, halfPaintH);
-  hole.lineTo(halfPaintW, -halfPaintH);
-  hole.lineTo(-halfPaintW, -halfPaintH);
-  outer.holes.push(hole);
-
-  const bodyGeo = new THREE.ExtrudeGeometry(outer, {
-    depth: frameDepth,
-    bevelEnabled: true,
-    bevelThickness: frameDepth * 0.12,
-    bevelSize: frameDepth * 0.08,
-    bevelSegments: 1,
-    curveSegments: 16,
-  });
-  const body = new THREE.Mesh(bodyGeo, mat);
-  group.add(body);
-
-  // BUTTRESS TOWERS — two tall side spires running from the bottom of the
-  // frame body up past the peak height, mounted on each side outside the
-  // main silhouette. Built as a thin tapered cylinder + cone tip.
-  const towerH = pH * 0.95 + peakH * 0.55;          // taller than the peak
-  const towerR = frameThk * 0.32;
-  const towerX = halfPaintW + sideExtra + towerR * 1.05;
-  const towerYBase = -halfPaintH - frameThk + towerH / 2;
-  for (const sx of [-1, 1]) {
-    const tower = new THREE.Mesh(
-      new THREE.CylinderGeometry(towerR * 0.55, towerR, towerH, 8),
-      mat
-    );
-    tower.position.set(sx * towerX, towerYBase, frameDepth * 0.65);
-    group.add(tower);
-    // Tower cap — small cone above the cylinder
-    const cap = new THREE.Mesh(
-      new THREE.ConeGeometry(towerR * 0.55, towerR * 2.4, 8),
-      mat
-    );
-    cap.position.set(sx * towerX, towerYBase + towerH / 2 + towerR * 1.2, frameDepth * 0.65);
-    group.add(cap);
+  const T = Math.max(0.07, Math.min(0.13, pH * 0.08)), z0 = 0.045, k = T / 0.1, hw = pW / 2, hh = pH / 2, C = frameCarver();
+  if (lineworkSpec()) {
+    // drawn: the face carries the lines, the hatching falls on the right and the foot
+    const zf = z0 + 0.016;
+    C.rect(hw, hh, [[[0, z0 - 0.01, 0.01], [0, zf, 0.01]], [[0, zf, 0.004], [T, zf, 0.496]], [[T, zf, 0.49], [T, zf - 0.005, 0.49]], [[T, zf - 0.005, 0.12], [T, 0.005, 0.12]], [[T, 0.005, 0.49], [T, 0, 0.49]]], (v, side) => side === 1 || side === 2 ? v + 0.5 : v);
+    const h = 0.0011 * k;                                 // the mitres, in ink
+    for (const [sx, sy] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const px = -sy * h, py = sx * h, x0 = sx * hw, y0 = sy * hh, x1 = sx * (hw + T), y1 = sy * (hh + T), z = zf + 0.0006; C.quad([x0 - px, y0 - py, z], [x1 - px, y1 - py, z], [x1 + px, y1 + py, z], [x0 + px, y0 + py, z], 0.47); }
+  } else {
+    const s = Math.min(0.011, T * 0.12), z1 = z0 + 0.011, z2 = z0 + 0.026 * k, c = 0.005 * k;
+    C.rect(hw, hh, [
+      [[0, z0 - 0.012, FT(0.1)], [0, z1 - 0.002, FT(0.55)]],
+      mouldCurve([0, z1 - 0.002, FT(0.8)], [s, z1 - 0.001, FT(0.8)], 0.22, 4),
+      [[s, z1 - 0.001, FB(0.05)], [s + 0.0025, z1 - 0.005, FB(0)]],
+      mouldCurve([s + 0.0025, z1 - 0.005, FB(0.18)], [T * 0.34, z2 - 0.001, FB(0.66)], -0.16, 5),
+      [[T * 0.34, z2 - 0.001, FB(0.9)], [T * 0.37, z2 + 0.0008, FB(0.96)]],
+      mouldCurve([T * 0.37, z2 + 0.0008, FB(0.62)], [T - c * 1.6, z2 - 0.003 * k, FB(0.68)], 0.03, 3),
+      mouldCurve([T - c * 1.6, z2 - 0.003 * k, FB(0.86)], [T, z2 - 0.003 * k - c * 1.6, FB(0.9)], 0.2, 3),
+      [[T, z2 - 0.003 * k - c * 1.6, FB(0.55)], [T, 0.006, FB(0.3)], [T - 0.004, 0, FB(0.05)]],
+    ]);
   }
+  group.add(C.mesh(mat));
+}
 
-  // APEX FINIAL — a slim spire at the top of the gothic peak with a small
-  // cross-bar to suggest a cross
-  const apexY = halfPaintH + peakH;
-  const finialH = pH * 0.18;
-  const finialR = frameThk * 0.32;
-  const finialSpire = new THREE.Mesh(
-    new THREE.ConeGeometry(finialR, finialH, 8),
-    mat
-  );
-  finialSpire.position.set(0, apexY + finialH / 2, frameDepth * 0.6);
-  group.add(finialSpire);
-  // Tiny crossbar — two small boxes forming a cross arm
-  const armW = finialR * 3.5, armH = finialR * 0.9;
-  const armV = new THREE.Mesh(
-    new THREE.BoxGeometry(armH, armW * 0.6, frameDepth * 0.5),
-    mat
-  );
-  armV.position.set(0, apexY + finialH * 0.45, frameDepth * 0.65);
-  group.add(armV);
-  const armH_mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(armW, armH, frameDepth * 0.5),
-    mat
-  );
-  armH_mesh.position.set(0, apexY + finialH * 0.45, frameDepth * 0.65);
-  group.add(armH_mesh);
+// Style 2: ORNATE — a carved and gilded picture frame: a bead at the sight
+// edge, a hollow frieze, a band of leaves, a twisted ribbon on the top rail,
+// acanthus at the corners, and a palmette between scrolls on every side.
+function buildOrnateFrame(group, pW, pH, mat) {
+  const T = Math.max(0.08, Math.min(0.15, pH * 0.09)), z0 = 0.05, k = T / 0.12, hw = pW / 2, hh = pH / 2, C = frameCarver();
+  const D = f => T * f, Z = h => z0 + h * k, small = Math.min(pW, pH);
+  C.rect(hw, hh, [
+    [[0, z0 - 0.012, FT(0.1)], [0, Z(0.008), FT(0.6)]],
+    [[0, Z(0.008), FT(0.75)], [D(0.05), Z(0.009), FT(0.85)]],
+    [[D(0.05), Z(0.009), FB(0.2)], [D(0.07), Z(0.004), FB(0)], [D(0.15), Z(0.004), FB(0)], [D(0.17), Z(0.009), FB(0.35)]],
+    mouldCurve([D(0.17), Z(0.009), FB(0.62)], [D(0.42), Z(0.03), FB(0.72)], -0.2, 6),
+    [[D(0.42), Z(0.03), FT(0.7)], [D(0.45), Z(0.032), FT(0.95)]],
+    [[D(0.45), Z(0.032), FB(0.4)], [D(0.455), Z(0.026), FB(0.05)]],
+    [[D(0.7), Z(0.036), FB(0.05)], [D(0.72), Z(0.043), FT(0.7)], [D(0.745), Z(0.044), FT(0.95)]],
+    mouldCurve([D(0.9), Z(0.04), FB(0.75)], [D(1), Z(0.012), FB(0.42)], -0.18, 5),
+    [[D(1), Z(0.012), FB(0.5)], [D(1), 0.004, FB(0.2)], [D(0.97), 0, FB(0)]],
+  ]);
+  C.beads(hw, hh, D(0.11), Z(0.004), D(0.05), D(0.15), FT(0.2), FT(1));
+  // the leaf band: each leaf ribbed, overlapping the dart behind it
+  C.relief(hw, hh, [D(0.455), Z(0.026)], [D(0.7), Z(0.036)], D(0.32), 6, 4, (a, w) => {
+    const x = Math.abs(a * 2 - 1), e = Math.sqrt(Math.max(0, 1 - Math.pow(w, 2.2))) * 0.92, leaf = x < e, r = leaf ? 1 - Math.pow(x / Math.max(e, 0.01), 2) : 0, dart = leaf ? 0 : Math.max(0, 1 - (1 - x) * 5) * w;
+    const h = leaf ? 0.3 + 0.7 * r * Math.sin(Math.PI * (0.2 + 0.6 * w)) - (x < 0.12 ? 0.16 : 0) : dart * 0.55;
+    return [h * 0.0105 * k * (w === 0 || w === 1 ? 0.3 : 1), FB(0.04 + 0.92 * h)];
+  });
+  // the ribbon: a round rail, cut slantwise
+  C.relief(hw, hh, [D(0.745), Z(0.04)], [D(0.9), Z(0.04)], D(0.2), 3, 4, (a, w) => { const c = Math.abs(Math.sin(Math.PI * (a + w * 0.9))), r = Math.sqrt(Math.max(0, 1 - Math.pow(w * 2 - 1, 2))); return [r * (0.0062 + 0.0052 * c) * k, FT(0.05 + 0.95 * c * (0.25 + 0.75 * r))]; });
+  // acanthus over the mitres
+  const R = Math.min(D(1.05), small * 0.42);
+  for (const [sx, sy] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+    const dir = Math.atan2(sy, sx), cx = sx * (hw + D(0.42)), cy = sy * (hh + D(0.42)), zc = Z(0.03);
+    C.fan(cx, cy, zc, dir, R * 0.98, 4.1, 9, 0.024 * k, FB(0.08), FB(1), 0.03 * k, 0.8);
+    C.fan(cx - sx * D(0.04), cy - sy * D(0.04), zc + 0.012 * k, dir, R * 0.52, 3.6, 5, 0.018 * k, FT(0.1), FT(1), 0.012 * k, 0.5);
+    C.dome(cx - sx * D(0.06), cy - sy * D(0.06), zc + 0.018 * k, D(0.115), 0.016 * k, FB(0.2), FB(1), 9, 3);
+    for (const s of [1, -1]) { const x = s > 0 ? cx - sx * D(0.36) : cx + sx * D(0.24), y = s > 0 ? cy + sy * D(0.24) : cy - sy * D(0.36); C.scroll(x, y, Z(0.036), s > 0 ? (sx > 0 ? Math.PI : 0) : (sy > 0 ? -Math.PI / 2 : Math.PI / 2), D(0.62), s * sx * sy * -1, D(0.062), FB(0.15), FB(1)); }
+  }
+  // a palmette in the middle of each side, standing over the top rail
+  const orn = Math.max(D(0.5), Math.min(D(1.25), small * 0.2));
+  C.SIDES.forEach((S, i) => {
+    const O = S[0] ? hh : hw, dir = Math.atan2(S[3], S[2]), q = [0, 0, 0, 0, 0], big = i === 0 ? 1.12 : S[0] ? 0.96 : 0.84, r = orn * big;
+    const put = (t, d) => { C.at(q, S, hw, hh, 0, d, 0, 0, 0); return [q[0] + S[0] * t, q[1] + S[1] * t]; };
+    const [x, y] = put(0, D(0.62));
+    for (const s of [1, -1]) {
+      const [ax, ay] = put(s * r * 0.2, D(0.84)), [bx, by] = put(s * r * 0.95, D(0.98));
+      C.scroll(ax, ay, Z(0.03), Math.atan2(S[1] * s, S[0] * s) + s * 0.35, r * 0.8, s * 0.95, D(0.075), FB(0.12), FB(1));
+      C.fan(bx, by, Z(0.016), Math.atan2(S[1] * s, S[0] * s) + s * 0.62, r * 0.4, 1.7, 3, 0.012 * k, FB(0.1), FB(0.95), 0.016 * k, 0.8);
+    }
+    C.fan(x, y, Z(0.03), dir, r * 1.02, 2.7, 9, 0.024 * k, FB(0.06), FB(1), 0.034 * k, 0.75);
+    C.fan(x, y, Z(0.042), dir, r * 0.56, 2.3, 5, 0.018 * k, FT(0.1), FT(1), 0.012 * k, 0.6);
+    C.dome(x, y, Z(0.044), D(0.15), 0.02 * k, FB(0.2), FB(1), 9, 3);
+  });
+  group.add(C.mesh(mat));
+}
+
+// Style 3: GOTHIC — an altarpiece: a moulded opening between buttresses, a
+// crocketed gable over a pointed arch with tracery, pinnacles, a fleuron on the
+// apex, and a base with a row of quatrefoils. (After IMG_8340.)
+function buildGothicFrame(group, pW, pH, mat) {
+  const T = Math.max(0.08, Math.min(0.14, pH * 0.085)), k = T / 0.12, zf = 0.06, hw = pW / 2, hh = pH / 2, W = hw + T, C = frameCarver();
+  const y0 = hh + T, rise = Math.max(pH * 0.55 - T, W * 0.62), ya = y0 + rise, Z = h => zf + h * k, round = (r, z, v0, v1, n) => { const R = []; for (let i = 0; i <= (n || 4); i++) { const t = i / (n || 4) * 2 - 1, s = Math.sqrt(Math.max(0, 1 - t * t)); R.push([t * r, z + r * 1.05 * s, v0 + (v1 - v0) * s]); } return R; };
+  C.rect(hw, hh, [
+    [[0, zf - 0.012, FT(0.1)], [0, Z(0.01), FT(0.6)]], [[0, Z(0.01), FT(0.8)], [T * 0.08, Z(0.01), FT(0.95)]],
+    mouldCurve([T * 0.08, Z(0.002), FB(0.1)], [T * 0.36, Z(0.018), FB(0.7)], -0.2, 5),
+    round(T * 0.11, Z(0.018), FT(0.15), FT(1), 5).map(r => [r[0] + T * 0.47, r[1], r[2]]),
+    mouldCurve([T * 0.58, Z(0.018), FB(0.25)], [T * 0.9, Z(0.006), FB(0.62)], -0.16, 4),
+    [[T * 0.9, Z(0.006), FB(0.85)], [T, Z(0.006), FB(0.9)]], [[T, Z(0.006), FB(0.4)], [T, 0, FB(0.05)]],
+  ]);
+  // the gable: its field, its coping
+  const zp = 0.034;
+  C.plate([[-W, y0 - T * 0.2], [W, y0 - T * 0.2], [W, y0], [0, ya], [-W, y0]], zp, FA(0.62));
+  const gable = [[-W * 1.02, y0 - T * 0.05], [0, ya], [W * 1.02, y0 - T * 0.05]], g = T * 0.3;
+  C.sweep(gable, false, [
+    [[-g, zp, FB(0.05)], [-g, Z(0.004), FB(0.5)]], mouldCurve([-g, Z(0.004), FB(0.8)], [-g * 0.35, Z(0.016), FB(0.85)], -0.2, 4),
+    round(g * 0.3, Z(0.014), FT(0.2), FT(1), 4).map(r => [r[0] - g * 0.05, r[1], r[2]]), [[g * 0.25, Z(0.014), FB(0.7)], [g * 0.42, Z(0.01), FB(0.9)]], [[g * 0.42, Z(0.01), FB(0.4)], [g * 0.42, 0, FB(0.05)]],
+  ], [1]);
+  // a pointed arch from (-w, y) to (w, y): left foot, over the point, right foot
+  const arc = (cx, y, w, r, n) => { const L = []; for (let i = 0; i <= n; i++) { const t = i / n, q = 1 - t; L.push([-(q * q * w + 2 * q * t * w * 0.94), y + 2 * q * t * r * 0.7 + t * t * r]); } return L.concat(L.slice(0, -1).reverse().map(p => [-p[0], p[1]])).map(p => [p[0] + cx, p[1]]); };
+  const aw = W * 0.74, ar = rise * 0.7, n = 9, ay = y0 - T * 0.02, zr = zp + 0.002;
+  C.sweep(arc(0, ay, aw, ar, n), false, [round(T * 0.09, zr + 0.008 * k, FB(0.12), FB(0.96), 5), [[T * 0.09, zr + 0.006 * k, FB(0.3)], [T * 0.09, zr, FB(0)]]], [n]);
+  C.sweep(arc(0, ay, aw - T * 0.17, ar - T * 0.2, n), false, [round(T * 0.045, zr + 0.003 * k, FT(0.2), FT(1), 3)], [n]);
+  const sw = (aw - T * 0.17) * 0.485, sr = Math.min(ar * 0.46, sw * 1.35), rr = Math.min((ar - T * 0.2) * 0.23, aw * 0.3), ry = ay + ar * 0.6;
+  for (const s of [-1, 1]) {
+    C.sweep(arc(s * sw * 1.02, ay, sw * 0.96, sr, 6), false, [round(T * 0.055, zr + 0.003 * k, FB(0.12), FB(0.95), 4)], [6]);
+    C.fan(s * sw * 1.02, ay + sr * 0.18, zr, Math.PI / 2, sr * 0.62, 2.3, 5, 0.012 * k, FB(0.1), FB(1), 0, 0.7);
+  }
+  const ring = (cx, cy, f, m) => { const L = []; for (let i = 0; i < m; i++) { const t = -i / m * Math.PI * 2, r = f(t); L.push([cx + Math.cos(t) * r, cy + Math.sin(t) * r]); } return L; };
+  const four = r => t => r * (0.62 + 0.38 * Math.pow(Math.abs(Math.cos(2 * t)), 0.8));
+  C.sweep(ring(0, ry, () => rr, 24), true, [round(T * 0.07, zr + 0.006 * k, FB(0.12), FB(0.98), 4)]);
+  C.sweep(ring(0, ry, four(rr * 0.8), 24), true, [round(T * 0.032, zr + 0.003 * k, FT(0.2), FT(1), 3)]);
+  C.dome(0, ry, zr, rr * 0.24, rr * 0.22, FT(0.2), FT(1), 8, 3);
+  // leaves climbing the gable, and the flower on top
+  const sl = Math.hypot(W, rise), nl = Math.max(3, Math.round(sl / (T * 0.62))), ux = W / sl, uy = rise / sl;
+  for (const s of [-1, 1]) for (let i = 1; i < nl; i++) { const t = i / nl, x = s * W * 1.02 * (1 - t), y = y0 + (ya - y0) * t; C.fan(x + s * uy * g * 0.3, y + ux * g * 0.3, Z(0), Math.atan2(uy * 0.62 + ux * 0.75, s * (uy * 0.75 - ux * 0.62)), T * 0.29, 2.6, 3, 0.016 * k, FB(0.1), FB(1), 0.02 * k, 0.4); }
+  const fh = Math.max(T * 0.9, Math.min(T * 1.5, pH * 0.18)), fy = ya + g * 0.35;
+  C.frus(0, fy - g * 0.6, T * 0.1, Z(0.014), fy + fh * 0.5, T * 0.05, Z(0.01), FB(0.7), FB(0.25)); C.dome(0, fy + fh * 0.14, Z(0.002), T * 0.15, T * 0.16, FT(0.2), FT(1), 8, 2, 0.5);
+  for (const a of [0.08, Math.PI - 0.08, Math.PI / 2]) C.fan(0, fy + fh * 0.5, Z(0.004), a, fh * (a > 1 && a < 2 ? 0.52 : 0.4), 1.5, 3, 0.016 * k, FB(0.12), FB(1), 0.02 * k, 0.3);
+  C.dome(0, fy + fh * 0.5, Z(0.01), T * 0.09, T * 0.1, FT(0.3), FT(1), 8, 2);
+  // the buttresses, stage on stage, with a niche in the lowest and a gablet on the next
+  const pw = T * 0.32, bh = Math.max(T * 0.55, Math.min(T * 1.15, pH * 0.16)), yb = -hh - T;
+  for (const s of [-1, 1]) {
+    const cx = s * (W + pw * 0.92), y1 = y0 - T * 0.25, y2 = y0 + rise * 0.3, y3 = y2 + Math.max(rise * 0.62, T * 1.6), z1 = Z(0.02), z2 = Z(0.008), w2 = pw * 0.74;
+    C.box(cx - pw, cx + pw, yb, y1, z1, FB(0.6), FB(0.3));
+    const nh = (y1 - yb) - T * 0.7, nw = pw * 0.52, ny = yb + T * 0.3; if (nh > T * 0.8) { const A = arc(cx, ny + nh - nw * 1.6, nw, nw * 1.6, 5), L = [[cx - nw, ny]].concat(A, [[cx + nw, ny]]); C.plate(L.slice().reverse(), z1 + 0.0004, FA(0.4)); C.sweep(L, false, [round(pw * 0.13, z1, FT(0.2), FT(1), 3)], [1, 6, 11]); C.dome(cx, ny + nh * 0.5, z1, nw * 0.5, nw * 0.4, FB(0.3), FB(1), 8, 2); }
+    C.box(cx - pw * 1.22, cx + pw * 1.22, y1, y1 + T * 0.07, Z(0.028), FT(0.7), FT(0.2)); C.frus(cx, y1 + T * 0.07, pw * 1.1, Z(0.024), y1 + T * 0.24, w2, z2, FB(0.9), FB(0.4));
+    C.box(cx - w2, cx + w2, y1 + T * 0.24, y2, z2, FB(0.6), FB(0.3));
+    C.plate([[cx - w2 * 1.35, y2 - T * 0.08], [cx + w2 * 1.35, y2 - T * 0.08], [cx, y2 + w2 * 2.3]], Z(0.016), FB(0.72)); C.sweep([[cx - w2 * 1.35, y2 - T * 0.08], [cx, y2 + w2 * 2.3], [cx + w2 * 1.35, y2 - T * 0.08]], false, [round(pw * 0.12, Z(0.014), FT(0.2), FT(1), 3), [[pw * 0.12, Z(0.014), FB(0.2)], [pw * 0.12, 0.01, FB(0)]]], [1]); C.dome(cx, y2 + w2 * 0.5, Z(0.016), w2 * 0.4, w2 * 0.3, FT(0.3), FT(1), 8, 2);
+    C.frus(cx, y2, w2 * 0.8, z2 - 0.006 * k, y3, pw * 0.08, zf * 0.62, FB(0.68), FB(0.32), zf * 0.3);
+    for (let i = 1; i < 5; i++) { const t = i / 5, w = w2 * 0.8 * (1 - t) + pw * 0.08 * t, y = y2 + w2 * 1.2 + (y3 - y2 - w2 * 1.2) * t; for (const e of [-1, 1]) C.dome(cx + e * w, y, zf * 0.7, pw * 0.2 * (1.15 - t * 0.5), pw * 0.2, FB(0.2), FB(1), 6, 2); }
+    C.dome(cx, y3 + pw * 0.16, zf * 0.55, pw * 0.27, pw * 0.27, FT(0.2), FT(1), 8, 3); C.dome(cx, y3 + pw * 0.52, zf * 0.55, pw * 0.13, pw * 0.13, FT(0.2), FT(1), 6, 2, 1.8);
+    C.box(cx - pw * 1.25, cx + pw * 1.25, yb - bh, yb, Z(0.026), FB(0.62), FB(0.3)); C.dome(cx, yb - bh * 0.5, Z(0.026), pw * 0.72, pw * 0.4, FB(0.2), FB(1), 4, 1); C.dome(cx, yb - bh - T * 0.1, zf * 0.5, pw * 0.75, zf * 0.55, FB(0.1), FB(0.9), 10, 3, 0.8); C.dome(cx, yb - bh - T * 0.36, zf * 0.5, pw * 0.34, zf * 0.4, FT(0.2), FT(1), 8, 2);
+  }
+  // the base: a shelf, quatrefoils in squares, a plinth, and a pendant
+  const bw = W - pw * 0.3; C.box(-bw, bw, yb - bh, yb, zf - 0.012, FA(0.5), FB(0.2));
+  const rail = (y, h, z, up) => C.sweep([[-bw, y], [bw, y]], false, [mouldCurve([0, z - 0.012, FB(0.35)], [h * 0.6, z, FB(0.8)], up ? -0.22 : 0.18, 3), [[h * 0.6, z, FT(0.8)], [h, z, FT(0.95)]], [[h, z, FT(0.5)], [h, 0.01, FB(0.1)]]]);
+  rail(yb - T * 0.17, T * 0.17, Z(0.024), 1); C.sweep([[bw, yb - bh + T * 0.16], [-bw, yb - bh + T * 0.16]], false, [mouldCurve([0, zf - 0.004, FB(0.35)], [T * 0.1, Z(0.018), FB(0.85)], 0.18, 3), [[T * 0.1, Z(0.018), FT(0.6)], [T * 0.16, Z(0.018), FT(0.9)]], [[T * 0.16, Z(0.018), FB(0.4)], [T * 0.16, 0.01, FB(0)]]]);
+  const fh2 = bh - T * 0.33, nq = Math.max(3, Math.round(2 * bw / (fh2 * 1.12))) | 1, cw = 2 * bw / nq, qy = yb - T * 0.17 - fh2 / 2, qr = Math.min(fh2, cw) * 0.46;
+  for (let i = 0; i < nq; i++) { const x = -bw + cw * (i + 0.5); C.sweep(ring(x, qy, four(qr), 16), true, [round(qr * 0.11, zf - 0.011, FB(0.15), FB(1), 3)]); C.dome(x, qy, zf - 0.012, qr * 0.26, qr * 0.24, FT(0.25), FT(1), 7, 2); if (i) C.frus(-bw + cw * i, qy - fh2 / 2, qr * 0.08, zf - 0.006, qy + fh2 / 2, qr * 0.08, zf - 0.006, FB(0.8), FB(0.3), zf - 0.012); }
+  const pd = Math.max(T * 0.7, Math.min(T * 1.3, pH * 0.14)); C.fan(0, yb - bh + T * 0.02, zf * 0.4, -Math.PI / 2, pd, 2.9, 7, 0.022 * k, FB(0.08), FB(1), zf * 0.4, 0.9); C.fan(0, yb - bh + T * 0.02, zf * 0.62, -Math.PI / 2, pd * 0.55, 2.7, 5, 0.018 * k, FT(0.1), FT(1), 0.012, 0.8); C.dome(0, yb - bh, zf * 0.72, T * 0.14, T * 0.12, FB(0.2), FB(1), 8, 2);
+  group.add(C.mesh(mat));
 }
 
 // Style 4: VICTORIAN — elaborate Victorian Gothic. Multi-tone color palette
@@ -8768,7 +8937,7 @@ function addVictorianMesh(group, pW, pH) {
   const lineTex = isLineDark ? _victorianLineTexDark : _victorianLineTex;
   const useTexture = (fc === 'painted') && _victorianTexMat;
   const useLineTex = isLine && lineTex;       // line art from the carved detail
-  const srcMat = group.userData.frameMat;
+  const srcMat = group.userData.frameMat, preset = group.userData.framePreset;
   let mat;
   if (useTexture) {
     // Clone so each frame owns a disposable copy (maps are shared by reference,
@@ -8778,6 +8947,11 @@ function addVictorianMesh(group, pW, pH) {
     // Flat paper/dark face carrying the edge-detected carving as ink/chalk lines
     // — the line frame now matches "Painted" for ornamental detail.
     mat = new THREE.MeshStandardMaterial({ map: lineTex, color: 0xffffff, roughness: 1.0, metalness: 0.0 });
+  } else if (fc !== 'cobalt' && _victorianTexMat && victorianPaintTexture(preset)) {
+    // the carving's own paintwork, in this colour's body, trim and accent
+    mat = _victorianTexMat.clone();
+    mat.map = victorianPaintTexture(preset);
+    if (preset.finish === 'metal') mat.roughness = 0.62;
   } else {
     mat = srcMat
       ? srcMat.clone()
@@ -8787,19 +8961,18 @@ function addVictorianMesh(group, pW, pH) {
       applyCobaltShader(mat);
       // the carving's own normal map gives the glass its fine facets, and its
       // painted map (read as shading, see _cobaltOnBeforeCompile) its depth
-      if (_victorianTexMat && _victorianTexMat.normalMap) mat.normalMap = _victorianTexMat.normalMap;
+      if (_victorianTexMat && _victorianTexMat.normalMap) { mat.normalMap = _victorianTexMat.normalMap; mat.normalScale.set(0.4, 0.4); }   // (melted smooth: the highlights run long)
       if (_victorianTexMat && _victorianTexMat.map) mat.map = _victorianTexMat.map;
     }
   }
 
-  // Back-panel color: behind the openwork. With the textured frame, sample a
-  // mid blue from the painted palette so the lunette reads as solid frame; with
-  // a flat color, use that color a touch darker (a recessed liner).
-  const panelColor = useTexture
-    ? new THREE.Color(0x46556b)
-    : useLineTex
-      ? new THREE.Color(isLineDark ? 0x15140f : 0xf6f6f3)
-      : (srcMat ? srcMat.color.clone() : new THREE.Color(0x141210)).multiplyScalar(0.82);
+  // Behind the openwork: a starry blue vault for the painted frame, a diaper in
+  // the frame's own tones for the plain colours, bare paper for line art.
+  const shade = (h, k) => { const c = _presetRGB(h); return (Math.round(c[0] * k) << 16) | (Math.round(c[1] * k) << 8) | Math.round(c[2] * k); }, night = preset.finish === 'metal' || new THREE.Color(preset.body).getHSL({ h: 0, s: 0, l: 0 }).l < 0.45;
+  const field = useLineTex || fc === 'cobalt' ? null : useTexture ? victorianFieldTexture(0x22386a, 0xd9b566, true)
+    : victorianFieldTexture(shade(preset.body, night ? 0.7 : 0.84), night ? shade(preset.trim, 0.62) : shade(preset.body, 0.98), false);
+  const panelMat = field ? new THREE.MeshStandardMaterial({ map: field, emissive: 0xffffff, emissiveMap: field, emissiveIntensity: 0.12, roughness: 0.8, metalness: 0 })
+    : new THREE.MeshStandardMaterial({ color: useLineTex ? (isLineDark ? 0x15140f : 0xf6f6f3) : (srcMat ? srcMat.color.clone() : new THREE.Color(0x141210)).multiplyScalar(0.82), roughness: 0.85, metalness: 0 });
 
   // TRUE 9-SLICE in both axes. The ornament (arch, spires, apron, side
   // borders) stays a CONSTANT real-world size for every painting — only the
@@ -8927,7 +9100,7 @@ function addVictorianMesh(group, pW, pH) {
   // extra VIC_PANEL_Z so it sits just behind the painting. Built with the SAME
   // stretchXY so it always lines up with the opening, including the grown
   // letterbox/pillarbox margins.
-  const panel = buildVictorianBackPanel(stretchXY, panelColor);
+  const panel = buildVictorianBackPanel(stretchXY, FIXED_SCALE, pW, pH, bandCenter, panelMat, useTexture);
   panel.scale.setScalar(FIXED_SCALE);
   panel.position.set(0, -bandCenter * FIXED_SCALE, VIC_FLOAT + VIC_PANEL_Z);
   panel.userData.isVictorianMeshChild = true;
@@ -8938,53 +9111,96 @@ function addVictorianMesh(group, pW, pH) {
   group.userData.victorianPanel = panel;
 
   if (fc === 'cobalt') {
-    // the backing behind the crest's openwork is a slab of the same glass
+    // the backing behind the crest's openwork is a clear slab of the same glass,
+    // with the picture lamp caught in the point of the gable
     panel.material.dispose();
-    const pg = applyCobaltShader(mat.clone());
-    pg.normalMap = null; pg.map = null;
-    pg.side = THREE.DoubleSide;
+    const pg = applyCobaltShader(mat.clone(), true);
+    pg.normalMap = null; pg.map = getGlassCaughtLight();
     pg.depthWrite = true;
-    pg.color.multiplyScalar(0.85);
     panel.material = pg;
     panel.renderOrder = 1.55;           // behind the carving, drawn first
+    const P = panel.geometry.attributes.position, U = panel.geometry.attributes.uv, top = stretchXY(0, VIC_PANEL_PROFILE[VIC_PANEL_PROFILE.length - 1][0])[1], k = FIXED_SCALE / GLASS_LIGHT_SPAN;
+    for (let i = 0; i < P.count; i++) U.setXY(i, 0.5 + P.getX(i) * k, 1 + (P.getY(i) - top) * k);
     sortVictorianIndexFrontToBack();
     mat.depthWrite = true;              // nearer carving hides what is behind it
-    mesh.renderOrder = 1.6;             // after the frame's soft shadow
+    mesh.renderOrder = 1.6;             // after the light on the wall
+    queueGlassWallLight(group);
   }
 }
 
-// Build the frame-colored back panel as the aperture silhouette (opening
-// rectangle + pointed-arch tracery zone), deformed by the frame's own 9-slice
-// `stretchXY` so it tracks the opening at any painting size. Returns a Mesh in
-// MODEL space (caller applies FIXED_SCALE + recenter + VIC_PANEL_Z).
-function buildVictorianBackPanel(stretchXY, color) {
-  const prof = VIC_PANEL_PROFILE;
-  const verts = [];
-  const idx = [];
-  // Two columns of vertices (left -hw, right +hw) per profile rung, stretched.
-  for (let i = 0; i < prof.length; i++) {
-    const [y, hw] = prof[i];
-    const [lx, ly] = stretchXY(-hw, y);
-    const [rx, ry] = stretchXY( hw, y);
-    verts.push(lx, ly, 0,  rx, ry, 0);   // L then R
+/* The Victorian carving in a plain colour keeps its paintwork: the model's own
+   polychrome map is read as blue (the body), cream (the mouldings and flowers)
+   and sage (the hollows), and each is given the colour preset's body, trim and
+   accent, with the map's light and shade. One small sheet per colour. */
+let _vicPaintSrc = null;
+function victorianPaintTexture(preset) {
+  const key = 'vic' + [preset.finish, preset.body, preset.trim, preset.accent].join();
+  if (_frameFinishes[key] !== undefined) return _frameFinishes[key];
+  _frameFinishes[key] = null;
+  try {
+    const src = _victorianTexMat && _victorianTexMat.map, S = 512;
+    if (!src || !src.image || !src.image.width) return null;
+    const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d');
+    if (!_vicPaintSrc) { x.drawImage(src.image, 0, 0, S, S); _vicPaintSrc = x.getImageData(0, 0, S, S).data; }
+    const s = _vicPaintSrc, im = x.createImageData(S, S), d = im.data, lum = [0.3, 0.59, 0.11];
+    const metal = preset.finish === 'metal', C = [preset.body, preset.trim, preset.accent].map(h => _presetRGB(h, metal)), g = metal ? 0.32 : 0.16;   // how far the brightest strokes go toward white
+    const pale = C[0][1] > 200;                          // white and ivory: the shading stays light
+    for (let i = 0; i < s.length; i += 4) {
+      const r = s[i], gr = s[i + 1], b = s[i + 2], l = (lum[0] * r + lum[1] * gr + lum[2] * b);
+      let t = Math.min(1, Math.max(0, (r - b + 14) / 34)), a = Math.max(0, 1 - Math.abs(r - b + 4) / 22) * Math.min(1, Math.max(0, (gr - (r + b) / 2) / 7));
+      const kb = Math.min(1.4, Math.pow(l / 100, pale ? 0.8 : 1.35)), kt = Math.min(1.12, Math.pow(l / 190, pale ? 1 : 1.5));
+      for (let c = 0; c < 3; c++) {
+        let q = C[0][c] * kb * (1 - t) + C[1][c] * kt * t; q += (C[2][c] * Math.pow(l / 135, 1.3) - q) * a;
+        q += Math.max(0, kb * (1 - t) + kt * t - 0.92) * g * 255;
+        d[i + c] = q < 0 ? 0 : q > 255 ? 255 : q;
+      }
+      d[i + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    const tx = new THREE.CanvasTexture(cv); tx.wrapS = src.wrapS; tx.wrapT = src.wrapT; tx.flipY = src.flipY; tx.encoding = src.encoding; tx.anisotropy = src.anisotropy; if (src.repeat) tx.repeat.copy(src.repeat); if (src.offset) tx.offset.copy(src.offset);
+    _frameFinishes[key] = tx;
+  } catch (e) { /* no readable map: the plain colour it always had */ }
+  return _frameFinishes[key];
+}
+/* What shows behind the Victorian openwork: painted with a deep blue sky of
+   gold stars, like a chapel vault, or for the plain colours a diaper of the
+   frame's own tones. A 12 cm tile; the slip round the painting takes its
+   gilding from the heart of a star (or a flower), its sides from the ground. */
+const VIC_TILE = 0.12;
+function victorianFieldTexture(body, line, stars) {
+  const key = 'field' + [body, line, stars].join();
+  if (_frameFinishes[key]) return _frameFinishes[key];
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), css = h => '#' + ('000000' + h.toString(16)).slice(-6);
+  x.fillStyle = css(body); x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 260; i++) { const r = 8 + 26 * _fnHash(i, 1), px = _fnHash(i, 2) * S, py = _fnHash(i, 3) * S; x.fillStyle = _fnHash(i, 4) > 0.5 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.05)'; for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { x.beginPath(); x.arc(px + ox, py + oy, r, 0, 7); x.fill(); } }
+  x.fillStyle = x.strokeStyle = css(line);
+  if (stars) {
+    const star = (px, py, r) => { for (const ox of [0, S]) for (const oy of [0, S]) { x.beginPath(); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 - Math.PI / 2, q = i % 2 ? r * 0.36 : r; x.lineTo(px + ox + Math.cos(a) * q, py + oy + Math.sin(a) * q); } x.closePath(); x.fill(); } };
+    star(64, 64, 24); star(192, 192, 24); star(192, 64, 9); star(64, 192, 9);
+    for (const [px, py] of [[128, 20], [128, 236], [20, 128], [236, 128], [128, 128]]) { x.beginPath(); x.arc(px, py, 3.2, 0, 7); x.fill(); }
+  } else {
+    x.lineWidth = 5; x.globalAlpha = 0.75; x.beginPath(); for (const o of [-S, 0, S]) { x.moveTo(o, 0); x.lineTo(o + S, S); x.moveTo(o + S, 0); x.lineTo(o, S); } for (const o of [-S / 2, S / 2]) { x.moveTo(o, 0); x.lineTo(o + S, S); x.moveTo(o + S, 0); x.lineTo(o, S); } x.stroke();
+    const quat = (px, py, r) => { for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; x.beginPath(); x.ellipse(px + Math.cos(a) * r, py + Math.sin(a) * r, r * 0.86, r * 0.5, a, 0, 7); x.fill(); } };
+    for (const [px, py] of [[64, 0], [192, 0], [0, 64], [128, 64], [256, 64], [64, 128], [192, 128], [0, 192], [128, 192], [256, 192], [64, 256], [192, 256]]) quat(px, py, 15);
+    x.globalAlpha = 1;
   }
-  // Stitch consecutive rungs into quads (two triangles each). Apex rung has
-  // hw=0 so its L and R coincide — the last band is a clean triangle fan tip.
-  for (let i = 0; i < prof.length - 1; i++) {
-    const a = i * 2, b = i * 2 + 1, c = (i + 1) * 2, d = (i + 1) * 2 + 1;
-    idx.push(a, b, d,  a, d, c);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const m = new THREE.MeshStandardMaterial({
-    color: color !== undefined ? color : VIC_PANEL_COLOR,
-    roughness: 0.85,
-    metalness: 0.0,
-    side: THREE.DoubleSide,   // visible no matter which wall it hangs on
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.encoding = THREE.sRGBEncoding;
+  return (_frameFinishes[key] = t);
+}
+// The panel itself, as the aperture silhouette (opening rectangle + pointed-arch
+// tracery zone) deformed by the frame's own 9-slice `stretchXY` so it tracks the
+// opening at any painting size, with a gilt slip round the painting. Returns a
+// Mesh in MODEL space (caller applies FIXED_SCALE + recenter + VIC_PANEL_Z).
+function buildVictorianBackPanel(stretchXY, scale, pW, pH, cy, mat, stars) {
+  const prof = VIC_PANEL_PROFILE, n = prof.length - 1, C = frameCarver(), tile = scale / VIC_TILE;
+  C.sheet(1, n, (a, w, q) => {
+    const r = prof[Math.round(w * n)], p = stretchXY(a ? r[1] : -r[1], r[0]);
+    q[0] = p[0]; q[1] = p[1]; q[2] = 0; q[3] = p[0] * tile; q[4] = (p[1] - cy) * tile;
   });
-  return new THREE.Mesh(g, m);
+  const m = 1 / scale, gold = stars ? [0.25, 0.75] : [0.309, 0.5], ground = stars ? [0.5, 0.72] : [0.25, 0.824];
+  for (const S of C.SIDES) for (const [R, t] of [[[[0, 0.016], [0, 0.0245]], ground], [[[0, 0.0245], [0.004, 0.0262], [0.009, 0.025], [0.0115, 0.0215]], gold], [[[0.0115, 0.0215], [0.0115, 0]], ground]])
+    C.sheet(1, R.length - 1, (a, w, q) => { const r = R[Math.round(w * (R.length - 1))]; C.at(q, S, pW / 2 * m, pH / 2 * m, a * 2 - 1, r[0] * m, r[1] * m, t[0], t[1]); q[1] += cy; });
+  return C.mesh(mat);
 }
 
 // Black-and-white version of the painted Victorian frame: desaturate the GLB
@@ -9566,7 +9782,7 @@ function rebuildSingleFrame(fg) {
     fg.remove(c);
   }
   if (fg.userData.frameMat) fg.userData.frameMat.dispose();
-  if (fg.userData.shadowMat) fg.userData.shadowMat.dispose();
+  if (fg.userData.shadowMat) { if (fg.userData.shadowMat.userData.own) fg.userData.shadowMat.map.dispose(); fg.userData.shadowMat.dispose(); }
   if (fg.userData.victorianMeshMat) { fg.userData.victorianMeshMat.dispose(); fg.userData.victorianMeshMat = null; }
   if (fg.userData.victorianPlaceholderMat) { fg.userData.victorianPlaceholderMat.dispose(); fg.userData.victorianPlaceholderMat = null; }
   // Victorian-specific cleanup (legacy procedural materials, if any)
@@ -9602,6 +9818,7 @@ function rebuildSingleFrame(fg) {
   fg.userData.frameStyle = newGroup.userData.frameStyle;
   fg.userData.frameColor = newGroup.userData.frameColor;
   fg.userData.frameMat = newGroup.userData.frameMat;
+  fg.userData.framePreset = newGroup.userData.framePreset;
   fg.userData.shadowMat = newGroup.userData.shadowMat;
   fg.userData.victorianMeshMat = newGroup.userData.victorianMeshMat;
   fg.userData.victorianPlaceholderMat = newGroup.userData.victorianPlaceholderMat;
@@ -14112,7 +14329,7 @@ function syncBeachShadowCasters() {
     A.set(c.x, c.z, along, across);
     Bv.set(d.x, d.z, LOBBY_H + 0.95, rise);
   }
-  const sp = _skull.spire || { base: 14.4, tip: 28.6 };
+  const sp = _skull.spire;
   const c = worldRoot.localToWorld(_arsBldA.set(0, 0, typeof SK_SPIRE_Z === 'number' ? SK_SPIRE_Z : 15.4));
   _beachSpire.value.set(c.x, c.z, sp.base, sp.tip);
 }
@@ -15185,7 +15402,7 @@ function outsideHit(origin, dir, far) {
   if (g && g.visible) {
     _outRay.set(origin, dir); _outRay.far = far;
     const hs = [];
-    for (const m of g.children) if (m.isMesh && !m.userData.skull) THREE.Mesh.prototype.raycast.call(m, _outRay, hs);
+    for (const m of g.children) if (m.isMesh && !m.userData.skull && !m.userData.detail) THREE.Mesh.prototype.raycast.call(m, _outRay, hs);
     let h0 = null;
     for (const h of hs) if (!h0 || h.distance < h0.distance) h0 = h;
     if (h0) consider({ kind: 'building', point: h0.point, distance: h0.distance, object: h0.object, face: h0.face });
@@ -15221,7 +15438,7 @@ function splashSea(p, dist) {
 function breachFromOutside(oh, dirW) {
   const lp = worldRoot.worldToLocal(oh.point.clone());
   if (lp.y > BREACH_STRIKE_Y + 0.3) return false;
-  _wallRay.set(oh.point.clone().addScaledVector(dirW, -0.05), dirW); _wallRay.far = 6;
+  _wallRay.set(oh.point.clone().addScaledVector(dirW, -0.05), dirW); _wallRay.far = 7;
   const wh = _wallRay.intersectObjects(wallMeshes.filter(w => w.visible && w.userData.isWall), false)[0];
   if (!wh || !wh.face) return false;
   const nOut = wh.face.normal.clone(), dL = worldDirToLocal(dirW.clone());
@@ -15790,7 +16007,10 @@ function syncBeachWorld() {
   if (camera.userData.far0 === undefined) camera.userData.far0 = camera.far;
   const far = arsenal.outside ? SAIL_FAR : camera.userData.far0;
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
-  if (arsenal.cathedral) arsenal.cathedral.visible = dome.visible;
+  if (arsenal.cathedral) {
+    const g = arsenal.cathedral; g.visible = dome.visible;
+    if (g.visible && g.userData.carving) { const c = worldRoot.worldToLocal(_arsV1.copy(camera.position)); g.userData.carving.visible = Math.hypot(c.x, c.z) < 240; }   // (from farther off the crockets and corbels are a pixel or two)
+  }
   if (arsenal.birds) arsenal.birds.group.visible = dome.visible && !!arsenal.cathedral;
   if (!h) return;
   if (dome.visible && arsenal.sunHole !== h) {
@@ -16010,9 +16230,10 @@ function breachPalms(h) {
    sun (EXT_SUN, the same direction the hole shader uses), so no light is
    added and the gallery's programs are untouched: the outer faces of the
    walls get sunlit stone "skins" (with the breach cut through, matching the
-   wall's own cut), plus buttresses with pinnacles, a parapet with merlons,
-   lancet windows, steep slate roofs, rose windows in the crossing's gables
-   and a crossing tower with a spire. All of it merges into four meshes. */
+   wall's own cut), plus buttresses with pinnacles and beasts, a parapet of
+   small gables, traceried windows of leaded glass, steep slate roofs, roses
+   in the gables, a great door in the north front and a little spire over the
+   crossing. All of it merges into four meshes, and the skull's three. */
 const WAVE_T = 7.5;   // (the lap on the beach, at the swell's usual 9 s; it keeps in step with the swell: waveEdge)
 const EXT_SUN = { value: new THREE.Vector3(0.3, 0.5, -0.8) };
 const EXT_COMIC = { value: 0 };
@@ -16135,7 +16356,15 @@ ${ATMO_GLSL}
     // snow lying on whatever faces the sky out of doors (not on the wet and glossy, nor on a light)
     if ( uAtmoC.z > 0.0 && uInside < 0.5 && !em && !gl )
       c = mix( c, vec3( 0.9, 0.92, 0.95 ) * lit, uAtmoC.z * smoothstep( 0.55, 0.85, n.y ) * smoothstep( 0.3, 0.6, uAtmoC.z + 0.35 * vn2( vWp.xz * 3.0 ) - 0.1 ) );
-    if ( uWeather > 0.0 && uComic < 0.5 ) {
+    if ( uWeather > 1.5 && uComic < 0.5 ) {
+      // leaded glass: dark jewels from outside by day, each pane set a hair askew of the next, so the sun catches them one
+      // by one and the sky lies in them; after dark lit from within
+      vec2 pc = floor( vUv * vec2( 72.0, 36.0 ) );
+      vec3 gn = normalize( n + 0.42 * vec3( h21( pc ) - 0.5, h21( pc + 7.0 ) - 0.5, h21( pc + 13.0 ) - 0.5 ) ), vd = normalize( cameraPosition - vWp );
+      float pane = smoothstep( 0.1, 0.24, max( tx.r, max( tx.g, tx.b ) ) ), nt = 1.0 - smoothstep( 0.25, 0.8, uExpo.g );
+      c = tx.rgb * ( 0.5 * lit + 0.2 ) + pane * ( ( 0.03 + 0.4 * pow( 1.0 - max( dot( gn, vd ), 0.0 ), 3.0 ) ) * atmoAir() + ( tx.rgb + 0.3 ) * sunC * sk * 1.1 * pow( max( dot( gn, normalize( vd + uSun ) ), 0.0 ), 240.0 ) );
+      c = mix( c, tx.rgb * ( tx.rgb + 0.35 ) * vec3( 1.7, 1.38, 1.08 ) / max( uExpo.rgb, vec3( 0.2 ) ), nt * 0.92 );
+    } else if ( uWeather > 0.0 && uComic < 0.5 ) {
       // weathered by the sea air: damp and sandy grime at the foot, rain streaks run down from the ledges, pale salt bloom in patches
       float hz = vWp.x + vWp.z;
       float foot = ( 1.0 - smoothstep( 0.0, 1.5 + 0.6 * vn2( vec2( hz * 0.8, 3.0 ) ), vWp.y ) );
@@ -16177,21 +16406,25 @@ function extMaterial(map, color, opts = {}) {
     transparent: !!opts.alpha, depthWrite: !opts.alpha,
   });
 }
-// Canvas textures, made once: slate courses, and an atlas with a lancet
-// (left) and a rose window (right) in leaded coloured glass.
+// Canvas textures, made once: slate courses, and an atlas of leaded glass: two lancets (medallions; lozenges), each a
+// quarter wide, and a rose window, half
 let _slateTex = null, _glassTex = null;
 function slateTexture() {
   if (_slateTex) return _slateTex;
-  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
   const x = c.getContext('2d');
-  x.fillStyle = '#2c2f35'; x.fillRect(0, 0, 256, 256);
-  for (let r = 0; r < 8; r++) {
-    for (let k = -1; k < 9; k++) {
-      const w = 32, sx = k * w + (r % 2) * 16, v = 46 + Math.floor(Math.random() * 26);
-      x.fillStyle = `rgb(${v},${v + 4},${v + 12})`;
-      x.fillRect(sx + 1, r * 32 + 1, w - 2, 30);
-      x.fillStyle = 'rgba(255,255,255,0.05)'; x.fillRect(sx + 1, r * 32 + 1, w - 2, 3);
-    }
+  x.fillStyle = '#1d2026'; x.fillRect(0, 0, 512, 512);
+  let sd = 7;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let r = 0; r < 16; r++) for (let k = -1; k < 16; k++) {
+    const sx = k * 32 + (r % 2) * 16, y = r * 32, v = 44 + Math.floor(rnd() * 30), t = rnd();
+    // mostly blue-grey, now and then a greener or a purpler one; a chipped foot, its shadow on the course below, a lit edge
+    x.fillStyle = t < 0.08 ? `rgb(${v - 2},${v + 8},${v + 6})` : t < 0.17 ? `rgb(${v + 7},${v},${v + 14})` : `rgb(${v},${v + 4},${v + 13})`;
+    const dip = Math.floor(rnd() * 3);
+    x.fillRect(sx + 1, y + 1, 30, 27 + dip);
+    x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(sx + 1, y + 1, 30, 4);
+    x.fillStyle = 'rgba(255,255,255,0.07)'; x.fillRect(sx + 1, y + 24 + dip, 30, 3);
+    x.fillStyle = `rgba(${t < 0.5 ? '0,0,0' : '255,255,255'},0.05)`; x.fillRect(sx + 4 + rnd() * 18, y + 5, 2 + rnd() * 6, 20);
   }
   _slateTex = new THREE.CanvasTexture(c);
   _slateTex.wrapS = _slateTex.wrapT = THREE.RepeatWrapping;
@@ -16200,87 +16433,117 @@ function slateTexture() {
 }
 function glassTexture() {
   if (_glassTex) return _glassTex;
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-  const x = c.getContext('2d');
-  x.clearRect(0, 0, 512, 256);
-  const glass = ['#1d3a8a', '#7a1424', '#1f5e4a', '#8a6a18', '#24306e', '#5a1f6a'];
-  const lancet = (cx, w, top, bottom) => {
-    x.beginPath();
-    x.moveTo(cx - w / 2, bottom); x.lineTo(cx - w / 2, top + w * 0.86);
-    x.arc(cx + w / 2, top + w * 0.86, w, Math.PI, Math.PI + 1.05, false);
-    x.arc(cx - w / 2, top + w * 0.86, w, -1.05, 0, false);
-    x.lineTo(cx + w / 2, bottom); x.closePath();
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const x = c.getContext('2d'), LEAD = '#0b0a0d', TAU = Math.PI * 2;
+  let sd = 11;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  // a pane's colour: its glass, a little lighter or darker than the next pane of the same
+  const G = { b: [34, 62, 168], n: [22, 36, 112], r: [186, 26, 40], g: [30, 130, 84], y: [246, 186, 52], v: [104, 44, 156], w: [236, 226, 196], o: [240, 120, 34], t: [34, 134, 158] };
+  const col = (k) => { const m = 0.78 + rnd() * 0.4, q = G[k]; return `rgb(${q.map(v => Math.min(255, Math.round(v * m))).join(',')})`; };
+  const pane = (k, path, lw) => { x.beginPath(); path(); x.closePath(); x.fillStyle = col(k); x.fill(); x.lineWidth = lw || 3; x.strokeStyle = LEAD; x.stroke(); };
+  x.fillStyle = LEAD; x.fillRect(0, 0, 1024, 512);
+  for (const [ox, kind] of [[0, 0], [256, 1]]) {
+    x.save(); x.beginPath(); x.rect(ox, 0, 256, 512); x.clip();
+    // the ground: diamond quarries, blue and violet
+    for (let j = -1; j < 24; j++) for (let i = -1; i < 9; i++) {
+      const px = ox + i * 32 + (j % 2 ? 16 : 0), py = j * 23;
+      pane((i * 5 + j * 3) % 7 === 0 ? 'r' : (i + j) % 3 === 0 ? 'v' : (i * 3 + j) % 4 === 0 ? 'b' : 'n', () => { x.moveTo(px, py); x.lineTo(px + 16, py + 23); x.lineTo(px, py + 46); x.lineTo(px - 16, py + 23); }, 2.5);
+    }
+    const cx = ox + 128;
+    if (kind === 0) {
+      // medallions one above the other: a gold ring, a red one, a flower of eight panes about a bright eye
+      for (const [cy, r] of [[438, 66], [298, 66], [160, 62], [58, 38]]) {
+        x.beginPath(); x.arc(cx, cy, r + 4, 0, TAU); x.fillStyle = LEAD; x.fill();
+        for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, b = (i + 1) / 16 * TAU; pane(i % 4 === 0 ? 'w' : 'y', () => { x.arc(cx, cy, r, a, b); x.arc(cx, cy, r * 0.84, b, a, true); }, 2); }
+        for (let i = 0; i < 8; i++) {
+          const a = i / 8 * TAU + 0.39, b = a + TAU / 8, m = (a + b) / 2;
+          pane(i % 2 ? 'r' : 'g', () => { x.arc(cx, cy, r * 0.82, a, b); x.lineTo(cx + Math.cos(b) * r * 0.3, cy + Math.sin(b) * r * 0.3); x.lineTo(cx + Math.cos(a) * r * 0.3, cy + Math.sin(a) * r * 0.3); });
+          pane(i % 2 ? 'y' : 'b', () => { x.ellipse(cx + Math.cos(m) * r * 0.52, cy + Math.sin(m) * r * 0.52, r * 0.22, r * 0.13, m, 0, TAU); }, 2);
+        }
+        pane('o', () => x.arc(cx, cy, r * 0.27, 0, TAU)); pane('w', () => x.arc(cx, cy, r * 0.12, 0, TAU), 2);
+      }
+      for (const cy of [368, 229, 106]) for (const s of [-1, 1]) pane('t', () => { x.moveTo(cx + s * 60, cy - 22); x.lineTo(cx + s * 84, cy); x.lineTo(cx + s * 60, cy + 22); x.lineTo(cx + s * 36, cy); });
+    } else {
+      // tall lozenges, nested
+      for (const cy of [440, 312, 184, 62]) for (const [s, k] of [[1, 'y'], [0.86, 'r'], [0.62, 'v'], [0.4, 'g'], [0.2, 'w']]) {
+        const w = 74 * s, h = 62 * s;
+        for (const [a, b] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) pane(k, () => { x.moveTo(cx, cy); x.lineTo(cx + a * w, cy); x.lineTo(cx, cy + b * h); }, 2.5);
+      }
+      for (const cy of [376, 248, 122]) for (const s of [-1, 1]) { pane('b', () => x.arc(cx + s * 58, cy, 24, 0, TAU)); pane('o', () => x.arc(cx + s * 58, cy, 11, 0, TAU)); }
+    }
+    // a beaded border
+    for (let j = 0; j < 22; j++) for (const s of [0, 1]) pane(j % 3 === 0 ? 'y' : j % 3 === 1 ? 'r' : 'b', () => x.rect(ox + s * 238, j * 24, 18, 24), 2.5);
+    for (let i = 0; i < 11; i++) pane(i % 2 ? 'y' : 'r', () => x.rect(ox + i * 24, 494, 24, 18), 2.5);
+    x.restore();
+  }
+  // the rose: a sunburst, fire at its heart, rays out through blue and violet to a ring of roundels
+  const rx = 768, ry = 256, ring = (k, n, r0, r1, off, lw) => {
+    for (let i = 0; i < n; i++) { const a = (i + (off || 0)) / n * TAU, b = a + TAU / n; pane(typeof k === 'string' ? k : k[i % k.length], () => { x.arc(rx, ry, r1, a, b); x.arc(rx, ry, r0, b, a, true); }, lw); }
   };
-  // lancet: stone surround, then glass in small panes, lead lines, a mullion
-  lancet(64, 120, 4, 254); x.fillStyle = '#8f877a'; x.fill();
-  lancet(64, 92, 20, 240); x.save(); x.clip();
-  for (let py = 0; py < 256; py += 14) for (let px = 0; px < 128; px += 14) {
-    x.fillStyle = glass[(px * 7 + py * 3 + ((px + py) % 5)) % glass.length]; x.fillRect(px, py, 14, 14);
+  ring(['n', 'v'], 24, 196, 254, 0); ring(['b', 'n', 'v', 'n'], 32, 92, 198, 0.5, 2.5);
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * TAU, w = i % 2 ? 0.075 : 0.105, r1 = i % 2 ? 176 : 194, ca = Math.cos(a), sa = Math.sin(a);
+    pane(['y', 'r', 'w', 'r', 'o', 'v', 'y', 't'][i % 8], () => { x.moveTo(rx + Math.cos(a - w * 1.7) * 84, ry + Math.sin(a - w * 1.7) * 84); x.lineTo(rx + Math.cos(a - w) * r1 * 0.8, ry + Math.sin(a - w) * r1 * 0.8); x.lineTo(rx + ca * r1, ry + sa * r1); x.lineTo(rx + Math.cos(a + w) * r1 * 0.8, ry + Math.sin(a + w) * r1 * 0.8); x.lineTo(rx + Math.cos(a + w * 1.7) * 84, ry + Math.sin(a + w * 1.7) * 84); });
   }
-  x.strokeStyle = '#141414'; x.lineWidth = 2;
-  for (let py = 0; py < 256; py += 14) { x.beginPath(); x.moveTo(0, py); x.lineTo(128, py + 6); x.stroke(); }
-  x.restore();
-  x.fillStyle = '#8f877a'; x.fillRect(60, 40, 8, 200);
-  lancet(64, 92, 20, 240); x.lineWidth = 4; x.strokeStyle = '#6d665a'; x.stroke();
-  // rose: concentric tracery, twelve petals
-  const rx = 384, ry = 128;
-  x.beginPath(); x.arc(rx, ry, 124, 0, Math.PI * 2); x.fillStyle = '#8f877a'; x.fill();
-  x.beginPath(); x.arc(rx, ry, 110, 0, Math.PI * 2); x.fillStyle = '#20307a'; x.fill();
-  for (let i = 0; i < 12; i++) {
-    const a = i / 12 * Math.PI * 2;
-    x.beginPath(); x.ellipse(rx + Math.cos(a) * 64, ry + Math.sin(a) * 64, 36, 15, a, 0, Math.PI * 2);
-    x.fillStyle = glass[i % glass.length]; x.fill();
-    x.lineWidth = 5; x.strokeStyle = '#8f877a'; x.stroke();
-  }
-  x.beginPath(); x.arc(rx, ry, 26, 0, Math.PI * 2); x.fillStyle = '#9a2030'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#8f877a'; x.stroke();
-  x.beginPath(); x.arc(rx, ry, 110, 0, Math.PI * 2); x.lineWidth = 6; x.stroke();
+  for (let i = 0; i < 16; i++) { const a = (i + 0.5) / 16 * TAU, px = rx + Math.cos(a) * 224, py = ry + Math.sin(a) * 224; pane(['r', 'b', 'g', 'b'][i % 4], () => x.arc(px, py, 25, 0, TAU)); pane('y', () => x.arc(px, py, 9, 0, TAU), 2); }
+  ring(['r', 'o'], 16, 58, 90, 0.5); ring(['y', 'o'], 8, 26, 58, 0); pane('w', () => x.arc(rx, ry, 25, 0, TAU));
   _glassTex = new THREE.CanvasTexture(c);
   _glassTex.anisotropy = 4;
   return _glassTex;
 }
-// Geometry accumulator: positions, normals, uvs (non-indexed), in worldRoot-local space
-function geoAcc() { return { p: [], n: [], u: [] }; }
-function accTri(A, a, b, c, uva, uvb, uvc) {
-  const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
-  const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-  A.p.push(...a, ...b, ...c); A.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz); A.u.push(...uva, ...uvb, ...uvc);
-  if (A.c) A.c.push(1, 1, 1, 1, 1, 1, 1, 1, 1);
+// A geometry being gathered: positions, normals, uvs (non-indexed), in worldRoot-local space, and with c the shade of each corner
+function geoAcc(shaded) { return shaded ? { p: [], n: [], u: [], c: [] } : { p: [], n: [], u: [] }; }
+// One triangle: its corners, their shades (stone) or uvs (slate and glass; none: the stone's)
+function accTri(A, a, b, c, ka, kb, kc) {
+  const e0 = b[0] - a[0], e1 = b[1] - a[1], e2 = b[2] - a[2], f0 = c[0] - a[0], f1 = c[1] - a[1], f2 = c[2] - a[2];
+  let nx = e1 * f2 - e2 * f1, ny = e2 * f0 - e0 * f2, nz = e0 * f1 - e1 * f0;
+  const l = Math.hypot(nx, ny, nz);
+  if (l < 1e-9) return;
+  nx /= l; ny /= l; nz /= l;
+  const P = A.p, N = A.n, U = A.u;
+  for (const v of [a, b, c]) { P.push(v[0], v[1], v[2]); N.push(nx, ny, nz); }
+  if (A.c) {
+    A.c.push(ka, kb, kc);
+    const T = STONE_TILE_W;
+    if (Math.abs(ny) > 0.5) U.push(a[0] / T, a[2] / T, b[0] / T, b[2] / T, c[0] / T, c[2] / T);
+    else { const i = Math.abs(nx) > 0.5 ? 2 : 0; U.push(a[i] / T, a[1] / LOBBY_H, b[i] / T, b[1] / LOBBY_H, c[i] / T, c[1] / LOBBY_H); }
+  } else U.push(ka[0], ka[1], kb[0], kb[1], kc[0], kc[1]);
 }
-// world-space stone UVs, like the walls' own (_uvSetsFor)
-function stoneUV(v, n) {
-  if (Math.abs(n.y) > 0.5) return [v.x / STONE_TILE_W, v.z / STONE_TILE_W];
-  if (Math.abs(n.x) > 0.5) return [v.z / STONE_TILE_W, v.y / LOBBY_H];
-  return [v.x / STONE_TILE_W, v.y / LOBBY_H];
-}
-// Append a three.js geometry (Box, Cone…) transformed by m, with uvFn(pos, normal) → [u, v]
-const _gaV = new THREE.Vector3(), _gaN = new THREE.Vector3(), _gaM3 = new THREE.Matrix3();
-function accGeometry(A, geo, m, uvFn) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  const P = g.attributes.position, N = g.attributes.normal;
-  _gaM3.getNormalMatrix(m);
-  for (let i = 0; i < P.count; i++) {
-    _gaV.fromBufferAttribute(P, i).applyMatrix4(m);
-    _gaN.fromBufferAttribute(N, i).applyMatrix3(_gaM3).normalize();
-    A.p.push(_gaV.x, _gaV.y, _gaV.z); A.n.push(_gaN.x, _gaN.y, _gaN.z);
-    A.u.push(...uvFn(_gaV, _gaN));
-    if (A.c) A.c.push(1, 1, 1);
+// Gathered parts (accumulators, or their typed copies) as one geometry. The normals and shades go in as bytes, four to a
+// corner; ix: the parts are quads, four corners each, split from the first to the third
+const _timber = [0.5, 0.29, 0.16], _iron = [0.17, 0.17, 0.2];   // (shades 2.x and 3.x)
+const accTyped = (A) => ({ p: new Float32Array(A.p), n: new Float32Array(A.n), u: new Float32Array(A.u), c: A.c ? new Float32Array(A.c) : null });
+function accToGeometry(parts, ix) {
+  let n = 0;
+  for (const A of parts) n += A.p.length / 3;
+  if (!n) return null;
+  const P = new Float32Array(n * 3), U = new Float32Array(n * 2), N = new Int8Array(n * 4), C = parts[0].c ? new Uint8Array(n * 4) : null;
+  let o = 0;
+  for (const A of parts) {
+    const m = A.p.length / 3;
+    P.set(A.p, o * 3); U.set(A.u, o * 2);
+    for (let i = 0; i < m; i++) {
+      const q = (o + i) * 4;
+      N[q] = A.n[i * 3] * 127; N[q + 1] = A.n[i * 3 + 1] * 127; N[q + 2] = A.n[i * 3 + 2] * 127;
+      if (C) {
+        const k = A.c[i], t = k < 2 ? null : k < 3 ? _timber : _iron, v = 255 * (t ? k % 1 : Math.min(1, k));
+        C[q] = t ? v * t[0] : v; C[q + 1] = t ? v * t[1] : v; C[q + 2] = t ? v * t[2] : v;
+      }
+    }
+    o += m;
   }
-  if (g !== geo) g.dispose();
-  geo.dispose();
-}
-function accToGeometry(A) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2));
-  if (A.c) g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(N, 4), 3, 0, true));
+  g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  if (C) g.setAttribute('color', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(C, 4), 3, 0, true));
+  if (ix) {
+    const q = n / 4, I = new (n > 65535 ? Uint32Array : Uint16Array)(q * 6);
+    for (let i = 0; i < q; i++) { const a = i * 4, b = i * 6; I[b] = a; I[b + 1] = a + 1; I[b + 2] = a + 2; I[b + 3] = a; I[b + 4] = a + 2; I[b + 5] = a + 3; }
+    g.setIndex(new THREE.BufferAttribute(I, 1));
+  }
   g.computeBoundingSphere();
   return g;
-}
-const _m4 = new THREE.Matrix4();
-function accBox(A, cx, cy, cz, sx, sy, sz, uvFn) {
-  accGeometry(A, new THREE.BoxGeometry(sx, sy, sz), _m4.makeTranslation(cx, cy, cz), uvFn || stoneUV);
 }
 function inAnyRoom(x, z) {
   for (const id of Object.keys(ROOMS)) {
@@ -16330,36 +16593,40 @@ function faceBreaches(f) {
 }
 // A sunlit skin over one outer face run, just proud of the wall, with the
 // breach's outer opening cut out exactly as the wall's own cut (back ring,
-// scale 0.9, turned 0.15 — see cutWallBreach), so the two line up.
-function accSkin(A, f) {
-  const lift = WALL_THICKNESS / 2 + 0.004;
+// scale 0.9, turned 0.15 — see cutWallBreach), so the two line up. shade(u, y):
+// how much light its corners and ledges leave it, the wall split finer about them.
+function accSkin(A, f, shade, posts) {
+  const lift = WALL_THICKNESS / 2 + 0.004, H = LOBBY_H;
   const P3 = (u, v) => f.alongX ? [u, v, f.at + f.sgn * lift] : [f.at + f.sgn * lift, v, u];
-  const out = [f.alongX ? 0 : f.sgn, 0, f.alongX ? f.sgn : 0];
-  const tri = (a, b, c) => {
-    const pa = P3(a[0], a[1]), pb = P3(b[0], b[1]), pc = P3(c[0], c[1]);
-    // wind toward the outside
-    const e1 = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]], e2 = [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]];
-    const cx = e1[1] * e2[2] - e1[2] * e2[1], cz = e1[0] * e2[1] - e1[1] * e2[0];
-    const ok = (f.alongX ? cz * f.sgn : cx * f.sgn) >= 0;
-    const uvs = [a, b, c].map(q => stoneUV(f.alongX ? { x: q[0], y: q[1], z: 0 } : { x: 0, y: q[1], z: q[0] }, { x: out[0], y: 0, z: out[2] }));
-    if (ok) accTri(A, pa, pb, pc, uvs[0], uvs[1], uvs[2]); else accTri(A, pa, pc, pb, uvs[0], uvs[2], uvs[1]);
+  const flip = (f.alongX ? f.sgn : -f.sgn) < 0;
+  const tri = (a, b, c) => {                      // wound toward the outside, whichever way it's given
+    if (((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) !== flip) { const t = b; b = c; c = t; }
+    accTri(A, P3(a[0], a[1]), P3(b[0], b[1]), P3(c[0], c[1]), shade(a[0], a[1]), shade(b[0], b[1]), shade(c[0], c[1]));
   };
-  const H = LOBBY_H;
-  // split the run between breaches so each piece holds at most one
+  const stops = [];
+  for (const p of posts) stops.push(p - 1, p - 0.55, p - 0.34, p + 0.34, p + 0.55, p + 1);
+  for (const e of [f.u0, f.u1]) stops.push(e - 0.85, e - 0.36, e + 0.36, e + 0.85);
+  const grid = (u0, u1, y0, y1) => {
+    const us = [u0, ...stops.filter(u => u > u0 + 0.02 && u < u1 - 0.02).sort((a, b) => a - b), u1], ys = [y0, ...[0.5, 3.2, 5.3, 5.8, 6.05].filter(y => y > y0 + 0.02 && y < y1 - 0.02), y1];
+    for (let i = 0; i + 1 < us.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
+      tri([us[i], ys[j]], [us[i + 1], ys[j]], [us[i + 1], ys[j + 1]]); tri([us[i], ys[j]], [us[i + 1], ys[j + 1]], [us[i], ys[j + 1]]);
+    }
+  };
+  // a piece about each breach, the plain wall between and over them
   const bs = faceBreaches(f).filter(b => b.u > f.u0 - b.R && b.u < f.u1 + b.R).sort((a, b) => a.u - b.u);
-  const cuts = [f.u0];
-  for (let i = 0; i + 1 < bs.length; i++) cuts.push((bs[i].u + bs[i + 1].u) / 2);
-  cuts.push(f.u1);
-  for (let k = 0; k + 1 < cuts.length; k++) {
-    const ua = cuts[k], ub = cuts[k + 1], b = bs[k];
-    if (!b) { tri([ua, 0], [ub, 0], [ub, H]); tri([ua, 0], [ub, H], [ua, H]); continue; }
-    const h = b.hole, R = h.radius, seed = h.mesh.material.uniforms.uSeed.value;
+  let from = f.u0;
+  for (let k = 0; k < bs.length; k++) {
+    const b = bs[k], h = b.hole, R = h.radius, seed = h.mesh.material.uniforms.uSeed.value;
+    const ua = Math.max(from, b.u - R * 1.7), ub = Math.min(k + 1 < bs.length ? (b.u + bs[k + 1].u) / 2 : f.u1, b.u + R * 1.7), top = Math.min(H, Math.max(3.2, h.center.y + R * 1.5));
+    if (ua > from + 0.01) grid(from, ua, 0, H);
+    if (top < H - 0.05) grid(ua, ub, top, H);
+    from = ub;
     const vT = _arsV1.set(1, 0, 0).applyQuaternion(h.mesh.quaternion), vB = _arsV2.set(0, 1, 0).applyQuaternion(h.mesh.quaternion);
     const tu = f.alongX ? vT.x : vT.z, tv = vT.y, bu = f.alongX ? vB.x : vB.z, bv = vB.y;
-    const cu = b.u, cv = h.center.y;
+    const cu = b.u, cv = h.center.y, Ht = top < H - 0.05 ? top : H;
     const ang = [];
     for (let i = 0; i < 48; i++) ang.push(i / 48 * Math.PI * 2);
-    for (const [U, V] of [[ub - cu, H - cv], [ua - cu, H - cv], [ua - cu, -cv], [ub - cu, -cv]]) {
+    for (const [U, V] of [[ub - cu, Ht - cv], [ua - cu, Ht - cv], [ua - cu, -cv], [ub - cu, -cv]]) {
       ang.push(((Math.atan2(U * bu + V * bv, U * tu + V * tv) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI));
     }
     ang.sort((a, c) => a - c);
@@ -16368,7 +16635,7 @@ function accSkin(A, f) {
       const du = tu * Math.cos(th) + bu * Math.sin(th), dv = tv * Math.cos(th) + bv * Math.sin(th);
       let t = Infinity;
       if (du > 1e-6) t = Math.min(t, (ub - cu) / du); else if (du < -1e-6) t = Math.min(t, (ua - cu) / du);
-      if (dv > 1e-6) t = Math.min(t, (H - cv) / dv); else if (dv < -1e-6) t = Math.min(t, (0 - cv) / dv);
+      if (dv > 1e-6) t = Math.min(t, (Ht - cv) / dv); else if (dv < -1e-6) t = Math.min(t, (0 - cv) / dv);
       const r = Math.min(R * 0.9 * holeEdge(seed, th + 0.15), t - 0.002);
       inner.push([cu + du * r, cv + dv * r]); outer.push([cu + du * t, cv + dv * t]);
     }
@@ -16377,72 +16644,166 @@ function accSkin(A, f) {
       tri(inner[i], inner[j], outer[j]); tri(inner[i], outer[j], outer[i]);
     }
   }
+  if (f.u1 > from + 0.01) grid(from, f.u1, 0, H);
 }
 function nearBreach(f, u, pad) {
   for (const b of faceBreaches(f)) if (Math.abs(u - b.u) < b.R * 1.35 + pad) return true;
   return false;
 }
-// A pitched slate roof over a room: ridge along x (lobby) or z, gables of stone
-function accRoof(R, S, W, room, ridgeAlongX, pitchDeg, gableWins) {
-  const t = WALL_THICKNESS / 2, H = LOBBY_H;
-  const x0 = room.cx - room.w / 2 - t, x1 = room.cx + room.w / 2 + t;
-  const z0 = room.cz - room.d / 2 - t, z1 = room.cz + room.d / 2 + t;
-  const half = ridgeAlongX ? (z1 - z0) / 2 : (x1 - x0) / 2;
-  const rise = half * Math.tan(pitchDeg * Math.PI / 180), top = H + rise;
-  const ov = 0.25;
-  const uvR = (v, n) => ridgeAlongX ? [v.x, v.y * 1.4] : [v.z, v.y * 1.4];
-  if (ridgeAlongX) {
-    const zc = (z0 + z1) / 2;
-    const q = (a, b, c, d) => { accTri(R, a, b, c, uvR({ x: a[0], y: a[1] }), uvR({ x: b[0], y: b[1] }), uvR({ x: c[0], y: c[1] })); accTri(R, a, c, d, uvR({ x: a[0], y: a[1] }), uvR({ x: c[0], y: c[1] }), uvR({ x: d[0], y: d[1] })); };
-    q([x1 + ov, H - 0.05, z0 - ov * 0.3], [x0 - ov, H - 0.05, z0 - ov * 0.3], [x0 - ov, top, zc], [x1 + ov, top, zc]);
-    q([x0 - ov, H - 0.05, z1 + ov * 0.3], [x1 + ov, H - 0.05, z1 + ov * 0.3], [x1 + ov, top, zc], [x0 - ov, top, zc]);
-    for (const [gx, sg] of [[x0, -1], [x1, 1]]) {
-      const a = [gx, H, z1], b = [gx, H, z0], c = [gx, top, zc];
-      if (sg > 0) accTri(S, b, a, c, stoneUV({ x: gx, y: H, z: z0 }, { x: 1 }), stoneUV({ x: gx, y: H, z: z1 }, { x: 1 }), stoneUV({ x: gx, y: top, z: zc }, { x: 1 }));
-      else accTri(S, a, b, c, stoneUV({ x: gx, y: H, z: z1 }, { x: 1 }), stoneUV({ x: gx, y: H, z: z0 }, { x: 1 }), stoneUV({ x: gx, y: top, z: zc }, { x: 1 }));
-      if (gableWins) accWindow(W, false, gx + sg * 0.012, H + rise * 0.42, zc, 'rose', Math.min(3.4, rise * 0.62), sg);
+/* ── The mason's tools ──
+   Work on an outer face in its own measure: u along it, y up, o out from its surface. A is what it's gathered into; k the
+   stone's shade (1 dressed and in the light, less in the hollows; 2.x is timber, 3.x iron, x its shade). */
+function facePen(f) {
+  const X = f.alongX, s = f.sgn, o0 = f.at + s * WALL_THICKNESS / 2, flip = (X ? s : -s) < 0;
+  const W = (q) => X ? [q[0], q[1], o0 + s * q[2]] : [o0 + s * q[2], q[1], q[0]];
+  const tri = (A, a, b, c, ka, kb, kc) => {
+    if (kb === undefined) kb = kc = ka;
+    if (flip) accTri(A, W(a), W(c), W(b), ka, kc, kb); else accTri(A, W(a), W(b), W(c), ka, kb, kc);
+  };
+  const quad = (A, a, b, c, d, ka, kb, kc, kd) => {
+    if (kb === undefined) kb = kc = kd = ka;
+    tri(A, a, b, c, ka, kb, kc); tri(A, a, c, d, ka, kc, kd);
+  };
+  // a moulding run along the wall: prof its section, foot to top, [y, o]; an underside lies in its own shade
+  const extr = (A, u0, u1, prof, k, ends) => {
+    for (let i = 0; i + 1 < prof.length; i++) {
+      const [y0, a] = prof[i], [y1, b] = prof[i + 1], kk = b > a + 0.01 ? k * 0.6 : k;
+      quad(A, [u0, y0, a], [u1, y0, a], [u1, y1, b], [u0, y1, b], kk);
+      if (ends === false || y1 <= y0) continue;
+      quad(A, [u1, y0, a], [u1, y0, 0], [u1, y1, 0], [u1, y1, b], k * 0.9);
+      quad(A, [u0, y0, 0], [u0, y0, a], [u0, y1, b], [u0, y1, 0], k * 0.9);
     }
-  } else {
-    const xc = (x0 + x1) / 2;
-    const q = (a, b, c, d) => { accTri(R, a, b, c, uvR({ z: a[2], y: a[1] }), uvR({ z: b[2], y: b[1] }), uvR({ z: c[2], y: c[1] })); accTri(R, a, c, d, uvR({ z: a[2], y: a[1] }), uvR({ z: c[2], y: c[1] }), uvR({ z: d[2], y: d[1] })); };
-    q([x0 - ov * 0.3, H - 0.05, z0 - ov], [x0 - ov * 0.3, H - 0.05, z1 + ov], [xc, top, z1 + ov], [xc, top, z0 - ov]);
-    q([x1 + ov * 0.3, H - 0.05, z1 + ov], [x1 + ov * 0.3, H - 0.05, z0 - ov], [xc, top, z0 - ov], [xc, top, z1 + ov]);
-    for (const [gz, sg] of [[z0, -1], [z1, 1]]) {
-      const a = [x0, H, gz], b = [x1, H, gz], c = [xc, top, gz];
-      if (sg > 0) accTri(S, a, b, c, stoneUV({ x: x0, y: H, z: gz }, { z: 1 }), stoneUV({ x: x1, y: H, z: gz }, { z: 1 }), stoneUV({ x: xc, y: top, z: gz }, { z: 1 }));
-      else accTri(S, b, a, c, stoneUV({ x: x1, y: H, z: gz }, { z: 1 }), stoneUV({ x: x0, y: H, z: gz }, { z: 1 }), stoneUV({ x: xc, y: top, z: gz }, { z: 1 }));
-      if (gableWins && !inAnyRoom(xc, gz + sg * 0.6)) accWindow(W, true, xc, H + rise * 0.36, gz + sg * 0.012, gableWins, Math.min(gableWins === 'rose' ? 3.2 : 2.6, rise * 0.6), sg);
+  };
+  // a tapering block standing out of the wall: half width, height at its root (y0, a) and its end (y1, b)
+  const frus = (A, u, y0, a, w0, h0, y1, b, w1, h1, k) => {
+    const L0 = [u - w0, y0 - h0, a], R0 = [u + w0, y0 - h0, a], L1 = [u - w0, y0 + h0, a], R1 = [u + w0, y0 + h0, a];
+    const l0 = [u - w1, y1 - h1, b], r0 = [u + w1, y1 - h1, b], l1 = [u - w1, y1 + h1, b], r1 = [u + w1, y1 + h1, b];
+    quad(A, l0, r0, r1, l1, k); quad(A, r0, R0, R1, r1, k * 0.92); quad(A, L0, l0, l1, L1, k * 0.92);
+    quad(A, l1, r1, R1, L1, k); quad(A, L0, R0, r0, l0, k * 0.6);
+  };
+  const box = (A, u0, u1, y0, y1, a, b, k) => frus(A, (u0 + u1) / 2, (y0 + y1) / 2, a, (u1 - u0) / 2, (y1 - y0) / 2, (y0 + y1) / 2, b, (u1 - u0) / 2, (y1 - y0) / 2, k);
+  // a section swept along a path: at(s, d) is the path's s-th point moved d outward; prof: [d, o, shade of the part after it]
+  const sweep = (A, at, n, prof, k) => {
+    for (let s = 0; s < n; s++) for (let i = 0; i + 1 < prof.length; i++) {
+      const p = prof[i], q = prof[i + 1], a = at(s, p[0]), b = at(s + 1, p[0]), c = at(s + 1, q[0]), d = at(s, q[0]);
+      quad(A, [a[0], a[1], p[1]], [b[0], b[1], p[1]], [c[0], c[1], q[1]], [d[0], d[1], q[1]], (p[2] || 1) * k);
     }
-  }
-  return top;
+  };
+  // a pointed arch over an opening w wide, h high from yb: up the left jamb, over, and down the right
+  const archAt = (cu, yb, w, h, n) => (s, d) => {
+    const ys = yb + h - w * 0.866, R = w + d;
+    if (s === 0) return [cu - w / 2 - d, yb];
+    if (s === 2 * n + 2) return [cu + w / 2 + d, yb];
+    const j = s - 1, m = j <= n ? j : 2 * n - j, th = m / n * Math.acos(w / 2 / R), x = R * Math.cos(th) - w / 2;
+    return [cu + (j <= n ? -x : x), ys + R * Math.sin(th)];
+  };
+  const arch = (A, cu, yb, w, h, prof, k, n) => sweep(A, archAt(cu, yb, w, h, n || 5), 2 * (n || 5) + 2, prof, k);
+  const ringAt = (cu, cy, r, n) => (s, d) => { const a = -s / n * Math.PI * 2; return [cu + (r + d) * Math.cos(a), cy + (r + d) * Math.sin(a)]; };
+  const ring = (A, cu, cy, r, prof, k, n) => sweep(A, ringAt(cu, cy, r, n || 24), n || 24, prof, k);
+  // a bar of stone from p to q, w wide, standing from a out to b
+  const barProf = (w, a, b) => [[-w / 2, a, 0.7], [-w / 2, b, 1], [w / 2, b, 0.7], [w / 2, a]];
+  const bar = (A, p, q, w, a, b, k) => {
+    const tx = q[0] - p[0], ty = q[1] - p[1], l = Math.hypot(tx, ty) || 1;
+    sweep(A, (s, d) => { const e = s ? q : p; return [e[0] - ty / l * d, e[1] + tx / l * d]; }, 1, barProf(w, a, b), k);
+  };
+  // a flat piece from its middle: pts round it, clockwise seen from outside
+  const fan = (A, m, pts, o, k) => {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i + 1], b = pts[i];
+      if (typeof k === 'function') tri(A, [m[0], m[1], o], [a[0], a[1], o], [b[0], b[1], o], k(m), k(a), k(b));
+      else tri(A, [m[0], m[1], o], [a[0], a[1], o], [b[0], b[1], o], k);
+    }
+  };
+  const pathPts = (at, n, d) => { const r = []; for (let s = 0; s <= n; s++) r.push(at(s, d)); return r; };
+  const disc = (A, cu, cy, r, o, k, n) => fan(A, [cu, cy], pathPts(ringAt(cu, cy, r, n || 10), n || 10, 0), o, k);
+  // a little gable: its front, and its roof running back
+  const gablet = (A, u, y, o, w, h, dp, k) => {
+    tri(A, [u - w / 2, y, o], [u + w / 2, y, o], [u, y + h, o], k);
+    quad(A, [u - w / 2, y, o - dp], [u - w / 2, y, o], [u, y + h, o], [u, y + h, o - dp], k * 0.8);
+    quad(A, [u + w / 2, y, o], [u + w / 2, y, o - dp], [u, y + h, o - dp], [u, y + h, o], k * 0.8);
+  };
+  // a traceried lancet: leaded glass deep in a moulded frame, on a sill, two lights and an eye over them
+  const lancet = (S, D, G, cu, yb, w, h, kind) => {
+    const n = 5, at = archAt(cu, yb, w, h, n), ys = yb + h - w * 0.866, W1 = w + 0.06, m = Math.min(1, w);
+    fan(G, [cu, yb + h * 0.45], pathPts(at, 2 * n + 2, 0.03).concat([at(0, 0.03)]), 0.02, (q) => [(kind ? 0.25 : 0) + ((q[0] - cu) / W1 + 0.5) * 0.25, Math.min(1, Math.max(0, (q[1] - yb) / (h + 0.03)))]);
+    arch(S, cu, yb, w, h, [[0, 0.02, 0.42], [0.05 * m, 0.13, 0.95], [0.09 * m, 0.08, 0.5], [0.14 * m, 0.19, 1], [0.21 * m, 0.19, 0.88], [0.24 * m, 0]], 1, n);
+    extr(S, cu - w / 2 - 0.26 * m, cu + w / 2 + 0.26 * m, [[yb - 0.2 * m, 0], [yb - 0.13 * m, 0.17], [yb - 0.04, 0.21], [yb + 0.04, 0.02]], 1);
+    if (w < 0.6) return;
+    const t = 0.055 + 0.02 * w;
+    for (const sd of [-1, 1]) arch(D, cu + sd * w / 4, yb, w / 2, ys - yb + w * 0.433, barProf(t, 0.02, 0.1), 0.95, 3);   // (their inner jambs are the mullion)
+    ring(D, cu, ys + w * 0.55, w * 0.13, barProf(t * 0.8, 0.02, 0.1), 0.95, 8);
+  };
+  // a rose window
+  const rose = (S, D, G, cu, cy, r, plain) => {
+    fan(G, [cu, cy], pathPts(ringAt(cu, cy, r + 0.02, 24), 24, 0), 0.02, (q) => [0.75 + 0.246 * (q[0] - cu) / r, 0.5 + 0.492 * (q[1] - cy) / r]);
+    const m = Math.min(1, 0.4 + r * 0.35);
+    ring(S, cu, cy, r, [[0, 0.02, 0.42], [0.06 * m, 0.16, 0.95], [0.12 * m, 0.09, 0.5], [0.2 * m, 0.25, 1], [0.32 * m, 0.25, 0.88], [0.36 * m, 0]], 1, r > 1 ? 28 : 16);
+    if (plain) return;
+    const t = 0.035 * r;
+    ring(D, cu, cy, r * 0.35, barProf(t, 0.02, 0.12), 0.95, 16);
+    for (let i = 0; i < 16; i++) {
+      const a = (i + 0.5) / 16 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      bar(D, [cu + ca * r * 0.35, cy + sa * r * 0.35], [cu + ca * r * 0.77, cy + sa * r * 0.77], t, 0.02, 0.11, 0.95);
+      ring(D, cu + ca * r * 0.875, cy + sa * r * 0.875, r * 0.1, [[-t / 2, 0.1], [t / 2, 0.1]], 0.95, 8);
+    }
+  };
+  return { W, tri, quad, extr, frus, box, arch, archAt, ring, bar, fan, pathPts, disc, gablet, lancet, rose };
 }
-// A window quad from the atlas: 'lancet' (w × 2.2w) or 'rose' (size × size), facing sg along its axis
-function accWindow(W, alongX, x, y, z, kind, size, sg) {
-  const w = kind === 'rose' ? size : size * 0.45, h = kind === 'rose' ? size : size;
-  const u0 = kind === 'rose' ? 0.5 : 0, u1 = kind === 'rose' ? 1 : 0.25;
-  const P = (du, dv) => alongX ? [x + du, y + dv, z] : [x, y + dv, z + du];
-  const a = P(-w / 2, -h / 2), b = P(w / 2, -h / 2), c = P(w / 2, h / 2), d = P(-w / 2, h / 2);
-  const flip = alongX ? sg < 0 : sg > 0;          // face outward
-  const ua = flip ? u1 : u0, ub = flip ? u0 : u1;
-  if (!flip) { accTri(W, a, b, c, [ua, 0], [ub, 0], [ub, 1]); accTri(W, a, c, d, [ua, 0], [ub, 1], [ua, 1]); }
-  else { accTri(W, b, a, d, [ub, 0], [ua, 0], [ua, 1]); accTri(W, b, d, c, [ub, 0], [ua, 1], [ub, 1]); }
+// ... and in the round: a tapering shaft of n sides, a leaf or a knob of stone, a pinnacle with its crockets, a cross
+function accFrus(A, x, z, y0, y1, r0, r1, n, rot, k, uv) {
+  for (let i = 0; i < n; i++) {
+    const a = rot + i / n * Math.PI * 2, b = rot + (i + 1) / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+    const p = [x + r0 * cb, y0, z + r0 * sb], q = [x + r0 * ca, y0, z + r0 * sa], r = [x + r1 * ca, y1, z + r1 * sa], s = [x + r1 * cb, y1, z + r1 * sb];
+    if (uv) { const f = (v, j) => [(i + j) / n * uv, v * 0.7]; accTri(A, p, q, r, f(y0, 1), f(y0, 0), f(y1, 0)); accTri(A, p, r, s, f(y0, 1), f(y1, 0), f(y1, 1)); }
+    else { accTri(A, p, q, r, k, k, k); accTri(A, p, r, s, k, k, k); }
+  }
+}
+function accGem(A, x, y, z, r, h, k) { accFrus(A, x, z, y - h, y, 0, r, 4, 0, k * 0.75); accFrus(A, x, z, y, y + h, r, 0, 4, 0, k); }
+const SQ = Math.SQRT1_2 * 2;
+function accPinnacle(D, x, z, y0, s) {
+  const Q = Math.PI / 4;
+  accFrus(D, x, z, y0, y0 + 0.5 * s, 0.17 * s * SQ, 0.17 * s * SQ, 4, Q, 0.94);
+  accFrus(D, x, z, y0 + 0.44 * s, y0 + 0.5 * s, 0.17 * s * SQ, 0.22 * s * SQ, 4, Q, 0.7);
+  accFrus(D, x, z, y0 + 0.5 * s, y0 + 0.6 * s, 0.22 * s * SQ, 0.17 * s * SQ, 4, Q, 1);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {                 // a gablet to each side
+    const o = 0.205 * s, w = 0.16 * s, a = y0 + 0.56 * s, b = y0 + 1.0 * s, L = [x + dx * o - dz * w, a, z + dz * o + dx * w], R = [x + dx * o + dz * w, a, z + dz * o - dx * w], T = [x + dx * o, b, z + dz * o], I = [x, b, z];
+    accTri(D, L, R, T, 0.9, 0.9, 1); accTri(D, R, [x + dz * w, a, z - dx * w], I, 0.8, 0.8, 0.8); accTri(D, R, I, T, 0.8, 0.8, 1); accTri(D, [x - dz * w, a, z + dx * w], L, T, 0.8, 0.8, 1); accTri(D, [x - dz * w, a, z + dx * w], T, I, 0.8, 1, 0.8);
+  }
+  accFrus(D, x, z, y0 + 0.6 * s, y0 + 2.1 * s, 0.18 * s * SQ, 0.03 * s, 4, Q, 1);
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+    const t = 0.24 + j * 0.2, r = 0.18 * s * SQ * (1 - t) + 0.05 * s, a = Q + i * Math.PI / 2;
+    accGem(D, x + r * Math.cos(a), y0 + (0.6 + 1.5 * t) * s, z + r * Math.sin(a), 0.055 * s, 0.06 * s, 1);
+  }
+  accGem(D, x, y0 + 2.12 * s, z, 0.1 * s, 0.07 * s, 1); accGem(D, x, y0 + 2.26 * s, z, 0.045 * s, 0.09 * s, 1);
+}
+function accCross(D, x, y, z, s, alongX) {
+  const b = (hx, y0, y1, hz) => {
+    const p = [[x - hx, z + hz], [x + hx, z + hz], [x + hx, z - hz], [x - hx, z - hz]];
+    for (let i = 0; i < 4; i++) { const a = p[i], c = p[(i + 1) % 4]; accTri(D, [a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], 1, 1, 1); accTri(D, [a[0], y0, a[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], 1, 1, 1); }
+    accTri(D, [p[0][0], y1, p[0][1]], [p[1][0], y1, p[1][1]], [p[2][0], y1, p[2][1]], 1, 1, 1); accTri(D, [p[0][0], y1, p[0][1]], [p[2][0], y1, p[2][1]], [p[3][0], y1, p[3][1]], 1, 1, 1);
+  };
+  const t = 0.06 * s, l = 0.34 * s;
+  accGem(D, x, y + 0.06 * s, z, 0.14 * s, 0.12 * s, 1);
+  b(t, y, y + 1.1 * s, t);
+  if (alongX) b(l, y + 0.66 * s, y + 0.78 * s, t); else b(t, y + 0.66 * s, y + 0.78 * s, l);
 }
 /* ── The skull: the south end of the cathedral, over the older-work hall ──
-   A great stone skull in blocks (0.4 m voxels) facing the south: rose windows
-   deep in its eye sockets, a nose cavity, cheekbones, a row of teeth at the
-   ground, and a slate-capped cranium latticed with stone diamonds, a stepped
-   spire on its crown. Shaped by a distance field over the older-work hall
-   (whose walls it encloses, with the hall's interior left hollow), sampled
-   once into a grid — a few layers at a time from the launcher's pick-up, so
-   the first breach doesn't wait on it. The grid is also what the visitor
-   bumps into outside and what a rocket strikes; a breach in a wall under the
-   skull bores a tunnel through it. */
-const SK_VS = 0.4;                                     // voxel size
-const SK_X0 = -8.4, SK_Y0 = 0, SK_Z0 = 3.6;            // grid origin (local)
-const SK_NX = 42, SK_NY = 42, SK_NZ = 46;
-const SK_SPIRE_Z = 15.4;                               // the spire stands at the front of the crown
-const SK_CR = [0, 6.3, 10.6], SK_CRR = [6.9, 8.2, 6.4]; // the cranium's dome over the hall
-const _skull = { grid: null, cav: null, layer: 0, timer: 0, ground: null, solid: null };
+   A great stone skull in quarter-metre blocks facing the south, after the owner's picture: rose windows deep in its eye
+   sockets, the nose, cheekbones arching back to the temples, two rows of teeth over a jaw that stands on the sand; a crown
+   of slate that sweeps up into a tall spire like a witch's hat, a gable at the foot of it over the brow, and straps of
+   slate down its sides between panels of stone, a lancet in each. Shaped by a distance field over the older-work hall
+   (whose walls it encloses, with the hall's interior left hollow), sampled once into a grid — a few layers at a time from
+   the launcher's pick-up, so the first breach doesn't wait on it. The grid is also what the visitor bumps into outside and
+   what a rocket strikes; a breach in a wall under the skull bores a tunnel through it. */
+const SK_VS = 0.25;                                    // voxel size
+const SK_X0 = -8.5, SK_Y0 = 0, SK_Z0 = 3.5;            // grid origin (local)
+const SK_NX = 68, SK_NY = 116, SK_NZ = 76;             // (each a multiple of four: skullSampleLayers' coarse blocks)
+const SK_SPIRE_Z = 15.6, SK_TIP = 28;                  // the spire stands over the forehead
+const SK_EYE = [2.95, 9.0, 18.54];                      // the rose windows, deep in the sockets
+const SK_CR = [0, 8.9, 12.6], SK_CRR = [7.1, 6.7, 8.3];   // the cranium
+// the lancets between the slate straps down each side of the cranium: y, z, and the face of the stone each is set in
+const SK_SIDE = [[9.6, 14.3, 6.75], [8.5, 11.0, 7.0], [8.9, 8.2, 6.25]];
+const _skull = { grid: null, cav: null, layer: 0, timer: 0, ground: null, solid: null, slices: [], spire: { base: 14.5, tip: SK_TIP + 1.2 } };
 function _sdEll(x, y, z, c, r) {
   const px = (x - c[0]) / r[0], py = (y - c[1]) / r[1], pz = (z - c[2]) / r[2];
   const k0 = Math.hypot(px, py, pz), k1 = Math.hypot(px / r[0], py / r[1], pz / r[2]);
@@ -16453,51 +16814,85 @@ function _sdBox(x, y, z, cx, cy, cz, bx, by, bz, rad) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - (rad || 0);
 }
 function _smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
-// The carved-out hollows (negative inside): the eye sockets, round and deep
-// and dropping a little at their outer corners; the nose, an upturned heart;
-// the mouth behind the teeth; and the hollow under each cheekbone
+// How far (x, z) stands outside the curve of the jaw: an ellipse in plan, a across and b forward of z = c
+function _jaw(x, z, a, b, c) {
+  const u = x / a, v = (z - c) / b, k = Math.hypot(u, v);
+  return k > 1e-6 ? k * (k - 1) / Math.hypot(u / a, v / b) : -Math.min(a, b);
+}
+function spireR(y) { const t = Math.min(1, Math.max(0, (y - 12) / (SK_TIP - 12))); return 0.16 + 4.6 * Math.pow(1 - t, 1.5); }
+function gableW(y) { return (17.4 - y) * 0.5; }
+// The carved-out hollows (negative inside)
 function skullHollow(x, y, z) {
   const ax = Math.abs(x);
-  let d = _sdEll(ax, y - 0.12 * (ax - 2.9), z, [2.95, 8.7, 20.6], [2.15, 1.95, 2.7]);
-  d = Math.min(d, _sdEll(ax, y, z, [0.55, 5.5, 20.6], [0.8, 1.2, 1.9]), _sdEll(x, y, z, [0, 6.5, 20.6], [0.5, 1.1, 1.8]));
-  d = Math.min(d, _sdBox(x, y, z, 0, 1.2, 18.9, 3.3, 1.2, 1.0));
-  return Math.min(d, _sdEll(ax, y, z, [4.7, 3.1, 18.9], [0.95, 1.7, 2.3]));
+  // the eye sockets: round, a little flat over the top, dropping at their outer corners, narrowing back to the windows
+  const k = Math.min(1, Math.max(0, (z - 18.4) / 2.0)), ex = ax - 2.95, ey = y - 9.0 + 0.25 * k + 0.12 * ex;
+  let d = Math.max(Math.hypot(ex / 1.06, ey * (ey > 0 ? 1.1 : 1)) - (1.55 + 0.55 * k * k), 18.4 - z);
+  // the nose, an upturned heart
+  d = Math.min(d, _sdEll(ax, y, z, [0.6, 5.7, 21.2], [0.75, 0.9, 2.8]), _sdEll(x, y, z, [0, 6.8, 21.0], [0.7, 1.7, 2.4]));
+  // the hollow behind the teeth and under the cheekbone
+  return Math.min(d, Math.max(_sdEll(ax, y, z, [5.5, 3.6, 18.2], [1.75, 2.0, 2.0]), 1.5 - y));
 }
-// The skull before its hollows. A rounded cranium stands over the front of the
-// hall and out past its south wall, running back into a lower dome over the
-// rest (both from the wall tops up, except in front, where the face comes down
-// to the sand). The face: a heavy brow ridge arched over each socket, the
-// cheekbones and their arches back to the temples, the bridge of the nose, the
-// upper jaw narrowing to the teeth, and a gable under the spire.
 function skullBase(x, y, z) {
   const ax = Math.abs(x);
-  const cut = 5.6 - y - Math.max(0, z - 14.6) * 5;
-  let d = Math.max(_sdEll(x, y, z, [0, 9.2, 13.4], [7.4, 6.6, 7.2]), cut);
-  d = _smin(d, Math.max(_sdEll(x, y, z, SK_CR, SK_CRR), 6.1 - y), 1.5);
-  if (z < 13.5 && d > 2) return d;
-  d = _smin(d, _sdBox(x, y, z, 0, 3.3, 16.4, 5.6, 3.3, 1.2, 0.7), 1.2);                                   // the back of the face, on the south wall
-  d = _smin(d, Math.hypot(Math.max(ax - 4.7, 0), y - (11.0 - 0.07 * Math.min(ax, 4.7) * Math.min(ax, 4.7) * 0.35), z - 20.0) - 1.05, 0.9);   // brow ridge
-  d = _smin(d, _sdEll(ax, y, z, [5.2, 6.3, 18.6], [1.75, 1.45, 1.9]), 0.9);                               // cheekbones
-  const tz = Math.min(1, Math.max(0, (18.2 - z) / 4.4));
-  d = _smin(d, Math.hypot(ax - (5.9 + 0.9 * tz), y - (6.5 + 0.4 * tz), z - (18.2 - 4.4 * tz)) - 0.8, 0.8);  // …and their arches to the temples
-  d = _smin(d, _sdBox(x, y, z, 0, 7.6, 19.6, 0.7, 2.0, 1.0, 0.5), 0.9);                                    // bridge of the nose
-  d = _smin(d, _sdBox(x, y, z, 0, 4.4, 18.6, 2.5, 2.1, 1.5, 0.8), 1.0);                                    // the middle of the face
-  d = _smin(d, _sdBox(x, y, z, 0, 2.9, 18.9, 3.1, 0.55, 1.1, 0.45), 0.5);                                  // upper jaw, over the teeth
-  // the gable: a stepped stone front under the spire
-  const gy = y - 11.8;
-  if (gy > -1 && gy < 5.6 && z > 16.2) d = Math.min(d, Math.max(ax - Math.max(0, 3.2 - gy * 0.6), Math.abs(z - 17.6) - 0.55, -gy - 0.6));
+  // the cranium, from the wall tops up; in front it runs down into the face
+  let d = Math.max(_sdEll(x, y, z, SK_CR, SK_CRR), 6.0 - y - Math.max(0, z - 15.2) * 4);
+  // the spire: a witch's hat, sweeping up out of the cranium
+  if (y > 11) d = _smin(d, Math.max((Math.hypot(x, z - SK_SPIRE_Z) - spireR(y)) * 0.85, y - SK_TIP), y < 17 ? 0.8 : 0.01);
+  if (z < 12 && d > 3) return d;
+  // the face, and the back of it on the hall's south wall
+  d = _smin(d, _sdEll(x, y, z, [0, 7.8, 16.6], [6.5, 4.8, 3.9]), 0.8);
+  d = _smin(d, _sdBox(x, y, z, 0, 3.2, 15.9, 5.5, 3.1, 0.9, 0.4), 0.6);
+  // the rims of the sockets, heavy over the brow
+  const q = Math.hypot((ax - 2.95) / 1.04, y - 8.7) - 2.55, up = Math.min(1, Math.max(0, (y - 7.6) / 2.6));
+  d = _smin(d, Math.hypot(q, z - (20.35 - 0.055 * ax * ax)) - (0.5 + 0.42 * up), 0.8);
+  // the cheekbones and their arches, back to the temples
+  d = _smin(d, _sdEll(ax, y, z, [5.2, 6.35, 18.4], [1.7, 1.1, 1.9]), 1.0);
+  const tz = Math.min(1, Math.max(0, (18 - z) / 5));
+  d = _smin(d, Math.hypot(ax - (6.2 + 0.45 * tz), (y - 6.45 - 0.1 * tz) * 0.8, z - (18 - 5 * tz)) - 0.7, 0.7);
+  // the bridge of the nose, and the bone about its opening
+  d = _smin(d, _sdEll(x, y, z, [0, 8.8, 19.9], [0.85, 2.0, 1.2]), 0.7);
+  d = _smin(d, _sdEll(x, y, z, [0, 5.6, 18.2], [2.6, 1.8, 2.6]), 0.8);
+  // the upper jaw, over the teeth, wider toward them
+  d = _smin(d, Math.max(_jaw(x, z, 3.3, 4.5, 16.6), Math.abs(y - 4.6) - 1.1), 0.6);
+  // the lower jaw: a low curved wall with a chin, running back into the hall's own
+  d = Math.min(d, Math.max(_jaw(x, z, 4.5, 5.2, 16.0), y - 1.25), _sdBox(x, y, z, 0, 0.62, 15.6, 5.9, 0.63, 1.4, 0));
+  // the gable over the forehead, a lancet in it, its slate roof running back to the spire
+  if (y > 10.4 && y < 18.4 && z > 13) d = Math.min(d, Math.max(ax - Math.max(0, gableW(y)), z - 19.4, 14 - z, 10.5 - y), Math.max(ax - Math.max(0, gableW(y) + 0.5), z - 18.9, 14 - z, 11.2 - y));
+  // the stones the side windows are set in
+  for (const [wy, wz, wx] of SK_SIDE) {
+    d = Math.min(d, _sdBox(ax, y, z, wx - 1, wy, wz, 1, 1.5, 0.8, 0));
+    if (ax > wx) d = Math.max(d, -_sdBox(ax, y, z, wx + 2, wy, wz, 2, 1.4, 0.7, 0));     // (and cut back to, where the bone stands out past it)
+  }
   return d;
 }
-// Teeth, on the curve of the jaw: two blocks wide, a block apart, long upper
-// ones over a row of stubs, a dark line between
+// Teeth, on the curve of the jaw: a row of long ones above and a row of stubs below, dark between: 1 a tooth, 2 a gap, 0 neither
+const SK_TW = [1.0, 0.85, 1.05, 0.8, 0.9];
 function skullTeeth(x, y, z) {
-  if (y > 2.4 || Math.abs(x) > 4.1 || z < 18.4) return 1;
-  const tx = Math.round(x / 1.2) * 1.2, tzc = 20.05 - 0.07 * tx * tx;
-  if (Math.abs(tx) > 3.7) return 1;
-  return Math.min(_sdBox(x, y, z, tx, 1.7, tzc, 0.41, 0.7, 0.41), _sdBox(x, y, z, tx, 0.4, tzc - 0.05, 0.41, 0.4, 0.41));
+  if (y > 3.75 || y < 1.25 || z < 15.9) return 0;
+  const e = _jaw(x, z, 3.55, 4.75, 16.6);
+  if (e > 0) return 0;
+  if (e < -0.8 || (y > 2.0 && y < 2.25)) return 2;                          // behind them, and the bite
+  const up = y > 2.1;
+  let s = Math.atan2(x / 3.55, (z - 16.6) / 4.75) * 3.3 + (up ? 0.5 : 0.1), n = Math.floor(s);
+  s -= n;
+  const w = SK_TW[((n * 7 + (up ? 0 : 3)) % 5 + 5) % 5];
+  if (up && y > 3.5 && Math.abs(s - w * 0.5) > 0.24) return 0;               // (the gum comes down between them)
+  return s < w * 0.8 ? 1 : 2;
 }
-function skullSDF(x, y, z) { return Math.min(Math.max(skullBase(x, y, z), -skullHollow(x, y, z)), skullTeeth(x, y, z)); }
-function skullCell(i, j, k) { return [SK_X0 + (i + 0.5) * SK_VS, SK_Y0 + (j + 0.5) * SK_VS, SK_Z0 + (k + 0.5) * SK_VS]; }
+// Slate or stone? The spire and the crown are slate, and so are the straps that run down between the panels of the cranium's
+// sides; stone: the face to its hairline, the gable, the panels
+function skullSlate(x, y, z) {
+  const ax = Math.abs(x);
+  if (y < 6.5) return false;
+  if (y > 10.4 && z > 18.9 && ax < gableW(y) + 0.1) return false;
+  const hz = 14.9 + (y - 6.3) * 0.5;                                  // the hairline: forward as it goes up
+  if (z > hz + 0.6 && y < 12.4) return z < 18.9 && y > 11.2 && ax < gableW(y) + 0.6 && ax > gableW(y) - 0.4;
+  if (y > 11.4 || y < 7.0) return true;
+  for (const [wy, wz] of SK_SIDE) if (Math.abs(y - wy) < 1.5 && Math.abs(z - wz) < 0.8) return false;
+  const k = (y - 6.3) * 0.5;
+  for (const s of [14.7 + k, 13.1 - k, 9.6 + k, 8.0 - k]) if (Math.abs(z - s) < 0.62) return true;
+  return z < 5.2;
+}
 // Inside a room's hollow (its floor plan, up to just over its ceiling)?
 function _inHall(x, y, z) {
   if (y > LOBBY_H + 0.45) return false;
@@ -16507,53 +16902,337 @@ function _inHall(x, y, z) {
   }
   return false;
 }
-// Sample some layers of the grid: 1 solid, 2 hollow (cavity), 0 air or hall
+// Sample some layers of the grid (four at a time, and most of it a metre at a time: only the blocks near a surface are
+// looked at closer): 1 solid, 2 hollow (cavity), 0 air or hall
 function skullSampleLayers(n) {
   const S = _skull;
   if (!S.grid) { S.grid = new Uint8Array(SK_NX * SK_NY * SK_NZ); S.layer = 0; }
-  for (let c = 0; c < n && S.layer < SK_NY; c++, S.layer++) {
-    const j = S.layer;
-    for (let k = 0; k < SK_NZ; k++) for (let i = 0; i < SK_NX; i++) {
-      const [x, y, z] = skullCell(i, j, k);
-      let v = 0;
-      if (!_inHall(x, y, z)) {
-        const base = skullBase(x, y, z);
-        if (skullTeeth(x, y, z) < 0) v = 1;
-        else if (base < 0) v = skullHollow(x, y, z) < 0 ? 2 : 1;   // 2: a hollow carved out of it
+  for (let c = 0; c < n && S.layer < SK_NY; c += 4, S.layer += 4) {
+    const j0 = S.layer;
+    for (let k0 = 0; k0 < SK_NZ; k0 += 4) for (let i0 = 0; i0 < SK_NX / 2; i0 += 4) {
+      const x = SK_X0 + (i0 + 2) * SK_VS, y = SK_Y0 + (j0 + 2) * SK_VS, z = SK_Z0 + (k0 + 2) * SK_VS;
+      const mouth = y < 4.5 && z > 15, b = skullBase(x, y, z);
+      if (!mouth && b > 1.4) continue;
+      const deep = !mouth && b < -1.5 && skullHollow(x, y, z) > 1.3 && y > LOBBY_H + 1;
+      for (let k = k0; k < k0 + 4; k++) for (let j = j0; j < j0 + 4; j++) for (let i = i0; i < i0 + 4; i++) {
+        let v = 1, w = 0;
+        const px = SK_X0 + (i + 0.5) * SK_VS, py = SK_Y0 + (j + 0.5) * SK_VS, pz = SK_Z0 + (k + 0.5) * SK_VS;
+        if (!deep) {
+          // (the slate lies on the stone, a hand thicker)
+          const d = skullBase(px, py, pz) - (py < 13 && skullSlate(px, py, pz) ? 0.2 : 0);
+          v = d >= 0 ? 0 : skullHollow(px, py, pz) < 0 ? 2 : 1;
+          if (mouth) { w = skullTeeth(-px, py, pz) || v; v = skullTeeth(px, py, pz) || v; } else w = v;
+          if ((v || w) && _inHall(px, py, pz)) v = w = 0;
+        } else w = 1;
+        const at = SK_NX * (j + SK_NY * k);                 // (it is the same left and right, but for the teeth)
+        S.grid[i + at] = v; S.grid[SK_NX - 1 - i + at] = w;
       }
-      S.grid[i + SK_NX * (j + SK_NY * k)] = v;
     }
   }
   return S.layer >= SK_NY;
 }
 // From the launcher's pick-up, a little per tick off the visitor's frames: the
-// grid a few layers at a time, then (no breach yet) the unbroken skull's faces
-// a few slices at a time — so the first breach finds it all made
+// grid a few layers at a time, then the unbroken skull's faces a few slices at
+// a time, then the rest of the building part by part and the glass — so the
+// first breach finds it all made
 function warmSkull() {
-  if (_skull.timer || _skull.geos) return;
+  if (_skull.timer || _skull.warm) return;
   const gen = _skull.gen = (_skull.gen || 0) + 1;
-  let G = null, acc = null, k = 0;
+  let k = 0, jobs = null;
   const tick = () => {
     _skull.timer = 0;
-    if (gen !== _skull.gen || _skull.geos) return;            // a build got there first
-    if (!_skull.grid || _skull.layer < SK_NY) {
-      if (!skullSampleLayers(4)) { _skull.timer = setTimeout(tick, 30); return; }
-      _skull.timer = setTimeout(tick, 30); return;
+    if (gen !== _skull.gen) return;                           // a build got there first
+    if (!_skull.grid || _skull.layer < SK_NY) skullSampleLayers(4);
+    else if (k < SK_NZ) { for (const e = k + 3; k < e && k < SK_NZ; k++) skullSlice(k); }
+    else if (!_skull.geos && !arsenal.holes.some(h => h.breach && h.cut)) skullGeometries(true);
+    else {
+      if (!jobs) jobs = [...cathJobs().map(([key, make]) => () => cathPart(key, make)), slateTexture, glassTexture];
+      if (!jobs.length) { _skull.warm = true; return; }
+      jobs.shift()();
     }
-    if (arsenal.holes.some(h => h.breach && h.cut)) return;  // the build will make its own
-    if (!acc) { G = skullCarve(); acc = [0, 1, 2].map(() => ({ p: [], n: [], u: [], c: [] })); }
-    accSkull(G, acc[0], acc[1], acc[2], k, Math.min(SK_NZ, k + 4));
-    k += 4;
-    if (k < SK_NZ) { _skull.timer = setTimeout(tick, 30); return; }
-    accSkullSpire(G, acc[1], acc[0]);
-    _skull.geos = acc.map(A => A.p.length ? accToGeometry(A) : null);
-    _skull.geoKey = '';
+    _skull.timer = setTimeout(tick, 30);
   };
   _skull.timer = setTimeout(tick, 400);
 }
 function skullReady() {
   if (!_skull.grid || _skull.layer < SK_NY) skullSampleLayers(SK_NY);
   return _skull.grid;
+}
+/* ── The building's parts ──
+   Each outer face with its skin, buttresses, windows, cornice and parapet; and the roofs with their gables, dormers and the
+   little spire over the crossing. A part is gathered once and kept (typed) until a breach changes it: the first breach finds
+   them made (warmSkull), and a later one remakes only the wall it struck. S: the masses (inked in the drawn styles, and what
+   a rocket strikes); D: the carving on them; R: slate; G: glass; ob: what stands in your way */
+const _cath = { parts: new Map() };
+function cathPart(key, make) {
+  let P = _cath.parts.get(key);
+  if (P) return P;
+  const A = { S: geoAcc(true), D: geoAcc(true), R: geoAcc(), G: geoAcc(), ob: [] };
+  make(A);
+  P = { S: accTyped(A.S), D: accTyped(A.D), R: accTyped(A.R), G: accTyped(A.G), ob: A.ob };
+  _cath.parts.set(key, P);
+  return P;
+}
+function cathJobs() {
+  const jobs = [];
+  for (const f of exteriorFaces()) {
+    const bk = faceBreaches(f).map(b => [b.u, b.R, b.hole.center.y, b.hole.mesh ? b.hole.mesh.material.uniforms.uSeed.value : 0].map(v => v.toFixed(3)).join(',')).join(';');
+    jobs.push(['f' + [f.alongX, f.at, f.sgn, f.u0, f.u1].join(',') + '|' + bk, (A) => cathFace(A, f)]);
+  }
+  jobs.push(['roof', cathRoofs], ['fleche', cathFleche], ['skullwin', cathSkullWindows]);
+  return jobs;
+}
+// the stretches of a wall clear of its breaches (for what runs along it low down)
+function clearRuns(f, u0, u1, pad) {
+  let runs = [[u0, u1]];
+  for (const b of faceBreaches(f)) {
+    const a = b.u - b.R * 1.12 - pad, c = b.u + b.R * 1.12 + pad;
+    runs = runs.flatMap(([p, q]) => [[p, Math.min(q, a)], [Math.max(p, c), q]]).filter(r => r[1] - r[0] > 0.12);
+  }
+  return runs;
+}
+const _isRoom = (id) => ROOMS[id] || { cx: 0, cz: 0, w: 0, d: 0 };
+function cathFace(A, f) {
+  const { S, D, G } = A, pen = facePen(f), H = LOBBY_H, len = f.u1 - f.u0, T2 = WALL_THICKNESS / 2;
+  const lob = _isRoom('lobby'), old = _isRoom('older-work');
+  const underSkull = !f.alongX && Math.abs(Math.abs(f.at - old.cx) - old.w / 2) < 0.1 && f.u0 > lob.cz + lob.d / 2 - 0.1;
+  // the rooms whose gable stands on this wall
+  const gables = [];
+  for (const id of Object.keys(ROOMS)) {
+    const r = ROOMS[id];
+    if (id === 'older-work') continue;
+    if (id === 'lobby' ? !f.alongX && Math.abs(Math.abs(f.at - r.cx) - r.w / 2) < 0.1 && f.u0 < r.cz && f.u1 > r.cz : f.alongX && f.sgn < 0 && Math.abs(f.at - (r.cz - r.d / 2)) < 0.1 && f.u0 < r.cx && f.u1 > r.cx) gables.push(r);
+  }
+  const front = f.alongX && gables.length > 0;
+  // which way each end of it turns
+  const inRoomAt = (u, o) => { const w = pen.W([u, 0, o]); return inAnyRoom(w[0], w[2]); };
+  const ends = [[f.u0, -1], [f.u1, 1]].map(([u, d]) => ({ u, d, convex: !inRoomAt(u + d * 0.4, -0.4 - T2 * 2) }));
+  // where the buttresses stand, and the windows
+  const posts = [], wins = [];
+  if (front) {
+    for (const r of gables) {
+      const big = r.w < 7;
+      if (big) { if (!nearBreach(f, r.cx, 2.1)) wins.push({ u: r.cx, portal: true }); }
+      else for (const [du, w, h] of [[-2.15, 1.0, 2.7], [0, 1.3, 3.55], [2.15, 1.0, 2.7]]) wins.push({ u: r.cx + du, w, h });
+      for (const e of [r.cx - r.w / 2, r.cx + r.w / 2]) if (e > f.u0 + 1 && e < f.u1 - 1) posts.push(e);
+    }
+    posts.push(f.u0 + 0.35, f.u1 - 0.35);
+  } else if (len > 3.2) {
+    const n = Math.max(1, Math.round((len - 0.7) / 3.6));
+    for (let i = 0; i <= n; i++) posts.push(f.u0 + 0.35 + (len - 0.7) * i / n);
+    for (let i = 0; i < n; i++) wins.push({ u: (posts[i] + posts[i + 1]) / 2, w: 1.28, h: 2.95 });
+  }
+  const stand = posts.filter(u => !nearBreach(f, u, 0.6) && !ends.some(e => !e.convex && Math.abs(u - e.u) < 0.6));
+  // the wall itself: darker in the angles, under the cornice and at the foot
+  const shade = (u, y) => {
+    let k = 0.9 * (1 - 0.34 * Math.exp(-Math.max(0, 6.05 - y) / 0.3)) * (1 - 0.16 * Math.exp(-y / 0.35));
+    for (const p of stand) { const d = Math.max(0, Math.abs(u - p) - 0.34); if (d < 1.2) k *= 1 - 0.3 * Math.exp(-d / 0.28); }
+    for (const e of ends) if (!e.convex) k *= 1 - 0.25 * Math.exp(-Math.max(0, Math.abs(u - e.u) - 0.34) / 0.4);
+    return k;
+  };
+  accSkin(S, f, shade, stand);
+  // corner piers: over the angle where two walls meet
+  for (const e of ends) {
+    const a = e.d > 0 ? e.u - 0.36 : e.u - (e.convex ? T2 + 0.34 : 0), b = e.d > 0 ? e.u + (e.convex ? T2 + 0.34 : 0) : e.u + 0.36;
+    const top = underSkull ? 6.5 : 7.3;
+    pen.extr(S, a, b, [[0, 0.42], [0.45, 0.42], [0.56, 0.34], [top, 0.34], [top + 0.12, 0.2]], 0.95);
+    if (e.convex && !underSkull) { const c = pen.W([e.u + e.d * T2 * 0.5, 0, 0.0]); accPinnacle(D, c[0], c[2], top - 0.05, 1.35); }
+  }
+  // the buttresses: in three stages, each sloped off to the next, a gable on the lowest; a beast to throw the rain clear
+  for (const u of stand) {
+    const end = ends.some(e => Math.abs(u - e.u) < 0.6), tall = !underSkull && (front || !gables.length);   // (under a gable's rose, and the skull, they die into the wall)
+    pen.extr(S, u - 0.34, u + 0.34, [[0, 1.2], [0.5, 1.2], [0.62, 1.06], [3.3, 1.06], [3.85, 0.66]], 0.95);
+    pen.extr(S, u - 0.26, u + 0.26, !tall ? [[3.5, 0.66], [5.5, 0.66], [6.1, 0.3], [6.5, 0.2]] : [[3.5, 0.66], [5.2, 0.66], [5.65, 0.42], [7.3, 0.42], [7.4, 0.3]], 0.95);
+    pen.gablet(D, u, 3.12, 1.13, 0.8, 0.84, 0.47, 1);
+    pen.disc(D, u, 3.42, 0.11, 1.135, 0.4, 8);
+    for (const y of [1.7, 4.6]) pen.extr(D, u - (y > 3 ? 0.29 : 0.37), u + (y > 3 ? 0.29 : 0.37), y > 3 ? [[y, 0.66], [y + 0.05, 0.71], [y + 0.1, 0.71], [y + 0.14, 0.66]] : [[y, 1.06], [y + 0.05, 1.11], [y + 0.1, 1.11], [y + 0.14, 1.06]], 1);
+    if (!end && !underSkull) {
+      if (tall) { const c = pen.W([u, 0, front ? 0.16 : 0.2]); accPinnacle(D, c[0], c[2], 7.3, 1); }
+      const y = 6.0;                                          // the beast: a neck stretched out from the wall, its jaws open, wings half raised
+      pen.frus(D, u, y - 0.05, 0.4, 0.12, 0.15, y + 0.08, 1.0, 0.075, 0.085, 0.95);
+      pen.frus(D, u, y + 0.13, 0.96, 0.1, 0.1, y + 0.15, 1.2, 0.095, 0.085, 1);
+      pen.frus(D, u, y + 0.15, 1.2, 0.07, 0.045, y + 0.13, 1.38, 0.045, 0.03, 1);
+      pen.frus(D, u, y + 0.03, 1.12, 0.055, 0.02, y - 0.03, 1.32, 0.035, 0.012, 0.8);
+      for (const s of [-1, 1]) for (const w of [1, -1]) {
+        const t = (a, b, c, k) => (s * w > 0 ? pen.tri(D, a, b, c, k) : pen.tri(D, a, c, b, k));
+        t([u + s * 0.1, y + 0.06, 0.8], [u + s * 0.46, y + 0.5, 0.42], [u + s * 0.12, y + 0.08, 0.44], 0.9);
+        t([u + s * 0.05, y + 0.2, 1.06], [u + s * 0.12, y + 0.36, 0.96], [u + s * 0.1, y + 0.2, 0.97], 0.95);
+      }
+    }
+    const a = pen.W([u - 0.34, 0, 0]), b = pen.W([u + 0.34, 0, 1.2]);
+    A.ob.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]) });
+  }
+  for (const w of wins) {
+    if (w.portal) { cathPortal(A, pen, w.u); continue; }
+    if (nearBreach(f, w.u, 0.75)) continue;
+    pen.lancet(S, D, G, w.u, 2.24, w.w, w.h, Math.round(w.u * 3) & 1);
+  }
+  // the plinth and the string course under the sills, stopped at a breach (and at the portal)
+  const door = wins.find(w => w.portal);
+  for (const [q, pad] of [[[[0, 0.16], [0.4, 0.16], [0.54, 0]], 0.3], [[[1.72, 0], [1.8, 0.11], [1.88, 0.12], [1.98, 0]], 0.12]]) for (const r of clearRuns(f, f.u0, f.u1, pad)) {
+    const cut = door ? [[r[0], Math.min(r[1], door.u - 1.9)], [Math.max(r[0], door.u + 1.9), r[1]]] : [r];
+    for (const [a, b] of cut) if (b - a > 0.1) pen.extr(S, a, b, q, 0.97);
+  }
+  // the cornice on its corbels, and the parapet: a row of small gables, pierced and tipped (a plain rail where a gable stands)
+  const lo = ends[0].convex ? f.u0 - T2 : f.u0, hi = ends[1].convex ? f.u1 + T2 : f.u1;
+  for (let u = f.u0 + 0.6; u < f.u1 - 0.5; u += 0.5) pen.frus(D, u, 5.98, 0, 0.08, 0.1, 6.02, 0.17, 0.08, 0.06, 0.9);
+  if (gables.length || underSkull) pen.extr(S, lo, hi, [[6.04, 0], [6.11, 0.2], [6.22, 0.25], [6.34, 0.25], [6.52, 0.02]], 1);
+  else {
+    pen.extr(S, lo, hi, [[6.04, 0], [6.11, 0.2], [6.22, 0.25], [6.34, 0.25], [6.44, 0.12], [6.98, 0.12], [7.04, 0.19], [7.12, 0.19], [7.18, 0.02]], 1);
+    pen.quad(S, [hi, 6.5, -0.12], [lo, 6.5, -0.12], [lo, 7.18, -0.12], [hi, 7.18, -0.12], 0.7);
+    const n = Math.max(1, Math.round((len - 0.8) / 0.98)), st = (len - 0.8) / n;
+    for (let i = 0; i < n; i++) {
+      const u = f.u0 + 0.4 + (i + 0.5) * st;
+      if (stand.some(p => Math.abs(p - u) < 0.2)) continue;
+      pen.disc(D, u, 6.71, 0.14, 0.125, 0.42, 8);
+      pen.gablet(D, u, 7.14, 0.12, st * 0.88, 0.74, 0.24, 1);
+      pen.disc(D, u, 7.37, 0.12, 0.125, 0.4, 6);
+      const c = pen.W([u, 7.95, 0]);
+      accGem(D, c[0], c[1], c[2], 0.085, 0.13, 1);
+    }
+  }
+}
+// The great door of the north front, shut: five orders of moulding, oak leaves strapped with iron, a gable over it
+function cathPortal(A, pen, u) {
+  const { S, D, G } = A, w = 1.7, h = 3.97, ys = 2.5, y0 = 0.22;
+  pen.extr(S, u - 2.2, u + 2.2, [[0, 1.4], [0.11, 1.4], [0.11, 1.08], [y0, 1.08], [y0, 0]], 1);
+  pen.arch(S, u, y0, w, h - y0, [[0, 0.06, 0.5], [0, 0.12, 0.9], [0.07, 0.24, 0.95], [0.11, 0.19, 0.5], [0.17, 0.36, 1], [0.25, 0.36, 0.85], [0.29, 0.3, 0.5], [0.35, 0.5, 1], [0.45, 0.5, 0.85], [0.49, 0.44, 0.5], [0.56, 0.66, 1], [0.8, 0.66, 0.9], [0.8, 0]], 1, 7);
+  pen.quad(S, [u - w / 2, y0, 0.06], [u + w / 2, y0, 0.06], [u + w / 2, ys, 0.06], [u - w / 2, ys, 0.06], 2.85);
+  for (let i = -4; i <= 4; i++) if (i) pen.bar(D, [u + i * 0.19, y0], [u + i * 0.19, ys - 0.1], 0.02, 0.06, 0.068, 2.3);
+  pen.bar(D, [u, y0], [u, ys - 0.1], 0.05, 0.06, 0.09, 2.6);
+  for (const y of [0.62, 1.4, 2.12]) for (const s of [-1, 1]) {
+    pen.bar(D, [u + s * w / 2, y], [u + s * 0.2, y], 0.07, 0.06, 0.085, 3.9);
+    pen.ring(D, u + s * 0.17, y, 0.07, [[-0.02, 0.08], [0.02, 0.08]], 3.9, 8);
+  }
+  for (const s of [-1, 1]) pen.ring(D, u + s * 0.13, 1.2, 0.07, [[-0.015, 0.1], [0.015, 0.1]], 3.95, 10);
+  // over the lintel, a small rose
+  pen.box(S, u - w / 2, u + w / 2, ys - 0.1, ys + 0.08, 0.05, 0.16, 1);
+  const at = pen.archAt(u, y0, w, h - y0, 7), P = pen.pathPts(at, 16, 0).slice(1, 16);
+  pen.fan(S, [u, ys + 0.3], P.concat([P[0]]), 0.07, 0.78);
+  pen.fan(G, [u, 3.1], pen.pathPts((s) => { const a = -s / 20 * Math.PI * 2; return [u + 0.4 * Math.cos(a), 3.1 + 0.4 * Math.sin(a)]; }, 20, 0), 0.08, (p) => [0.75 + 0.6 * (p[0] - u), 0.5 + 1.2 * (p[1] - 3.1)]);
+  pen.ring(S, u, 3.1, 0.38, [[0, 0.08, 0.5], [0.04, 0.17, 1], [0.1, 0.17, 0.8], [0.12, 0.07]], 1, 16);
+  // the gable: its field, its copings and their leaves, a cross
+  const gy = (x) => 6.05 - Math.abs(x - u) * 1.7, out = pen.archAt(u, y0, w, h - y0, 7);
+  for (let s = 1; s < 15; s++) {
+    const a = out(s, 0.8), b = out(s + 1, 0.8);
+    if (Math.min(gy(a[0]) - a[1], gy(b[0]) - b[1]) < 0) continue;
+    pen.quad(S, [a[0], a[1], 0.5], [b[0], b[1], 0.5], [b[0], gy(b[0]), 0.5], [a[0], gy(a[0]), 0.5], 0.82);
+  }
+  pen.ring(D, u, 5.25, 0.2, [[-0.03, 0.5, 0.6], [-0.02, 0.56, 1], [0.04, 0.56, 0.8], [0.05, 0.5]], 1, 10); pen.disc(D, u, 5.25, 0.18, 0.51, 0.35, 10);
+  for (const s of [-1, 1]) {
+    pen.bar(S, s < 0 ? [u - 1.78, gy(u - 1.78)] : [u, 6.11], s < 0 ? [u, 6.11] : [u + 1.78, gy(u + 1.78)], 0.2, 0, 0.74, 1);
+    for (let i = 0; i < 6; i++) { const x = u + s * (0.28 + i * 0.27), c = pen.W([x, gy(x) + 0.2, 0.6]); accGem(D, c[0], c[1], c[2], 0.07, 0.09, 1); }
+    pen.box(S, u + s * 1.94 - 0.19, u + s * 1.94 + 0.19, 0, 3.35, 0, 0.78, 0.95);
+    const c = pen.W([u + s * 1.94, 0, 0.55]);
+    accPinnacle(D, c[0], c[2], 3.3, 1.05);
+  }
+  const c = pen.W([u, 6.1, 0.55]);
+  accCross(D, c[0], c[1], c[2], 0.62, true);
+  const a = pen.W([u - 2.2, 0, 0]), b = pen.W([u + 2.2, 0, 1.4]);
+  A.ob.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]) });
+}
+// A gable of stone at the end of a roof: coping stones up its edges with leaves curling off them, a cross at the point
+function cathGable(A, pen, cu, half, rise, over) {
+  const { S, D, G } = A, H = LOBBY_H, top = H + rise, sl = Math.hypot(half, rise), nx = rise / sl, ny = half / sl;
+  pen.tri(S, [cu - half, H, 0], [cu + half, H, 0], [cu, top, 0], 0.74, 0.74, 0.9);
+  for (const s of [-1, 1]) {
+    const e = [cu + s * (half + 0.12), H - 0.1], t = [cu, top + 0.16];
+    pen.bar(S, s < 0 ? e : t, s < 0 ? t : e, 0.3, -0.34, 0.17, 1);
+    for (let d = 0.8; d < sl - 0.4; d += 0.78) { const c = pen.W([cu + s * (half - d * half / sl + nx * 0.22), H + d * rise / sl + ny * 0.22, -0.06]); accGem(D, c[0], c[1], c[2], 0.12, 0.15, 1); }
+  }
+  const c = pen.W([cu, top + 0.22, -0.08]);
+  accCross(D, c[0], c[1], c[2], 1.15, over.alongX);
+  if (over.r) pen.rose(S, D, G, cu, over.y, over.r, over.r < 1);
+  if (over.eye) pen.rose(S, D, G, cu, over.eye, 0.34, true);
+}
+const _slUV = (a, y) => [a * 0.5, y * 0.7];
+function cathRoofs(A) {
+  const { S, D, R, G } = A, H = LOBBY_H, T2 = WALL_THICKNESS / 2, E = H - 0.05;
+  const lob = _isRoom('lobby'), hz = lob.d / 2 + T2, hx = lob.w / 2 + T2, tl = Math.tan(52 * Math.PI / 180), topL = H + hz * tl;
+  const quad = (a, b, c, d, i) => { const u = (p) => _slUV(p[i], p[1]); accTri(R, a, b, c, u(a), u(b), u(c)); accTri(R, a, c, d, u(a), u(c), u(d)); };
+  // cresting along a ridge: a fretted rail of slate, spiked
+  const crest = (p, q) => {
+    const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[2] - p[2]) / 0.42)), ux = (q[0] - p[0]) / n, uz = (q[2] - p[2]) / n, y = p[1];
+    for (let i = 0; i < n; i++) {
+      const a = [p[0] + ux * i, y - 0.03, p[2] + uz * i], b = [a[0] + ux, y - 0.03, a[2] + uz], u = (v) => _slUV(v[0] + v[2], v[1]);
+      const a1 = [a[0], y + 0.1, a[2]], b1 = [b[0], y + 0.1, b[2]], m = [(a[0] + b[0]) / 2, y + 0.36, (a[2] + b[2]) / 2], l = [a[0] * 0.8 + b[0] * 0.2, y + 0.1, a[2] * 0.8 + b[2] * 0.2], r = [a[0] * 0.2 + b[0] * 0.8, y + 0.1, a[2] * 0.2 + b[2] * 0.8];
+      accTri(R, a, b, b1, u(a), u(b), u(b1)); accTri(R, a, b1, a1, u(a), u(b1), u(a1)); accTri(R, l, r, m, u(l), u(r), u(m));
+    }
+  };
+  // a dormer on a slope: its front stands at out o from the ridge line; the slope falls tan to the metre
+  const dormer = (f, u, dist, tan) => {
+    const pen = facePen(f), y = E + dist * tan, w = 0.46, hh = 0.95, g = 0.62, d0 = hh / tan, d1 = (hh + g) / tan;
+    pen.quad(S, [u - w, y - 0.1, 0], [u + w, y - 0.1, 0], [u + w, y + hh, 0], [u - w, y + hh, 0], 0.95); pen.tri(S, [u - w, y + hh, 0], [u + w, y + hh, 0], [u, y + hh + g, 0], 0.95);
+    pen.tri(S, [u + w, y, 0], [u + w, y + hh, -d0], [u + w, y + hh, 0], 0.8); pen.tri(S, [u - w, y, 0], [u - w, y + hh, 0], [u - w, y + hh, -d0], 0.8);
+    pen.lancet(S, D, G, u, y + 0.12, 0.44, 0.98, 1);
+    const r = (a, b, c, d) => { const q = (p) => _slUV(p[2], p[1]); pen.quad(R, a, b, c, d, q(a), q(b), q(c), q(d)); }, e = w + 0.09, ey = y + hh - 0.09 * g / w;
+    r([u - e, ey, -d0 - 0.1], [u - e, ey, 0.13], [u, y + hh + g + 0.05, 0.13], [u, y + hh + g + 0.05, -d1 - 0.1]); r([u + e, ey, 0.13], [u + e, ey, -d0 - 0.1], [u, y + hh + g + 0.05, -d1 - 0.1], [u, y + hh + g + 0.05, 0.13]);
+    const c = pen.W([u, y + hh + g + 0.14, 0.06]); accGem(D, c[0], c[1], c[2], 0.07, 0.16, 1);
+  };
+  // the crossing, east to west, its roses in the gables
+  for (const s of [-1, 1]) quad([lob.cx - s * hx, E, lob.cz + s * hz], [lob.cx + s * hx, E, lob.cz + s * hz], [lob.cx + s * hx, topL, lob.cz], [lob.cx - s * hx, topL, lob.cz], 0);
+  crest([lob.cx - hx + 0.4, topL, lob.cz], [lob.cx + hx - 0.4, topL, lob.cz]);
+  for (const s of [-1, 1]) cathGable(A, facePen({ alongX: false, at: lob.cx + s * lob.w / 2, sgn: s }), lob.cz, hz, hz * tl, { alongX: false, y: 9.45, r: 2.05, eye: 12.35 });
+  // the halls, running north from it and into its slope
+  for (const id of Object.keys(ROOMS)) {
+    const r = ROOMS[id];
+    if (id === 'lobby') continue;
+    const half = r.w / 2 + T2;
+    if (id === 'older-work') {                              // (under the skull: only its eaves show)
+      const z0 = r.cz - r.d / 2 + T2, z1 = r.cz + r.d / 2, tn = 0.55;
+      for (const s of [-1, 1]) quad([r.cx + s * (half + 0.1), E, s > 0 ? z1 : z0], [r.cx + s * (half + 0.1), E, s > 0 ? z0 : z1], [r.cx, E + half * tn, s > 0 ? z0 : z1], [r.cx, E + half * tn, s > 0 ? z1 : z0], 2);
+      continue;
+    }
+    const tan = Math.tan((r.w < 7 ? 58 : 42) * Math.PI / 180), rise = half * tan, z0 = r.cz - r.d / 2 - T2, zs = lob.cz - hz;
+    const at = (dist) => E + dist * tan, zAt = (y) => Math.min(lob.cz, zs + (y - E) / tl);   // where a slope runs into the crossing's
+    for (const s of [-1, 1]) {
+      const xe = r.cx + s * (half + 0.08), out = Math.max(0, Math.abs(xe - lob.cx) - hx), y1 = at(out);
+      // the strip beyond the crossing's own width stops at its wall, in a half gable
+      const strip = (d0, d1, za, zb) => {
+        const xa = xe - s * d0, xb = xe - s * d1, a = [xa, at(d0), z0], b = [xa, at(d0), za], c = [xb, at(d1), zb], d = [xb, at(d1), z0];
+        if (s > 0) quad(b, a, d, c, 2); else quad(a, b, c, d, 2);
+      };
+      if (out > 0.2) {
+        strip(0, out, zs, zs);
+        const pen = facePen({ alongX: true, at: zs - T2, sgn: 1 }), xw = xe - s * out;
+        pen.tri(S, s < 0 ? [xe, H, 0] : [xw, H, 0], s < 0 ? [xw, H, 0] : [xe, H, 0], [xw, y1, 0], 0.75);
+        pen.bar(S, s < 0 ? [xe, E] : [xw, y1 + 0.1], s < 0 ? [xw, y1 + 0.1] : [xe, E], 0.26, -0.3, 0.14, 1);
+        for (let i = 0; i < 3; i++) dormer({ alongX: false, at: xe - s * (0.95 + T2), sgn: s }, z0 + (zs - z0) * (i + 0.5) / 3, 0.95, tan);
+      }
+      strip(out, half + 0.08, zAt(y1), zAt(at(half + 0.08)));
+    }
+    crest([r.cx, at(half + 0.08), z0 + 0.4], [r.cx, at(half + 0.08), zAt(at(half + 0.08))]);
+    cathGable(A, facePen({ alongX: true, at: r.cz - r.d / 2, sgn: -1 }), r.cx, half, rise, r.w < 7 ? { alongX: true, y: 8.4, r: 1.12, eye: 10.05 } : { alongX: true, y: 8.05, r: 0.8 });
+  }
+}
+// The little spire over the crossing: an open stage of four windows, eight slopes of slate, leaves up its edges
+function cathFleche(A) {
+  const { S, D, R, G } = A, lob = _isRoom('lobby'), x = lob.cx, z = lob.cz, y = LOBBY_H + (lob.d / 2 + WALL_THICKNESS / 2) * Math.tan(52 * Math.PI / 180), Q = Math.PI / 4, T2 = WALL_THICKNESS / 2;
+  accFrus(S, x, z, y - 1.0, y + 0.35, 0.78 * SQ, 0.7 * SQ, 4, Q, 0.9);
+  accFrus(S, x, z, y + 0.35, y + 0.45, 0.7 * SQ, 0.8 * SQ, 4, Q, 0.6); accFrus(S, x, z, y + 0.45, y + 0.6, 0.8 * SQ, 0.62 * SQ, 4, Q, 1);
+  accFrus(S, x, z, y + 0.6, y + 2.3, 0.62 * SQ, 0.62 * SQ, 4, Q, 0.92);
+  for (const [ax, s] of [[true, 1], [true, -1], [false, 1], [false, -1]]) {
+    const pen = facePen({ alongX: ax, at: (ax ? z : x) + s * (0.62 - T2), sgn: s });
+    pen.lancet(S, D, G, ax ? x : z, y + 0.75, 0.5, 1.35, 0);
+    pen.gablet(D, ax ? x : z, y + 2.2, 0.1, 1.15, 1.05, 0.5, 1);
+    const c = pen.W([ax ? x : z, y + 3.34, 0.02]); accGem(D, c[0], c[1], c[2], 0.07, 0.13, 1);
+  }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) accPinnacle(D, x + a * 0.66, z + b * 0.66, y + 1.95, 0.72);
+  accFrus(R, x, z, y + 2.25, y + 7.6, 0.66, 0.05, 8, Math.PI / 8, 1, 2);
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 8; i++) {
+    const t = 0.16 + j * 0.115, r = 0.66 * (1 - t) + 0.05 * t + 0.03, a = Math.PI / 8 + i * Q;
+    accGem(D, x + r * Math.cos(a), y + 2.25 + 5.35 * t, z + r * Math.sin(a), 0.055, 0.07, 1);
+  }
+  accCross(D, x, y + 7.5, z, 1.0, false);
+}
+// The skull's windows: the roses deep in its eyes, the lancets between the straps of its crown and in its gable
+function cathSkullWindows(A) {
+  const { S, D, G } = A, T2 = WALL_THICKNESS / 2;
+  const face = facePen({ alongX: true, at: SK_EYE[2] - 0.04 - T2, sgn: 1 });
+  for (const s of [-1, 1]) face.rose(S, D, G, s * SK_EYE[0], SK_EYE[1], 1.18);
+  facePen({ alongX: true, at: 19.5 - T2, sgn: 1 }).lancet(S, D, G, 0, 12.3, 0.78, 2.3, 0);
+  for (const s of [-1, 1]) for (const [y, z, x] of SK_SIDE) facePen({ alongX: false, at: s * (x - T2), sgn: s }).lancet(S, D, G, z, y - 1.12, 0.86, 2.3, 0);
+  accCross(D, 0, SK_TIP - 0.1, SK_SPIRE_Z, 1.2, true);
 }
 // Does the skull cover this point of an outer wall face?
 function skullCovers(x, z) {
@@ -16612,95 +17291,63 @@ function skullCarve() {
   return G;
 }
 // The skull's meshes for the current breaches: made once, kept across rebuilds
-// (the theme's restyles, breaches elsewhere) until a breach bores through it
-function skullGeometries() {
+// (the theme's restyles, breaches elsewhere) until a breach bores through it;
+// then only the slices it goes through are made again
+function skullGeometries(warming) {
   const key = skullKey();
   if (_skull.geos && _skull.geoKey === key) return _skull.geos;
-  clearTimeout(_skull.timer); _skull.timer = 0; _skull.gen = (_skull.gen || 0) + 1;   // (the warm-up's no longer needed)
+  if (!warming) { clearTimeout(_skull.timer); _skull.timer = 0; _skull.gen = (_skull.gen || 0) + 1; }   // (the warm-up's no longer needed)
   if (_skull.geos) for (const g of _skull.geos) if (g) g.dispose();
-  const G = skullCarve();
-  const SKA = { p: [], n: [], u: [], c: [] }, SKL = { p: [], n: [], u: [], c: [] }, DK = { p: [], n: [], u: [], c: [] };
-  accSkull(G, SKA, SKL, DK);
-  accSkullSpire(G, SKL, SKA);
-  _skull.geos = [SKA, SKL, DK].map(A => A.p.length ? accToGeometry(A) : null);
+  const G = skullCarve(), G0 = _skull.grid, L = SK_NX * SK_NY, cut = new Uint8Array(SK_NZ + 2);
+  if (key) for (let k = 0; k < SK_NZ; k++) for (let i = k * L, e = i + L; i < e; i++) if (G[i] !== G0[i]) { cut[k] = cut[k + 1] = cut[k + 2] = 1; break; }
+  const parts = [];
+  for (let k = 0; k < SK_NZ; k++) parts.push(cut[k + 1] ? skullFaces(G, k) : skullSlice(k));
+  _skull.geos = [0, 1, 2].map(i => accToGeometry(parts.map(p => p[i]), true));
   _skull.geoKey = key;
   return _skull.geos;
 }
-// The skull's faces: stone, slate and the dark of its hollows, each corner
-// shaded by the blocks around it (ambient occlusion, in the vertex colour)
-// and each block a shade apart from its neighbours
+// One slice of the unbroken skull, kept
+function skullSlice(k) { return _skull.slices[k] || (_skull.slices[k] = skullFaces(_skull.grid, k)); }
+// The faces of slice k of the grid G: stone, slate and the dark of its hollows,
+// four corners each, every corner shaded by the blocks around it (ambient
+// occlusion) and each block a shade apart from its neighbours
 const SK_AO = [0.42, 0.6, 0.8, 1.0];
-function accSkull(G, SK, SL, DK, kFrom, kTo) {
-  const at = (i, j, k) => (i < 0 || j < 0 || k < 0 || i >= SK_NX || j >= SK_NY || k >= SK_NZ) ? 0 : G[i + SK_NX * (j + SK_NY * k)];
-  const solid = (i, j, k) => at(i, j, k) === 1 ? 1 : 0;
-  const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  const h = SK_VS / 2;
-  for (let k = kFrom || 0; k < (kTo == null ? SK_NZ : kTo); k++) for (let j = 0; j < SK_NY; j++) for (let i = 0; i < SK_NX; i++) {
-    if (G[i + SK_NX * (j + SK_NY * k)] !== 1) continue;
-    const [x, y, z] = skullCell(i, j, k);
-    const hash = ((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) >>> 0;
-    const tone = 0.86 + 0.14 * ((hash >>> 8) % 1000) / 1000;
-    // slate above the hairline (lower at the back), latticed with stone diamonds
-    let slate = false;
-    if (y > 6.0 + Math.max(0, z - 12.5) * 1.35 && !(z > 16.9 && Math.abs(x) < 3.4 && y > 11.2 && z < 18.4)) {
-      const u = Math.atan2(x, z - SK_CR[2]) * 7.0;
-      const a = ((u + y * 1.2) / 5.2) % 1, b = ((u - y * 1.2) / 5.2) % 1;
-      const fa = Math.abs((a + 1) % 1 - 0.5), fb = Math.abs((b + 1) % 1 - 0.5);
-      slate = !(fa < 0.36 && fb < 0.36);
-    }
-    for (const [dx, dy, dz] of DIRS) {
-      const fi = i + dx, fj = j + dy, fk = k + dz, nb = at(fi, fj, fk);
-      if (nb === 1) continue;
-      if (nb === 0 && _inHall(x + dx * SK_VS, y + dy * SK_VS, z + dz * SK_VS)) continue;   // against the hall's own walls
+const SK_DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((d) => {
+  const T1 = d[0] ? [0, 1, 0] : [1, 0, 0], T2 = d[2] ? [0, 1, 0] : [0, 0, 1];
+  // the four corners, wound outward
+  const o = (T1[1] * T2[2] - T1[2] * T2[1]) * d[0] + (T1[2] * T2[0] - T1[0] * T2[2]) * d[1] + (T1[0] * T2[1] - T1[1] * T2[0]) * d[2];
+  const c = o > 0 ? [[-1, -1], [1, -1], [1, 1], [-1, 1]] : [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+  const step = (v) => v[0] + SK_NX * (v[1] + SK_NY * v[2]);
+  return { d, n: step(d), q: c.map(([a, b]) => ({ s1: a * step(T1), s2: b * step(T2), p: [0, 1, 2].map(i => (d[i] + T1[i] * a + T2[i] * b) * SK_VS / 2) })) };
+});
+function skullFaces(G, k) {
+  const out = [0, 1, 2].map(() => geoAcc(true)), s = new Float32Array(4);
+  for (let j = 0; j < SK_NY; j++) for (let i = 0; i < SK_NX; i++) {
+    const c = i + SK_NX * (j + SK_NY * k);
+    if (G[c] !== 1) continue;
+    const x = SK_X0 + (i + 0.5) * SK_VS, y = SK_Y0 + (j + 0.5) * SK_VS, z = SK_Z0 + (k + 0.5) * SK_VS;
+    let tone = 0, slate = false;
+    for (const D of SK_DIRS) {
+      const [dx, dy, dz] = D.d;
       if (dy === -1 && j === 0) continue;                                                  // on the sand
-      const A = nb >= 2 ? DK : slate ? SL : SK;
-      const T1 = dx !== 0 ? [0, 1, 0] : [1, 0, 0], T2 = dz !== 0 ? [0, 1, 0] : [0, 0, 1];
-      const cx = x + dx * h, cy = y + dy * h, cz = z + dz * h;
-      const corner = (a, b) => {
-        const s1 = solid(fi + T1[0] * a, fj + T1[1] * a, fk + T1[2] * a), s2 = solid(fi + T2[0] * b, fj + T2[1] * b, fk + T2[2] * b);
-        const sc = solid(fi + T1[0] * a + T2[0] * b, fj + T1[1] * a + T2[1] * b, fk + T1[2] * a + T2[2] * b);
-        const ao = SK_AO[s1 && s2 ? 0 : 3 - s1 - s2 - sc] * tone;
-        return { p: [cx + (T1[0] * a + T2[0] * b) * h, cy + (T1[1] * a + T2[1] * b) * h, cz + (T1[2] * a + T2[2] * b) * h], c: ao };
-      };
-      let q = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
-      // wound outward
-      const e1 = [q[1].p[0] - q[0].p[0], q[1].p[1] - q[0].p[1], q[1].p[2] - q[0].p[2]], e2 = [q[3].p[0] - q[0].p[0], q[3].p[1] - q[0].p[1], q[3].p[2] - q[0].p[2]];
-      const crs = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      if (crs[0] * dx + crs[1] * dy + crs[2] * dz < 0) q = [q[0], q[3], q[2], q[1]];
-      // split along the brighter diagonal, so the shading doesn't streak
-      const tris = q[0].c + q[2].c >= q[1].c + q[3].c ? [[0, 1, 2], [0, 2, 3]] : [[1, 2, 3], [1, 3, 0]];
-      const nrm = { x: dx, y: dy, z: dz };
-      for (const t of tris) for (const vi of t) {
-        const v = q[vi];
-        A.p.push(v.p[0], v.p[1], v.p[2]); A.n.push(dx, dy, dz);
-        A.u.push(...(A === SL ? [(Math.abs(dx) ? v.p[2] : v.p[0]) * 0.5, v.p[1] * 0.7] : stoneUV({ x: v.p[0], y: v.p[1], z: v.p[2] }, nrm)));
-        A.c.push(v.c, v.c, v.c);
+      const f = c + D.n, nb = G[f] || 0;
+      if (nb === 1 || (nb === 0 && _inHall(x + dx * SK_VS, y + dy * SK_VS, z + dz * SK_VS))) continue;   // against the hall's own walls
+      if (!tone) { const h = ((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) >>> 0; tone = 0.84 + 0.16 * ((h >>> 8) % 1000) / 1000; slate = skullSlate(x, y, z); }
+      const A = nb >= 2 ? out[2] : slate ? out[1] : out[0];
+      for (let q = 0; q < 4; q++) {
+        const e = D.q[q], a = G[f + e.s1] === 1 ? 1 : 0, b = G[f + e.s2] === 1 ? 1 : 0;
+        s[q] = SK_AO[a && b ? 0 : 3 - a - b - (G[f + e.s1 + e.s2] === 1 ? 1 : 0)] * tone;
+      }
+      const r = s[0] + s[2] >= s[1] + s[3] ? 0 : 1;        // split along the brighter diagonal, so the shading doesn't streak
+      for (let m = 0; m < 4; m++) {
+        const q = (m + r) & 3, p = D.q[q].p, px = x + p[0], py = y + p[1], pz = z + p[2];
+        A.p.push(px, py, pz); A.n.push(dx, dy, dz); A.c.push(s[q]);
+        if (A === out[1]) A.u.push((dx ? pz : px) * 0.25, (dy ? pz : py) * 0.25);           // (a slate to a block)
+        else if (dy) A.u.push(px / STONE_TILE_W, pz / STONE_TILE_W); else A.u.push((dx ? pz : px) / STONE_TILE_W, py / LOBBY_H);
       }
     }
   }
-}
-// Rose windows in the eye sockets — set where the socket is still wide; their
-// clear corners show the dark behind
-function accSkullWindows(W) {
-  for (const ex of [-2.95, 2.95]) accWindow(W, true, ex, 8.7, 18.72, 'rose', 3.1, 1);
-  accWindow(W, true, 0, 14.0, 18.22, 'lancet', 2.6, 1);          // in the gable
-}
-// The stepped spire on the crown
-function accSkullSpire(G, SL, S) {
-  // the crown's top, then a stepped spire of slate with a stone cross
-  let top = 14;
-  const ci = Math.floor((0 - SK_X0) / SK_VS), ck = Math.floor((SK_SPIRE_Z - 1.6 - SK_Z0) / SK_VS);
-  for (let j = SK_NY - 1; j >= 0; j--) if (G[ci + SK_NX * (j + SK_NY * ck)] === 1) { top = SK_Y0 + (j + 1) * SK_VS; break; }
-  const base = top - 1.4, n = 34, uvS = (v, nn) => [(Math.abs(nn.x) > 0.5 ? v.z : v.x) * 0.5, v.y * 0.7];
-  accBox(S, 0, base + 0.3, SK_SPIRE_Z, 5.4, 0.6, 5.4);
-  for (let k = 0; k < n; k++) {
-    const r = 2.5 * (1 - k / n) + 0.12;
-    accBox(SL, 0, base + 0.6 + (k + 0.5) * SK_VS, SK_SPIRE_Z, r * 2, SK_VS, r * 2, uvS);
-  }
-  const tipY = base + 0.6 + n * SK_VS;
-  _skull.spire = { base: base + 0.6, tip: tipY + 1.4 };
-  accBox(S, 0, tipY + 0.7, SK_SPIRE_Z, 0.16, 1.4, 0.16);
-  accBox(S, 0, tipY + 0.95, SK_SPIRE_Z, 0.8, 0.16, 0.16);
+  return out.map(accTyped);
 }
 // Bump into the skull at walking height (local coordinates): the visitor a
 // circle against its blocks, so a corner turns you aside instead of stopping you
@@ -16768,92 +17415,47 @@ function buildCathedral() {
   const stoneMap = !comic && theme === 'duomo' && _stoneWallMaps ? _stoneWallMaps.map : null;
   const mats = arsenal.extMats || (arsenal.extMats = {});
   const fill = comic ? new THREE.Color(t.comic.wallBg) : null;
-  if (!mats.stone) mats.stone = extMaterial(stoneMap, 0xffffff);
-  mats.stone.uniforms.map.value = stoneMap || extWhiteTex();
-  mats.stone.uniforms.diffuse.value.set(comic ? fill : (stoneMap ? 0xf2ece2 : 0x9c958a));
-  if (!mats.roof) mats.roof = extMaterial(slateTexture(), 0xffffff, { side: THREE.DoubleSide });
-  mats.roof.uniforms.map.value = comic ? extWhiteTex() : slateTexture();
-  mats.roof.uniforms.diffuse.value.set(comic ? fill : 0xe6e8ee);
-  if (!mats.glass) mats.glass = extMaterial(glassTexture(), 0xffffff, { alphaTest: 0.5 });
-  // the skull's: vertex-coloured (its shading), one program between them
-  if (!mats.skStone) {
+  // stone and slate; the skull's are the same, a shade apart (all but the plain slate shaded corner by corner, on one program)
+  if (!mats.stone) {
+    mats.stone = extMaterial(stoneMap, 0xffffff, { vertexColors: true });
+    mats.roof = extMaterial(slateTexture(), 0xffffff, { side: THREE.DoubleSide });
+    mats.glass = extMaterial(glassTexture(), 0xffffff, { weather: 2 });
     mats.skStone = extMaterial(stoneMap, 0xffffff, { vertexColors: true });
     mats.skSlate = extMaterial(slateTexture(), 0xffffff, { vertexColors: true });
     mats.skDark = extMaterial(stoneMap, 0xffffff, { vertexColors: true });
   }
-  mats.skStone.uniforms.map.value = mats.skDark.uniforms.map.value = mats.stone.uniforms.map.value;
-  mats.skStone.uniforms.diffuse.value.copy(mats.stone.uniforms.diffuse.value).multiplyScalar(comic ? 1 : 1.12);
-  mats.skSlate.uniforms.map.value = mats.roof.uniforms.map.value;
-  mats.skSlate.uniforms.diffuse.value.copy(mats.roof.uniforms.diffuse.value);
+  mats.stone.uniforms.map.value = mats.skStone.uniforms.map.value = mats.skDark.uniforms.map.value = stoneMap || extWhiteTex();
+  mats.stone.uniforms.diffuse.value.set(comic ? fill : (stoneMap ? 0xfff0da : 0xaea48f)).multiplyScalar(comic ? 1 : 1.16);
+  mats.roof.uniforms.map.value = mats.skSlate.uniforms.map.value = comic ? extWhiteTex() : slateTexture();
+  mats.roof.uniforms.diffuse.value.set(comic ? fill : 0xe6e8ee);
+  mats.skStone.uniforms.diffuse.value.copy(mats.stone.uniforms.diffuse.value);
+  if (!comic) { const d = mats.skStone.uniforms.diffuse.value; d.r *= 1.13; d.g *= 1.07; d.b *= 0.98; }   // (warmer, like old bone)
+  mats.skSlate.uniforms.diffuse.value.copy(mats.roof.uniforms.diffuse.value).multiplyScalar(comic ? 1 : 1.12);
   mats.skDark.uniforms.diffuse.value.set(comic ? t.comic.wallLine : (stoneMap ? 0x4a4038 : 0x3a352f));
-  mats.skStone.uniforms.uWeather.value = 0.85; mats.skSlate.uniforms.uWeather.value = 0.45;
+  mats.skStone.uniforms.uWeather.value = 0.8; mats.skSlate.uniforms.uWeather.value = 0.4;
   // the skin lies a few millimetres off the walls' own faces: from far out at
   // sea that is within the depth buffer's step, so pull it (and its glass) forward
   mats.stone.polygonOffset = true; mats.stone.polygonOffsetFactor = -1; mats.stone.polygonOffsetUnits = -2;
-  mats.stone.uniforms.uWeather.value = 1; mats.roof.uniforms.uWeather.value = 0.45;
+  mats.stone.uniforms.uWeather.value = 0.9; mats.roof.uniforms.uWeather.value = 0.45;
   mats.glass.polygonOffset = true; mats.glass.polygonOffsetFactor = -2; mats.glass.polygonOffsetUnits = -4;
   EXT_COMIC.value = comic ? 1 : 0;
-  const S = geoAcc(), R = geoAcc(), W = geoAcc();
-  const obstacles = [];
-  const faces = exteriorFaces();
-  const H = LOBBY_H, T2 = WALL_THICKNESS / 2;
-  for (const f of faces) {
-    accSkin(S, f);
-    const len = f.u1 - f.u0, mid = (f.u0 + f.u1) / 2;
-    const P = (u, y, out) => f.alongX ? [u, y, f.at + f.sgn * (T2 + out)] : [f.at + f.sgn * (T2 + out), y, u];
-    const box = (u, y, out, su, sy, so) => {
-      const c = P(u, y, out);
-      if (f.alongX) accBox(S, c[0], c[1], c[2], su, sy, so); else accBox(S, c[0], c[1], c[2], so, sy, su);
-    };
-    // cornice, parapet and merlons along the top
-    box(mid, H - 0.16, 0.12, len + 0.5, 0.32, 0.3);
-    box(mid, H + 0.35, -0.02, len + 0.3, 0.7, 0.26);
-    for (let u = f.u0 + 0.35; u < f.u1 - 0.2; u += 1.0) box(u, H + 0.9, -0.02, 0.5, 0.4, 0.26);
-    // buttresses with pinnacles, and lancet windows between them
-    const posts = [];
-    const n = Math.max(1, Math.round((len - 0.7) / 3.6));
-    for (let i = 0; i <= n; i++) posts.push(f.u0 + 0.35 + (len - 0.7) * i / n);
-    for (const u of posts) {
-      if (nearBreach(f, u, 0.6)) continue;
-      box(u, 2.0, 0.47, 0.62, 4.0, 0.95);
-      box(u, 5.15, 0.31, 0.52, 2.3, 0.62);
-      box(u, 6.75, 0.25, 0.4, 0.9, 0.4);
-      const c = P(u, 7.8, 0.25);
-      accGeometry(S, new THREE.ConeGeometry(0.3, 1.3, 4), _m4.makeRotationY(Math.PI / 4).setPosition(c[0], c[1], c[2]), stoneUV);
-      const cc = P(u, 0, 0.47 + 0.05);
-      obstacles.push(f.alongX ? { x0: u - 0.31, x1: u + 0.31, z0: Math.min(f.at + f.sgn * T2, cc[2] + f.sgn * 0.48), z1: Math.max(f.at + f.sgn * T2, cc[2] + f.sgn * 0.48) }
-                              : { z0: u - 0.31, z1: u + 0.31, x0: Math.min(f.at + f.sgn * T2, cc[0] + f.sgn * 0.48), x1: Math.max(f.at + f.sgn * T2, cc[0] + f.sgn * 0.48) });
-    }
-    for (let i = 0; i + 1 < posts.length; i++) {
-      const u = (posts[i] + posts[i + 1]) / 2;
-      if (posts[i + 1] - posts[i] < 1.7 || nearBreach(f, u, 0.75)) continue;
-      const c = P(u, 3.7, 0.008);
-      accWindow(W, f.alongX, c[0], c[1], c[2], 'lancet', 2.9, f.sgn);
-    }
-  }
-  // roofs: the crossing (lobby) east–west with rose windows in its gables; the
-  // three northern halls and the southern chapel north–south, lancets or a rose
-  // in their outer gables; the middle hall the steepest, like a nave
-  let crossTop = H;
-  for (const id of Object.keys(ROOMS)) {
-    const r = ROOMS[id];
-    if (id === 'lobby') crossTop = accRoof(R, S, W, r, true, 52, true);
-    else if (id === 'older-work') continue;                               // under the skull
-    else accRoof(R, S, W, r, false, r.w < 7 ? 58 : 42, 'lancet');
-  }
-  // the skull, its rose-window eyes and its spire
+  const jobs = cathJobs(), parts = jobs.map(([key, make]) => cathPart(key, make));
+  for (const key of _cath.parts.keys()) if (key[0] === 'f' && !jobs.some(j => j[0] === key) && !key.endsWith('|')) _cath.parts.delete(key);   // (walls as they were with other breaches)
   const skGeos = skullGeometries();
-  accSkullWindows(W);
   const group = new THREE.Group();
-  const add = (A, mat) => { if (!A.p.length) return null; const m = new THREE.Mesh(accToGeometry(A), mat); m.raycast = () => {}; m.frustumCulled = false; group.add(m); return m; };
-  const stoneMesh = add(S, mats.stone), roofMesh = add(R, mats.roof);
-  add(W, mats.glass);
-  [mats.skStone, mats.skSlate, mats.skDark].forEach((mat, i) => {
-    if (!skGeos[i]) return;
-    const m = new THREE.Mesh(skGeos[i], mat);
-    m.raycast = () => {}; m.frustumCulled = false; m.userData.skull = true; m.userData.keepGeo = true;
+  const add = (g, mat, tag) => {
+    if (!g) return null;
+    const m = new THREE.Mesh(g, mat);
+    m.raycast = () => {};
+    if (tag) m.userData[tag] = true;
     group.add(m);
-  });
+    return m;
+  };
+  const gather = (k) => accToGeometry(parts.map(p => p[k]).filter(p => p.p.length));
+  const stoneMesh = add(gather('S'), mats.stone), roofMesh = add(gather('R'), mats.roof);
+  group.userData.carving = add(gather('D'), mats.stone, 'detail');
+  add(gather('G'), mats.glass);
+  [mats.skStone, mats.skSlate, mats.skDark].forEach((mat, i) => { const m = add(skGeos[i], mat, 'skull'); if (m) m.userData.keepGeo = true; });
   if (comic) {
     if (!mats.ink) mats.ink = new THREE.LineBasicMaterial({ color: t.comic.wallLine });
     mats.ink.color.set(t.comic.wallLine);
@@ -16861,12 +17463,17 @@ function buildCathedral() {
       if (!m) continue;
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), mats.ink);
       e.raycast = () => {}; e.frustumCulled = false; group.add(e);
+      // (the stone is pulled forward a little: draw its lines a hair nearer the eye, along the line of sight, so they don't break up)
+      e.onBeforeRender = (r, sc, cam) => {
+        const p = _arsV1.setFromMatrixPosition(cam.matrixWorld);
+        e.matrixWorld.copy(group.matrixWorld).premultiply(_arsM4.makeScale(0.997, 0.997, 0.997).setPosition(p.x * 0.003, p.y * 0.003, p.z * 0.003));
+      };
     }
   }
   group.visible = false;
   scene.add(group);
   arsenal.cathedral = group;
-  arsenal.extObstacles = obstacles;
+  arsenal.extObstacles = parts.flatMap(p => p.ob);
   ensureShorebirds();
   syncBeachWorld();
 }
