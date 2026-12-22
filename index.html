@@ -1784,7 +1784,7 @@ body { overscroll-behavior: none; }
 
 <div class="sea-panel radio-panel" id="radio-panel" aria-hidden="true" role="dialog" aria-label="The radio">
   <div class="sea-card radio-card">
-    <div class="sea-head"><span>The ship&rsquo;s radio <small>&middot; via radio.garden</small></span><button class="sk-btn" id="radio-close" aria-label="Close the radio">&#10005;</button></div>
+    <div class="sea-head"><span><span id="radio-title">The ship&rsquo;s radio</span> <small>&middot; via radio.garden</small></span><button class="sk-btn" id="radio-close" aria-label="Close the radio">&#10005;</button></div>
     <div class="radio-dial" id="radio-dial"><span id="radio-now">Off</span><span class="radio-where" id="radio-where">Choose a station</span></div>
     <div class="radio-list" id="radio-list"></div>
     <div class="radio-row">
@@ -10398,13 +10398,14 @@ function handleTap(clientX, clientY) {
   // the weather crab on the sand: into your hand, or a walk up to it
   if (mirrorWorld && crabTap(clientX, clientY)) return;
   // a board at the surf shack: off you go with it
-  if (mirrorWorld && shackTap(clientX, clientY)) return;
+  // (with the lighter or the gun in your hand it's those you're using on it)
+  if (mirrorWorld && !(arsenal.outside && destruction.active && (destruction.weapon === 'lighter' || destruction.weapon === 'gun') && !HAM.on) && shackTap(clientX, clientY)) return;
   if (window._destruction && window._destruction.active) {
     // Armed (lighter or launcher): within arm's reach of the mirror — or of the
     // portal painting — a tap is still a push, so an armed visitor can leave.
     // Further off it fires, so rocketing the glass across the room still works.
     if (tryArmedPush(clientX, clientY)) return;
-    if (window._destruction.fire) window._destruction.fire();
+    if (window._destruction.fire) window._destruction.fire(clientX, clientY);
     return;
   }
   const nx = (clientX / window.innerWidth) * 2 - 1;
@@ -12898,6 +12899,7 @@ function disposeMesh(obj) {
 }
 
 function clearAllDamage() {
+  if (arsenal.outside && outClear()) { updateClearButton(); return; }   // (outdoors: what's out here, and leave the way back in open)
   // Extinguish every active fire and restore each affected painting
   for (const fire of activeFires) {
     if (fire.root) {
@@ -12943,7 +12945,7 @@ function updateClearButton() {
   if (!btn) return;
   // spawnFire leaves a {_fire} marker in decals for every fire, so decals
   // already counts each one (adding activeFires counted fires twice).
-  const total = decals.length + rocketDamageCount();
+  const total = decals.length + rocketDamageCount();   // (each small fire outside has its scorch)
   btn.disabled = total === 0;
   btn.title = total > 0 ? 'Clear damage (' + total + ')' : 'Clear damage';
 }
@@ -12964,7 +12966,7 @@ function setDestructionActive(on) {
     ensureAudio();   // pre-warm audio for iOS
     warmShaderPrograms(60);   // the melt variant, before the first flame
     setWeapon(destruction.weapon);
-    showHint('click anywhere to attack', 3000);
+    if (!arsenal.outside) showHint('click anywhere to attack', 3000);
   } else {
     stopLighterBurn();   // make sure no flame is left running
     document.getElementById('bottom-hint').classList.remove('show');
@@ -12978,7 +12980,8 @@ function setWeapon(w) {
   document.querySelectorAll('.weapon-btn[data-weapon]').forEach(b => {
     b.classList.toggle('active', b.dataset.weapon === w);
   });
-  destruction.fire = () => fireWeapon(destruction.weapon);
+  destruction.fire = (x, y) => fireWeapon(destruction.weapon, x, y);
+  outSay(w);
 }
 
 function showHint(text, durationMs) {
@@ -12989,8 +12992,9 @@ function showHint(text, durationMs) {
   hintHideTimer = setTimeout(() => hint.classList.remove('show'), durationMs);
 }
 
-function fireWeapon(w) {
+function fireWeapon(w, x, y) {
   if (FS.mode !== 'off') return;          // both hands on the rod
+  if (arsenal.outside && w !== 'rocket') { outTool(w, x, y); return; }   // (out of doors, each has its own use)
   if (w === 'soup') fireSoup();
   else if (w === 'gun') fireGun();
   else if (w === 'lighter') fireLighter();
@@ -15878,7 +15882,7 @@ function breachAt(x, z) {
   return null;
 }
 function wentOutside(h) {
-  arsenal.outside = h;
+  arsenal.outside = h; outNames(); outSay(destruction.weapon);
   if (h.room) currentRoomId = h.room;
   syncBeachWorld();
   if (!arsenal.outsideHinted) {
@@ -15888,7 +15892,7 @@ function wentOutside(h) {
 }
 function comeBackInside(h) {
   if (arsenal.outside !== h) return;
-  arsenal.outside = null;
+  arsenal.outside = null; outNames();
   if (h.room) currentRoomId = h.room;
   // if the opening is closing under us, step back into the room
   if (!arsenal.holes.includes(h) || !h.breach) {
@@ -18751,7 +18755,7 @@ function boatUI() {
   document.body.classList.toggle('boat-bar', !!m);   // (on narrower screens the hint line rises above the bar)
   const vis = { 'boat-helm': m === 'deck', 'boat-up': m === 'lie' || m === 'ham', 'boat-walk': m === 'helm', 'boat-net': m === 'helm' || m === 'deck',
     'boat-in': m === 'helm' || m === 'deck', 'boat-view': m === 'helm' || m === 'wheel' || m === 'surf', 'boat-wheel': m === 'in', 'boat-sketch': m === 'in',
-    'boat-unwheel': m === 'wheel', 'boat-radio': !!m && m !== 'lie' && m !== 'surf' && m !== 'shack' && m !== 'ham', 'boat-line': !!(surf && surf.inn), 'boat-out': m === 'in', 'boat-surf': m === 'deck' || m === 'shack', 'boat-ham': m === 'shack', 'boat-back': m === 'surf',
+    'boat-unwheel': m === 'wheel', 'boat-radio': !!m && m !== 'lie' && m !== 'surf', 'boat-line': !!(surf && surf.inn), 'boat-out': m === 'in', 'boat-surf': m === 'deck' || m === 'shack', 'boat-ham': m === 'shack', 'boat-back': m === 'surf',
     'boat-motion': m === 'surf' && motionAvail() };
   for (const id in vis) { const b = document.getElementById(id); if (b) b.style.display = vis[id] ? '' : 'none'; }
   const su = document.getElementById('surf-ui');
@@ -19102,6 +19106,11 @@ function radioBuild() {
   });
 }
 function radioOpen() {
+  // (which set: the one by the shack's fire, ashore, or the ship's. Whichever you're at is the one that's playing)
+  const B = arsenal.boat;
+  RAD.here = B && !B.aboard ? 'fire' : 'boat';
+  if (RAD.on) RAD.at = RAD.here;
+  const h = document.getElementById('radio-title'); if (h) h.textContent = RAD.here === 'fire' ? 'The radio by the fire' : 'The ship’s radio';
   radioBuild(); radioUI();
   const p = document.getElementById('radio-panel'); p.classList.add('show'); p.setAttribute('aria-hidden', 'false');
   noteUserInput();
@@ -19124,7 +19133,7 @@ function radioPlay(i) {
       radioStatus('can’t reach ' + RADIO_STATIONS[RAD.cur].name + ' just now — try another, or listen on radio.garden');
     });
   }
-  RAD.cur = RAD.last = i; RAD.on = true;
+  RAD.cur = RAD.last = i; RAD.on = true; RAD.at = RAD.here || 'boat';
   try { localStorage.setItem('tiki-radio-v1', String(i)); } catch (e) {}
   const a = RAD.audio;
   a.src = 'https://radio.garden/api/ara/content/listen/' + st.id + '/channel.mp3';
@@ -19143,6 +19152,13 @@ function radioStop() {
 function radioTick() {
   if (!RAD.on || !RAD.audio) return;
   const B = arsenal.boat, bw = boatWorld();
+  if (RAD.at === 'fire') {
+    if (!arsenal.outside || !SHACK.M || SHACK.hole !== arsenal.outside) { radioStop(); return; }
+    const p = _sfA.set(SHACK_RADIO.u, 0, SHACK_RADIO.v).applyMatrix4(SHACK.M), d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z);
+    if (d > 60) { radioStop(); flashCustomHint('out of earshot of the radio — it’s off', 2600); return; }
+    RAD.audio.volume = Math.max(0.05, Math.min(1, 1.15 - d / 26));
+    return;
+  }
   if (!arsenal.outside || !bw) { radioStop(); return; }
   if (B.inside) { RAD.audio.volume = 1; return; }
   const d = Math.hypot(camera.position.x - bw.x, camera.position.z - bw.z);
@@ -24383,6 +24399,16 @@ function surfPhase(m, t) { return swellPh(t) + swellG() * surfT(m); }
 // (where its crest stands, past the reef's inner edge, at q through the wave's cycle: it crosses the reef in the share
 // of the cycle a wave takes, and lies far off in the lagoon, gone, for the calm rest of it)
 function surfCrest(rw, q) { return rw + 14 - q / swellG() * (rw + 26); }
+// (…and the one behind it, still further out: there the lines lie farther apart and run faster, as swellPhase has them)
+function surfCrestNext(rw, q) {
+  const kr = 1 / (rw + 26), K = Math.max(swellK() - 1, 0), u = (1 - q) / swellG();
+  let x = u / kr;
+  for (let i = 0; i < 3; i++) {
+    const d = 30 + x, f = x / 75 + (kr - 1 / 75) * 30 * x / d + K * x * x / (75 * d) - u, g = 1 / 75 + (kr - 1 / 75) * 900 / (d * d) + K * x * (x + 60) / (75 * d * d);
+    x = Math.max(0, x - f / g);
+  }
+  return rw + 14 + x;
+}
 // which way is in, toward the beach, across the reef (a unit vector in world x, z)
 function surfShore(F, wx, wz, out) {
   const e = 0.6, r0 = surfIsle(F, wx, wz, _sfJ).R, rx = surfIsle(F, wx + e, wz, _sfJ).R - r0, rz = surfIsle(F, wx, wz + e, _sfJ).R - r0;
@@ -24394,6 +24420,7 @@ function surfShore(F, wx, wz, out) {
 function surfFace(m, t) { return 2.6 * swellAm() * (0.8 + 0.2 * Math.sin(m * 0.019 - t * 0.050178)) * swellSet(Math.floor(surfPhase(m, t))) * surfFocus(m); }
 function surfSizeWord(H) { for (const s of SURF_SIZE) if (H < s[0]) return s[1]; return 'big'; }
 // the take-off spots: out past the reef's edge, a little way down the line from each peak (world x, z; .pass: beside it)
+const SURF_SPOT = 12.5;
 function surfPeaks(F) {
   if (F._peaks) return F._peaks;
   const cl = F.C.dot(F.L), out = [];
@@ -24404,7 +24431,7 @@ function surfPeaks(F) {
     if (!(a[2] > 0)) continue;
     const [p, q] = a[1] > b[1] ? [a, b] : [b, a], m = p[0] + (q[0] - p[0]) * 0.18;
     let s = 150;
-    for (let k = 0; k < 4; k++) s = beachShore(cl + m) + isleW(s, m) + isleRW(m) + 8;
+    for (let k = 0; k < 4; k++) s = beachShore(cl + m) + isleW(s, m) + isleRW(m) + SURF_SPOT;
     const w = isleToWorld(F, s, m); w.m = m; w.p = p[0]; w.q = q[0]; w.pass = Math.abs(q[0] - ISLE.ch) < 1; out.push(w);
   }
   out.sort((u, v) => (v.pass - u.pass) || (v.m - u.m));
@@ -24545,7 +24572,7 @@ function surfStart(B, wx, wz, a) {
   B.surf = { mode: 'paddle', x: wx - fx * SURF_EYE.uLie, z: wz - fz * SURF_EYE.uLie, a, spd: 0.5, k: 0, f: 2, v: 0, st: 0, lean: 0, ey: null,
     go: null, wid: null, ride: null, wt: 0, pv: 0, nx: 0, nz: 0, kick: 0, hudT: 0, paddling: false, splash: [0, 0],
     hitBoat: false, M: new THREE.Matrix4(), rides: 0, best: 0, tk: 0, tubeNow: 0, bestTube: 0, shx: 0, shz: 0,
-    sit: 0, sat: false, idle: 0, pa: null, pump: false, pd: false, pc: 0, pb: 0, pt0: 0, pl: -9, duckUp: -9, lab: '', trim: true, hand: 0, held: false, gasp: 0, spA: 0, rl: 0, ws: 0, vw: 0, lookT: 0, tH: 10 };
+    sit: 0, sat: false, idle: 0, pa: null, pump: false, pd: false, pc: 0, pb: 0, pt0: 0, pl: -9, duckUp: -9, lab: '', trim: true, hand: 0, held: false, gasp: 0, spA: 0, rl: 0, ws: 0, vw: 0, lookT: 0, tH: 10, spr: 0, slp: 0, sl: 0, slOn: false, slT: 0, up: false, drop: 0 };
   B.surf.M.compose(_sfB.set(B.surf.x, 0, B.surf.z), _sfQ.setFromEuler(_sfE.set(0, a + Math.PI / 2, 0)), _sfS);   // (till its first tick)
   pitch = -0.13;                                               // eyes up, out over the nose (and your hands going in)
   fishRing(wx, wz, 1.0);                                       // the splash going in
@@ -24585,7 +24612,7 @@ function surfRoute(B, S, out) {
   if (out) {
     if (!outer) { if (I.s < si + 4) path.push(at(si)); path.push(at((si + so) / 2), at(so)); }
     const P = surfPeaks(F).filter(q => q.pass).sort((a, b) => Math.abs(a.m - I.m) - Math.abs(b.m - I.m))[0] || surfPeaks(F)[0], n = surfShore(F, P.x, P.z, { x: 0, z: 0 });
-    path.push({ x: P.x - n.x * 3, z: P.z - n.z * 3 });
+    path.push({ x: P.x - n.x * 0.5, z: P.z - n.z * 0.5 });
   } else {
     if (outer) path.push(at(so));
     if (outer || I.R > -10) path.push(at((si + so) / 2), at(si));
@@ -24632,7 +24659,7 @@ function shackPlace(h) {
   const k = best.m < 0 ? 0.62 : -0.62, ux = F.O.x * Math.cos(k) + F.L.x * Math.sin(k), uz = F.O.z * Math.cos(k) + F.L.z * Math.sin(k);
   SHACK.th = Math.atan2(-uz, ux); SHACK.ux = ux; SHACK.uz = uz;
   const col = breachPalms(h), at = (u, v) => { const l = worldRoot.worldToLocal(_sfA.set(SHACK.x + ux * u - uz * v, 0, SHACK.z + uz * u + ux * v)); return { x: l.x, z: l.z }; };
-  if (!col.shack) { col.shack = true; for (const [u, v, r] of [[4.4, -1.0, 0.95], [3.95, 3.3, 0.35], [3.1, 2.6, 0.5]]) col.push({ ...at(u, v), r }); }
+  if (!col.shack) { col.shack = true; for (const [u, v, r] of [[4.4, -1.0, 0.95], [3.95, 3.3, 0.35], [3.1, 2.6, 0.5], [SHACK_RADIO.u, SHACK_RADIO.v, 0.42]]) col.push({ ...at(u, v), r, shack: true }); }
 }
 // (its deck is solid: round it, not through it — out by the nearest side)
 function shackPush(x, z) {
@@ -24708,11 +24735,24 @@ function shackGeo() {
   for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, r = 0.52 + 0.05 * rnd(), k = 0.75 + 0.5 * rnd(); M.ell([4.4 + r * Math.cos(a), 0.06, -1 + r * Math.sin(a)], 0.13 + 0.04 * rnd(), 0.1 + 0.03 * rnd(), 0.12 + 0.03 * rnd(), [0.4 * k, 0.38 * k, 0.36 * k], 6, 4); }
   for (let i = 0; i < 4; i++) { const a = 0.5 + i * 1.6; M.cyl([4.4 + 0.36 * Math.cos(a), 0.04, -1 + 0.36 * Math.sin(a)], [4.4 - 0.1 * Math.cos(a), 0.3, -1 - 0.1 * Math.sin(a)], 0.05, 0.035, 6, [0.13, 0.11, 0.1], true); }
   M.cyl([4.0, 0.14, -2.75], [5.5, 0.16, -2.45], 0.17, 0.15, 9, [0.42, 0.33, 0.24], true); M.cyl([5.9, 0.14, -1.7], [5.95, 0.15, -0.2], 0.16, 0.17, 9, [0.38, 0.3, 0.22], true);
+  // the radio, on an upturned crate where the logs meet, turned to the fire: a wooden set with a cloth, a dial and an aerial
+  {
+    const { u: U, v: V, y: Y } = SHACK_RADIO, f = M.nrm([4.4 - U, 0, -1 - V]), r = [f[2], 0, -f[0]], S = 1.25, W = [0.56, 0.3, 0.14];
+    const at = (a, y, b) => [U + (r[0] * a + f[0] * b) * S, Y + y * S, V + (r[2] * a + f[2] * b) * S], bx = (a, y, b, w, h, d, c) => M.obox(at(a, y, b), M.mul(r, w * S / 2), [0, h * S / 2, 0], M.mul(f, d * S / 2), c);
+    for (const [y, k] of [[-0.255, 0.9], [-0.165, 1.05], [-0.075, 0.95]]) bx(0, y, 0, 0.36, 0.07, 0.26, sh(WD, k)); bx(0, -0.16, 0, 0.33, 0.25, 0.23, sh(WD, 0.4)); bx(0, -0.012, 0, 0.38, 0.022, 0.28, sh(WD, 1.15));
+    bx(0, 0.085, 0, 0.3, 0.17, 0.12, W); bx(0, 0.172, 0, 0.31, 0.012, 0.13, [0.32, 0.18, 0.08]); bx(0, 0.004, 0, 0.31, 0.012, 0.13, [0.32, 0.18, 0.08]);
+    bx(-0.05, 0.09, 0.061, 0.16, 0.1, 0.004, [0.82, 0.74, 0.55]); for (let k = 0; k < 6; k++) bx(-0.05, 0.05 + k * 0.016, 0.064, 0.15, 0.003, 0.002, [0.5, 0.36, 0.2]);
+    SHACK.dial = [M.count() * 3, 0]; bx(0.085, 0.115, 0.061, 0.09, 0.05, 0.004, [0.92, 0.86, 0.66]); SHACK.dial[1] = M.count() * 3;
+    bx(0.085, 0.115, 0.064, 0.002, 0.04, 0.002, [0.7, 0.1, 0.05]);
+    for (const a of [0.06, 0.11]) M.cyl(at(a, 0.055, 0.06), at(a, 0.055, 0.078), 0.016 * S, 0.015 * S, 10, [0.18, 0.12, 0.06], true);
+    M.cyl(at(0.12, 0.17, -0.03), at(0.2, 0.46, -0.06), 0.0045, 0.003, 5, crGloss([0.75, 0.76, 0.78])); M.ell(at(0.2, 0.46, -0.06), 0.008, 0.008, 0.008, crGloss([0.75, 0.76, 0.78]), 6, 4);
+    for (const a of [-0.12, 0.12]) bx(a, 0.2, 0, 0.012, 0.05, 0.02, [0.3, 0.18, 0.09]); bx(0, 0.228, 0, 0.25, 0.012, 0.024, [0.3, 0.18, 0.09]);
+  }
   // two torches
   for (const [u, v] of SHACK_TORCH) { bam([u, -0.3, v], [u, 1.62, v], 0.032); M.lathe([u, 1.6, v], [[0.035, 0], [0.075, 0.1], [0.07, 0.17]], 8, [0.36, 0.27, 0.16]); }
   return M.geometry();
 }
-const SHACK_TORCH = [[3.0, -2.6], [3.1, 1.35]];
+const SHACK_TORCH = [[3.0, -2.6], [3.1, 1.35]], SHACK_RADIO = { u: 6.0, v: -2.45, y: 0.36 };
 // a tongue of flame: wide and orange at its foot, pale at its tip (a light, as extMaterial has it)
 function shackFlameGeo() {
   const M = tikiMB(), c = (r, g, b) => [5 + r, 5 + g, 5 + b];
@@ -24725,7 +24765,7 @@ function shackTick(BR, dt, t) {
   if (!SHACK.mesh) {
     // (not in the moment you step out: a second or two after, once she's rigged)
     if (arsenal.boatJob || (SHACK.wait = (SHACK.wait || 0) + dt) < 0.6) return;
-    SHACK.mesh = BR.sailPart(shackGeo(), 1); SHACK.fire = BR.sailPart(shackFlameGeo(), 10); SHACK.fire.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    SHACK.mesh = BR.sailPart(shackGeo(), 1); SHACK.fire = BR.sailPart(shackFlameGeo(), 11 + 3 * OUT_FIRE_N); SHACK.fire.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const g = new THREE.BufferGeometry(), n = 24, ix = []; for (let i = 1; i < n - 1; i++) ix.push(0, i + 1, i); g.setIndex(ix);
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const N = new Float32Array(n * 3); for (let i = 0; i < n; i++) N[3 * i + 1] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -24764,11 +24804,14 @@ function shackTick(BR, dt, t) {
   // and put into its colours as the dusk comes on), and the sand round the fire (by the weather crab's glow, lent to it
   // while you're nearer this than that)
   shackLight(Math.round(dark * 10) / 10);
+  shackDial(RAD.on && RAD.at === 'fire');
   if (dark > 0.02 && d < 24) _beachCrabG.value.set(SHACK.x + SHACK.ux * 4.4 + SHACK.uz, SHACK.z + SHACK.uz * 4.4 - SHACK.ux, 0.13, (0.34 + 0.035 * Math.sin(t * 9.1) + 0.03 * Math.sin(t * 13.7 + 1)) * dark * swellSm(24, 17, d));
-  SHACK.fire.visible = dark > 0.02 && d < 160;
+  const fl = SHACK.fl || (SHACK.fl = [0, 0, 0]);
+  for (let i = 0; i < 3; i++) { const to = SHACK.on && SHACK.on[i] > t ? 1 : 0; fl[i] = Math.max(dark, fl[i] + (to - fl[i]) * (1 - Math.exp(-dt * (to ? 1.8 : 0.7)))); }
+  SHACK.fire.visible = Math.max(...fl) > 0.02 && d < 160; SHACK.fire.count = 10;
   if (SHACK.fire.visible) {
     for (let i = 0; i < 10; i++) {
-      const tor = i > 7, f = 0.5 + 0.5 * Math.sin(t * (7.1 + 1.3 * i) + 2.1 * i), g = 0.5 + 0.5 * Math.sin(t * (4.3 + 0.7 * i) + i), a = i * 2.4, r = tor ? 0 : i ? 0.13 + 0.05 * (i % 3) : 0;
+      const tor = i > 7, dark = fl[tor ? i - 7 : 0], f = 0.5 + 0.5 * Math.sin(t * (7.1 + 1.3 * i) + 2.1 * i), g = 0.5 + 0.5 * Math.sin(t * (4.3 + 0.7 * i) + i), a = i * 2.4, r = tor ? 0 : i ? 0.13 + 0.05 * (i % 3) : 0;
       const u = tor ? SHACK_TORCH[i - 8][0] : 4.4 + r * Math.cos(a), v = tor ? SHACK_TORCH[i - 8][1] : -1 + r * Math.sin(a), w = (tor ? 0.12 : i ? 0.17 : 0.3) * (0.85 + 0.3 * g) * dark, y = (tor ? 0.24 : i ? 0.36 + 0.06 * (i % 4) : 0.62) * (0.7 + 0.5 * f) * dark;
       const q = 0.12 * Math.sin(t * 5 + i), lx = 0.18 * Math.sin(t * 3.1 + 1.7 * i);
       _sfT.set(w, lx * y, 0, u, 0, y, 0, tor ? 1.72 : 0.06, 0, q * y, w, v, 0, 0, 0, 1);
@@ -24807,6 +24850,412 @@ function shackLight(k) {
   }
   C.needsUpdate = true;
 }
+/* ─── The tools, out of doors ───
+   In the gallery the soup is thrown, the gun and the lighter do for the pictures. Out here: the soup is for eating (cold
+   out of the can, or warmed on the fire), the lighter lights the shack's fire and its torches and small fires of
+   driftwood on the sand, and the gun kicks up sand and sea and chips stone, and knocks cans off the log. Held in your
+   hand, drawn with the shack's own material; nothing's built until one of them is out. */
+const OUT = { built: false, cans: null, soup: null, fist: null, spoon: null, lighter: null, gun: null, sticks: null, fires: [], C: [], raise: 1, held: '', flick: 0, kick: 0, shot: 0, said: {},
+  sp: { n: 5, warm: 0, at: 'hand', T: 0, eat: 0, open: 0, st: 0 } };
+const OUT_FIRE_N = 6, OUT_CANS = 6, OUT_REACH = 3.7;
+const OUT_LINE = { soup: 'tomato soup — tap to eat · tap the fire to warm it up', gun: 'tap to shoot · the cans on the log make good targets', lighter: 'the lighter — tap the fire, a torch, or the sand by you' };
+const OUT_TITLE = { soup: ['Soup can', 'Tomato soup: eat it, or warm it on the fire'], gun: ['Golden gun', 'Golden gun'], lighter: ['Lighter', 'Lighter: light the fire'] };
+// (what you're standing at the fire with, said once each; and the buttons' names)
+function outNames() {
+  const o = arsenal.outside ? 1 : 0;
+  for (const w in OUT_TITLE) { const b = document.querySelector('.weapon-btn[data-weapon="' + w + '"]'); if (b) { b.title = OUT_TITLE[w][o]; b.setAttribute('aria-label', OUT_TITLE[w][o]); } }
+}
+function outSay(w) {
+  if (!arsenal.outside || !destruction.active || !OUT_LINE[w] || OUT.said[w]) return;
+  OUT.said[w] = true;
+  flashCustomHint(OUT_LINE[w], 3800);
+}
+function outCanGeo() {
+  const M = tikiMB(), TIN = crGloss([0.72, 0.73, 0.74]), CR = [0.93, 0.88, 0.74], GR = [0.2, 0.42, 0.24], RD = crGloss([0.8, 0.16, 0.08]);
+  M.lathe([0, 0, 0], [[0.001, 0.002], [0.032, 0.002], [0.0345, 0], [0.0345, 0.006], [0.033, 0.008]], 16, TIN);
+  M.lathe([0, 0, 0], [[0.0334, 0.008], [0.0334, 0.034]], 16, GR);
+  M.lathe([0, 0, 0], [[0.0334, 0.034], [0.0334, 0.038]], 16, [0.85, 0.62, 0.2]);
+  M.lathe([0, 0, 0], [[0.0334, 0.038], [0.0334, 0.094]], 16, CR);
+  M.lathe([0, 0, 0], [[0.033, 0.094], [0.0345, 0.096], [0.0345, 0.102], [0.0318, 0.102], [0.0312, 0.02], [0.001, 0.02]], 16, TIN);
+  // (a tomato on the label, front and back)
+  for (const s of [1, -1]) { M.ell([0, 0.066, s * 0.0336], 0.0145, 0.0145, 0.0022, RD, 12, 6); for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + 0.3, x = 0.009 * Math.cos(a), y = 0.079 + 0.004 * Math.sin(a); M.tri([-0.0015, 0.08, s * 0.0362], [0.0015, 0.08, s * 0.0362], [x, y, s * 0.0364], GR, true); } }
+  // its lid, bent back
+  const L = 0.029, h = [0, 0.102, -0.034], up = [0, 0.6, -0.8];
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, b = (i + 1) / 12 * 6.283, c = [h[0], h[1] + up[1] * L, h[2] + up[2] * L], q = (t) => [c[0] + L * Math.cos(t), c[1] + up[1] * L * Math.sin(t), c[2] + up[2] * L * Math.sin(t)]; M.tri(c, q(a), q(b), TIN, true); const w = (t, k) => M.add(M.mul(M.sub(q(t), c), k), M.add(c, [0, -0.0008 * up[2], 0.0008 * up[1]])); M.quad(w(a, 0.84), w(b, 0.84), w(b, 0.74), w(a, 0.74), crGloss([0.56, 0.57, 0.59]), true); }
+  return M.geometry();
+}
+// a hand round what it's holding (the bare arms you surf with): fingers as bent rods, joint to joint, and the forearm
+function outHand(M, palm, fingers, arm) {
+  const SK = crGloss(crHex(SURF_SKIN));
+  for (const [o, r] of palm) M.ell(o, r[0], r[1], r[2], SK, 9, 6);
+  for (const [r, ...J] of fingers) for (let i = 0; i < J.length; i++) { M.ell(J[i], r, r, r, SK, 7, 5); if (i) M.cyl(J[i - 1], J[i], r, i === J.length - 1 ? r * 0.88 : r, 7, SK); }
+  M.cyl(arm[0], arm[1], 0.023, 0.036, 10, SK); M.ell(arm[0], 0.023, 0.023, 0.023, SK, 8, 6);
+}
+function outBuild(BR) {
+  const O = OUT, dyn = (m) => { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
+  O.built = true;
+  O.cans = dyn(BR.sailPart(outCanGeo(), OUT_CANS + 1));
+  let M = tikiMB(); const RD = crGloss([0.78, 0.2, 0.08]);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, b = (i + 1) / 14 * 6.283; M.tri([0, 0, 0], [0.0312 * Math.cos(b), 0, 0.0312 * Math.sin(b)], [0.0312 * Math.cos(a), 0, 0.0312 * Math.sin(a)], RD); }
+  O.soup = dyn(BR.sailPart(M.geometry(), 1));
+  // (your left hand round the can)
+  M = tikiMB();
+  outHand(M, [[[-0.043, 0.04, 0.006], [0.013, 0.036, 0.026]]], [0, 1, 2, 3].map(i => [0.0084, [-0.043, 0.066 - i * 0.017, -0.012], [-0.03, 0.068 - i * 0.017, -0.034], [0.004, 0.067 - i * 0.0165, -0.044], [0.032, 0.065 - i * 0.016, -0.028]]).concat([[0.0096, [-0.044, 0.05, 0.022], [-0.028, 0.064, 0.036], [-0.002, 0.068, 0.0425]]]), [[-0.052, 0.018, 0.012], [-0.14, -0.1, 0.1]]);
+  O.fist = dyn(BR.sailPart(M.geometry(), 1));
+  // the spoon: its bowl at the origin, its handle up and back toward you
+  M = tikiMB(); const ST = crGloss([0.78, 0.79, 0.8]);
+  M.ell([0, 0, 0], 0.013, 0.005, 0.019, ST, 10, 6); M.ell([0, 0.0025, 0], 0.0112, 0.0042, 0.0168, RD, 10, 6);
+  M.cyl([0, 0.002, 0.017], [0, 0.03, 0.05], 0.0026, 0.002, 6, ST); M.cyl([0, 0.03, 0.05], [0, 0.07, 0.118], 0.002, 0.0036, 6, ST, true);
+  outHand(M, [[[0.024, 0.05, 0.122], [0.024, 0.02, 0.028]]], [[0.0078, [0.012, 0.066, 0.112], [-0.004, 0.066, 0.1], [-0.0015, 0.056, 0.086]], [0.0082, [0.026, 0.056, 0.104], [0.013, 0.053, 0.078], [0.002, 0.044, 0.079]], [0.0082, [0.03, 0.044, 0.106], [0.018, 0.036, 0.08], [0.003, 0.036, 0.088]], [0.0078, [0.032, 0.034, 0.112], [0.021, 0.024, 0.092], [0.006, 0.027, 0.099]]], [[0.036, 0.04, 0.142], [0.23, -0.145, 0.27]]);
+  O.spoon = dyn(BR.sailPart(M.geometry(), 1));
+  // the lighter: a yellow body, steel top, its flame at the wick
+  M = tikiMB(); const YE = crGloss([0.9, 0.66, 0.1]), SL = crGloss([0.7, 0.7, 0.68]);
+  M.soft([0, 0, 0], [0.0135, 0, 0], [0, 0.031, 0], [0, 0, 0.0085], YE, 12, 6);
+  M.box(0, 0.033, 0, 0.026, 0.009, 0.016, SL); M.box(-0.005, 0.045, 0, 0.014, 0.017, 0.014, SL); M.cyl([0.0075, 0.043, -0.005], [0.0075, 0.043, 0.005], 0.0055, 0.0055, 9, [0.2, 0.2, 0.2], true);
+  outHand(M, [[[0.021, -0.016, 0.011], [0.013, 0.028, 0.019]]], [0, 1, 2, 3].map(i => [0.0078, [0.023, 0.006 - i * 0.0155, 0.002], [0.012, 0.007 - i * 0.0155, -0.0165], [-0.008, 0.006 - i * 0.015, -0.0165], [-0.0195, 0.005 - i * 0.015, -0.004]]).concat([[0.0086, [0.021, 0.004, 0.022], [0.021, 0.028, 0.018], [0.012, 0.047, 0.004]]]), [[0.026, -0.04, 0.02], [0.075, -0.15, 0.14]]);
+  O.lighter = dyn(BR.sailPart(M.geometry(), 1));
+  // the golden gun, pointing along −z
+  M = tikiMB(); const GO = crGloss([0.93, 0.68, 0.22]), GD = crGloss([0.72, 0.5, 0.14]), DK = [0.12, 0.1, 0.09];
+  M.box(0, 0.012, -0.05, 0.022, 0.026, 0.165, GO); M.box(0, -0.006, -0.045, 0.018, 0.014, 0.145, GD);
+  M.cyl([0, 0.012, -0.133], [0, 0.012, -0.139], 0.0068, 0.0068, 10, GD); M.cyl([0, 0.012, -0.1345], [0, 0.012, -0.1396], 0.0042, 0.0042, 8, DK, true);
+  for (let i = 0; i < 5; i++) M.box(0, 0.013, 0.004 + i * 0.006, 0.0232, 0.02, 0.0022, GD);
+  M.box(0, 0.028, -0.126, 0.003, 0.006, 0.008, GD); M.box(0, 0.028, 0.026, 0.012, 0.006, 0.006, GD);
+  M.obox([0, -0.04, 0.022], [0.0095, 0, 0], [0, 0.036, -0.009], [0, 0.004, 0.0165], [0.4, 0.24, 0.12]); M.obox([0, -0.076, 0.031], [0.0102, 0, 0], [0, 0.003, -0.001], [0, 0.0005, 0.0185], GO);
+  M.torus([0, -0.022, -0.019], 0.014, 0.0022, 'x', 12, 5, GO); M.box(0, -0.02, -0.014, 0.004, 0.014, 0.004, GD);
+  outHand(M, [[[0.006, -0.036, 0.043], [0.017, 0.034, 0.016]]], [0, 1, 2].map(i => [0.0088, [0.018, -0.032 - i * 0.017, 0.034], [0.0165, -0.031 - i * 0.017, 0.004], [-0.006, -0.031 - i * 0.017, 0], [-0.0165, -0.033 - i * 0.016, 0.014]]).concat([[0.0082, [0.016, -0.014, 0.03], [0.0155, -0.013, -0.004], [0.0125, -0.017, -0.026]], [0.0092, [-0.004, -0.018, 0.048], [-0.016, -0.009, 0.026], [-0.0155, -0.007, 0.002]]]), [[0.007, -0.05, 0.056], [0.05, -0.16, 0.17]]);
+  O.gun = dyn(BR.sailPart(M.geometry(), 1));
+  // driftwood for a small fire
+  M = tikiMB();
+  for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3, r = 0.16 + 0.05 * ((i * 7) % 3), k = 0.75 + 0.12 * (i % 4); M.cyl([r * Math.cos(a), 0.012, r * Math.sin(a)], [-0.05 * Math.cos(a + 0.4), 0.09 + 0.02 * (i % 3), -0.05 * Math.sin(a + 0.4)], 0.016, 0.011, 6, [0.42 * k, 0.35 * k, 0.28 * k], true); }
+  O.sticks = dyn(BR.sailPart(M.geometry(), OUT_FIRE_N));
+}
+const _outM = new THREE.Matrix4(), _outP = new THREE.Vector3(), _outQ = new THREE.Quaternion(), _outE = new THREE.Euler(), _outS = new THREE.Vector3(), _outO = new THREE.Vector3(), _outD = new THREE.Vector3(), _outU = new THREE.Vector3();
+const OUT_NIL = new THREE.Matrix4().makeScale(0, 0, 0);
+// where a tap points: from your eye, out through it (left in _outO, _outD; and the same in the shack's own space, _cabRay)
+function outAim(cx, cy) {
+  if (cx == null) raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+  else raycaster.setFromCamera({ x: cx / window.innerWidth * 2 - 1, y: -(cy / window.innerHeight) * 2 + 1 }, camera);
+  _outO.copy(raycaster.ray.origin); _outD.copy(raycaster.ray.direction);
+  if (SHACK.M) _cabRay.copy(raycaster.ray).applyMatrix4(_sfM3.copy(SHACK.M).invert());
+}
+const outShack = () => !!(SHACK.mesh && SHACK.mesh.visible && SHACK.M && SHACK.hole === arsenal.outside);
+// how far off the shack's (u, y, v) is from where you're standing; and how close the aim passes by it
+const outNear = (u, v) => { const p = _outP.copy(camera.position).applyMatrix4(_sfM3.copy(SHACK.M).invert()); return Math.hypot(p.x - u, p.z - v); };
+const outMiss = (u, y, v) => _cabRay.distanceToPoint(_outP.set(u, y, v));
+const outAtFire = () => outShack() && outMiss(4.4, 0.4, -1) < 0.72;
+const outTone = (hex) => { const k = Math.max(0.14, Math.min(1, _beachExpo.value.y)); return new THREE.Color(hex).multiplyScalar(k); };
+function outPuff(p, vx, vy, vz, s0, s1, a, T, hex) { spawnFxSprite('smoke', p, vx, vy, vz, s0, s1, a, T, 0xffffff).obj.material.color.copy(outTone(hex)); }
+function outSpark(p, n, v) {
+  const S = sparkSystem();
+  for (let i = 0; i < n; i++) {
+    const k = S.next; S.next = (S.next + 1) % SPARK_N;
+    S.pos[k * 3] = p.x; S.pos[k * 3 + 1] = p.y; S.pos[k * 3 + 2] = p.z;
+    S.vel[k * 3] = (Math.random() - 0.5) * v; S.vel[k * 3 + 1] = (0.5 + Math.random()) * v; S.vel[k * 3 + 2] = (Math.random() - 0.5) * v;
+    S.maxLife[k] = 0.3 + 0.6 * Math.random(); S.life[k] = 1; S.size[k] = 7 + 9 * Math.random();
+  }
+  S.alive = SPARK_N;
+}
+function outSound(kind, d) {
+  const ctx = ensureAudio(); if (!ctx) return;
+  const t = ctx.currentTime, k = 1 / (1 + (d || 0) / 14), D = ctx.destination;
+  try {
+    if (kind === 'flick') { _noiseBurst(ctx, D, t, 0.05, 'highpass', 5200, 3000, 0.8, 0.3); _noiseBurst(ctx, D, t + 0.07, 0.3, 'bandpass', 700, 1500, 0.8, 0.1); }
+    else if (kind === 'hiss') _noiseBurst(ctx, D, t, 0.7, 'highpass', 5200, 1800, 0.5, 0.2 * k);
+    else if (kind === 'clang') { _toneDrop(ctx, D, t, 0.22, 2350, 2050, 0.2 * k, 'triangle'); _toneDrop(ctx, D, t, 0.13, 3720, 3300, 0.09 * k); _noiseBurst(ctx, D, t, 0.05, 'bandpass', 3000, 2000, 2, 0.4 * k); }
+    else if (kind === 'thunk') { _noiseBurst(ctx, D, t + d / 340, 0.09, 'bandpass', 900, 420, 1.4, 0.5 * k); }
+    else if (kind === 'splash') _noiseBurst(ctx, D, t + d / 340, 0.45, 'bandpass', 1700, 600, 0.6, 0.45 * k);
+    else if (kind === 'echo') { _noiseBurst(ctx, D, t + 0.26, 0.5, 'lowpass', 620, 120, 0.6, 0.16); _noiseBurst(ctx, D, t + 0.62, 0.8, 'lowpass', 380, 80, 0.6, 0.08); }
+    else if (kind === 'open') { _noiseBurst(ctx, D, t, 0.06, 'highpass', 3800, 2600, 0.8, 0.25); _toneDrop(ctx, D, t + 0.1, 0.12, 1500, 2100, 0.07, 'triangle'); }
+    else if (kind === 'spoon') { _toneDrop(ctx, D, t + 0.12, 0.07, 3100, 2900, 0.05, 'triangle'); _noiseBurst(ctx, D, t + 0.62, 0.22, 'bandpass', 900, 2300, 2.2, 0.09); }
+    else if (kind === 'set') { _toneDrop(ctx, D, t, 0.08, 1300, 900, 0.12, 'triangle'); _noiseBurst(ctx, D, t, 0.06, 'bandpass', 1200, 800, 1, 0.2); }
+  } catch (e) {}
+}
+function outTool(w, cx, cy) {
+  const BR = arsenal.birds;
+  if (!BR || !BR.sailPart || HAM.on) return;
+  if (!OUT.built) outBuild(BR);
+  outAim(cx, cy);
+  if (w === 'soup') outEat(); else if (w === 'gun') outShoot(); else if (w === 'lighter') outLight();
+}
+// (the radio's dial, lit while it plays)
+function shackDial(on) {
+  if (SHACK.dialOn === on || (SHACK.dialOn === undefined && !on)) return;
+  SHACK.dialOn = on;
+  const [i0, i1] = SHACK.dial, C = SHACK.mesh.geometry.attributes.color, c = on ? [6.25, 5.9, 5.4] : [0.92, 0.86, 0.66];
+  if (!SHACK.base) { const k = SHACK.lit; SHACK.lit = -1; shackLight(k || 0); }
+  for (let i = i0; i < i1; i++) { SHACK.base.set(c, 3 * i); C.array.set(c, 3 * i); }
+  const k = SHACK.lit; SHACK.lit = -1; shackLight(k || 0); C.needsUpdate = true;
+}
+// ── the lighter
+const shackLit = (i) => SHACK.on && SHACK.on[i] > _beachTime.value || swellSm(0.6, 0.3, _beachExpo.value.y) > 0.3;
+function shackIgnite(i) {
+  (SHACK.on || (SHACK.on = [0, 0, 0]))[i] = _beachTime.value + 900;
+  const p = _outU.set(...(i ? [SHACK_TORCH[i - 1][0], 1.8, SHACK_TORCH[i - 1][1]] : [4.4, 0.25, -1])).applyMatrix4(SHACK.M);
+  outSpark(p, i ? 10 : 26, i ? 0.9 : 1.6); playFire();
+}
+function outLight() {
+  const O = OUT; O.flick = 1.3; outSound('flick');
+  if (outShack()) {
+    if (shackRadioHit() && _cabHit.distanceTo(_cabRay.origin) < 5) { O.flick = 0; radioOpen(); return; }
+    let i = -1;
+    SHACK_TORCH.forEach(([u, v], k) => { if (outMiss(u, 1.8, v) < 0.3) i = k + 1; });
+    if (i < 0 && outAtFire()) i = 0;
+    if (i >= 0) {
+      const far = outNear(...(i ? SHACK_TORCH[i - 1] : [4.4, -1])) > (i ? 3.0 : OUT_REACH), w = i ? 'torch' : 'fire';
+      if (far) flashCustomHint('a bit closer to the ' + w, 1800);
+      else if (shackLit(i)) flashCustomHint('it’s burning already', 1600);
+      else { shackIgnite(i); if (!i) flashCustomHint('the fire’s lit' + (O.sp.n > 0 ? ' — good for warming soup' : ''), 2600); }
+      return;
+    }
+    _cabBox.min.set(-2.1, 0, -2.3); _cabBox.max.set(2.9, 3.5, 2.3);
+    if (_cabRay.intersectBox(_cabBox, _cabHit) && _cabHit.distanceTo(_cabRay.origin) < OUT_REACH) { flashCustomHint('not the shack!', 1800); return; }
+  }
+  const h = outsideHit(_outO, _outD, 4.6);
+  if (!h) return;
+  if (h.kind === 'sea') { outSound('hiss'); for (let i = 0; i < 4; i++) outPuff(h.point, (Math.random() - 0.5) * 0.3, 0.4, (Math.random() - 0.5) * 0.3, 0.06, 0.4, 0.5, 0.9, 0xf2f4f4); flashCustomHint('too wet to light', 1600); return; }
+  if (h.kind !== 'sand') { flashCustomHint('stone won’t burn', 1600); return; }
+  if (O.fires.some(f => Math.hypot(f.x - h.point.x, f.z - h.point.z) < 0.6 && f.age < f.T - 4)) return;
+  while (O.fires.length >= OUT_FIRE_N) O.fires.shift();
+  O.fires.push({ x: h.point.x, z: h.point.z, a: 6.28 * Math.random(), age: 0, T: 38 + 14 * Math.random(), s: 0 });
+  addRocketScorch(h, 0.75); updateClearButton();
+  outSpark(h.point, 12, 1.1); playFire();
+  if (!O.said.fire) { O.said.fire = true; flashCustomHint('a handful of driftwood catches', 2200); }
+}
+// ── the gun
+const OUT_LOG = [[4.0, -2.75], [5.5, -2.45]];
+function outCansSet(all) {
+  const C = OUT.C;
+  if (!C.length || all) { C.length = 0; for (const k of [0.2, 0.42, 0.66]) outCanOnLog(k); }
+}
+function outCanOnLog(k) {
+  if (!SHACK.M) return;
+  const C = OUT.C; let at = k;
+  if (at == null) { at = -1; for (const q of [0.88, 0.54, 0.3, 0.42, 0.2, 0.66]) if (!C.some(c => c.on && Math.abs(c.k - q) < 0.07)) { at = q; break; } if (at < 0) return; }
+  if (C.length >= OUT_CANS) { const i = C.findIndex(c => !c.on); C.splice(Math.max(0, i), 1); }
+  const p = new THREE.Vector3(OUT_LOG[0][0] + (OUT_LOG[1][0] - OUT_LOG[0][0]) * at, 0.31, OUT_LOG[0][1] + (OUT_LOG[1][1] - OUT_LOG[0][1]) * at).applyMatrix4(SHACK.M);
+  C.push({ on: true, k: at, p, v: new THREE.Vector3(), a: 6.28 * Math.random(), rx: 0, rz: 0, w: 0, still: true });
+}
+function outShoot() {
+  const O = OUT, now = performance.now() / 1000, t = _beachTime.value, o = _outO, d = _outD, B = arsenal.boat;
+  if (now - O.shot < 0.2) return;
+  // (never at anyone; nor at the boat)
+  const by = (x, y, z, r) => { const p = _outP.set(x, y, z), s = p.clone().sub(o).dot(d); return s > 0 && s < 260 && raycaster.ray.distanceToPoint(p) < r + 0.012 * s; };
+  if (RID.list.some(R => R.P && by(R.x, 0.9, R.z, 1.1)) || (arsenal.birds.toon || []).some(q => q.placed && by(q.top.x, q.top.y - 0.25, q.top.z, 0.4))) { flashCustomHint('not at them!', 1800); return; }
+  if (B && !B.aboard && B.placed) { _cabBox.min.set(-7.4, -0.5, -3.9); _cabBox.max.set(7.4, 3.2, 3.9); if (raycaster.ray.clone().applyMatrix4(_sfM3.copy(_bM).invert()).intersectBox(_cabBox, _cabHit)) { flashCustomHint('not the boat!', 1800); return; } }
+  O.shot = now; O.kick = 1;
+  playGunshot(); outSound('echo');
+  camera.updateMatrixWorld();
+  const mz = _outU.set(0.1, -0.09, -0.5).applyMatrix4(camera.matrixWorld);
+  spawnFxSprite('fire', mz, 0, 0, 0, 0.05, 0.24, 1, 0.07, 0xffe0a0);
+  for (let i = 0; i < 2; i++) outPuff(mz, d.x * 0.8 + (Math.random() - 0.5) * 0.3, 0.25, d.z * 0.8 + (Math.random() - 0.5) * 0.3, 0.05, 0.4, 0.28, 0.8, 0xd8d4cc);
+  // what it meets first: a can, the shack, a palm, the gallery through the breach, stone, sand or the sea
+  let best = null; const take = (h) => { if (h && (!best || h.distance < best.distance)) best = h; };
+  for (const c of O.C) { const p = _outP.copy(c.p); if (c.still || c.on) p.y += 0.05; const s = p.clone().sub(o).dot(d); if (s > 0 && raycaster.ray.distanceToPoint(p) < 0.075 + 0.006 * s) take({ kind: 'can', can: c, distance: s - 0.05, point: p.clone() }); }
+  if (outShack()) {
+    const pr = O.probe || (O.probe = new THREE.Mesh(SHACK.mesh.geometry, SHACK.mesh.material)), hs = []; pr.matrixWorld.copy(SHACK.M);
+    _outRay.set(o, d); _outRay.far = 200; THREE.Mesh.prototype.raycast.call(pr, _outRay, hs);
+    for (const h of hs) take({ kind: 'wood', distance: h.distance, point: h.point, face: h.face });
+  }
+  for (const p of breachPalms(arsenal.outside)) {
+    if (p.shack) continue;
+    const w = worldRoot.localToWorld(_outP.set(p.x, 0, p.z)), dx = w.x - o.x, dz = w.z - o.z, l = Math.hypot(d.x, d.z); if (l < 1e-3) continue;
+    const s = (dx * d.x + dz * d.z) / l, q = Math.abs(dx * d.z - dz * d.x) / l, r = Math.min(0.24, p.r || 0.24), y = o.y + d.y / l * s;
+    if (s > 0.4 && q < r && y > 0 && y < 2.4) take({ kind: 'wood', distance: s / l, point: new THREE.Vector3(o.x + d.x / l * s, y, o.z + d.z / l * s) });
+  }
+  const gh = raycaster.intersectObjects([...paintingMeshes, ...wallMeshes, ...floorMeshes, ...ceilingMeshes, ...mirrorSurround.hits], false)[0];
+  if (gh) take({ kind: 'room', hit: gh, distance: gh.distance, point: gh.point });
+  // (the sea: where it's standing now, not the flat of it)
+  const oh = outsideHit(o, d, 240), F = arsenal.outside._frame || (arsenal.outside._frame = beachFrame(arsenal.outside));
+  if (oh && oh.kind !== 'sea') take(oh);
+  else for (let s = 3, y0 = o.y, st = 0; s < 240; s += st) { st = 0.5 + s * 0.02; const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s; if (best && s > best.distance) break; if (d.y > 0.12 && y > 6) break; if (beachIsSea(_outP.set(x, 0, z)) && y < surfH(F, x, z, t)) { take({ kind: 'sea', distance: s, point: new THREE.Vector3(x, surfH(F, x, z, t), z) }); break; } y0 = y; }
+  outGulls(best && best.kind !== 'sea' ? best.point : camera.position);
+  if (!best) return;
+  const p = best.point, D = best.distance, R = (k) => (Math.random() - 0.5) * k;
+  if (best.kind === 'can') {
+    const c = best.can; c.on = c.still = false; c.p.copy(p); c.v.set(d.x * (2.4 + 2 * Math.random()) + R(1.4), 2.6 + 1.6 * Math.random(), d.z * (2.4 + 2 * Math.random()) + R(1.4)); c.w = 9 + 9 * Math.random();
+    outSpark(p, 6, 1.2); outSound('clang', D); O.hit = (O.hit || 0) + 1;
+    if (!O.C.some(q => q.on)) { flashCustomHint('that’s all of them!', 2200); O.reset = t + 14; }
+  } else if (best.kind === 'wood') {
+    for (let i = 0; i < 5; i++) outPuff(p, -d.x * 0.7 + R(0.8), 0.3 + 0.5 * Math.random(), -d.z * 0.7 + R(0.8), 0.04, 0.28, 0.6, 0.7, 0x9c7c52);
+    outSound('thunk', D);
+    if (RAD.on && RAD.at === 'fire' && shackRadioHit()) { radioStop(); flashCustomHint('that’s one way to turn it off', 2200); }
+  } else if (best.kind === 'room') { spawnDecal(best.hit, 'hole'); spawnGunSmoke(best.hit); }
+  else if (best.kind === 'sea') {
+    const k = 1 + Math.min(1.4, D / 60);
+    for (let i = 0; i < 16; i++) { const h = Math.random(); spray(p.x + R(0.16), p.y + 0.02, p.z + R(0.16), R(1.5), (1.8 + 3.6 * h) * Math.sqrt(k), R(1.5), (0.02 + 0.05 * Math.random()) * k, 0.55 + 0.5 * h); }
+    for (let i = 0; i < 3; i++) outPuff(p, R(0.4), 1.1 + 1.3 * Math.random(), R(0.4), 0.1 * k, 0.55 * k, 0.55, 0.7, 0xf2f7f8);
+    fishRing(p.x, p.z, 0.8); outSound('splash', D);
+  } else if (best.kind === 'sand') {
+    const k = 1 + Math.min(1.2, D / 40);
+    for (let i = 0; i < 8; i++) outPuff(p, R(0.7), 0.9 + 1.7 * Math.random(), R(0.7), 0.05 * k, (0.35 + 0.3 * Math.random()) * k, 0.75, 0.5 + 0.4 * Math.random(), 0xdcc9a0);
+    addRocketScorch(best, 0.17); outSound('thunk', D); updateClearButton();
+  } else {
+    const n = _outU.copy(best.face.normal).transformDirection(best.object.matrixWorld); if (n.dot(d) > 0) n.negate();
+    spawnDecal(best, 'hole'); if (decals.length) decals[decals.length - 1]._out = true;
+    _rubbleMats().real.color.fromArray(holeStoneColor());
+    for (let i = 0; i < 5; i++) { const e = _fxEntry('debris'); e.busy = true; e.age = 0; e.life = 1 + Math.random(); e.s0 = 0.008 + 0.018 * Math.random(); e.obj.scale.setScalar(e.s0); e.obj.position.copy(p).addScaledVector(n, 0.05); e.vel.set(n.x * 2 + R(2), 0.6 + 2 * Math.random(), n.z * 2 + R(2)); e.spin = 9; e.obj.material = isComicTheme() ? _rubbleMats().comic : _rubbleMats().real; e.obj.visible = true; }
+    for (let i = 0; i < 6; i++) outPuff(p, n.x * 0.9 + R(0.6), 0.3 + 0.5 * Math.random(), n.z * 0.9 + R(0.6), 0.06, 0.5, 0.6, 0.9, 0xb9b2a6);
+    outSound('thunk', D);
+  }
+}
+// (the gulls near it, up and away)
+function outGulls(p) {
+  const BR = arsenal.birds, h = arsenal.outside, F = h && h._frame;
+  if (!BR || !BR.birds || !F) return;
+  const s0 = (p.x - F.C.x) * F.O.x + (p.z - F.C.z) * F.O.z, l0 = p.x * F.L.x + p.z * F.L.z;
+  for (const g of BR.birds) if (g.gull && g.placed && g.mode !== 'air') { const a = g.s - s0, b = g.l - l0, l = Math.hypot(a, b) || 1; if (l < 45) gullTakeOff(g, F, _beachTime.value, a / l, b / l, false); }
+  for (const T of BR.toon || []) if (T.placed && T.sayT <= 0 && Math.random() < 0.5) toonSay(T, crPick(T.D.flee));
+}
+// ── the soup
+function outEat() {
+  const O = OUT, Q = O.sp, fire = outAtFire(), df = outShack() ? outNear(4.4, -1) : 99;
+  if (Q.at === 'fire') {
+    if (df > 14) { Q.at = 'hand'; Q.n = 0; }
+    else if (!fire) { flashCustomHint(Q.warm > 0.95 ? 'your soup’s hot — tap it to pick it up' : 'your soup’s on the fire', 1800); return; }
+    else if (df > OUT_REACH) { flashCustomHint('a bit closer to the fire', 1800); return; }
+    else { Q.at = 'hand'; O.raise = 1; outSound('set'); flashCustomHint(Q.warm > 0.95 ? 'hot tomato soup — tap to eat' : Q.warm > 0.4 ? 'warm enough — tap to eat' : 'still cold', 2200); return; }
+  }
+  if (Q.eat > 0 || Q.open > 0) return;
+  if (Q.n <= 0) { Q.n = 5; Q.warm = 0; Q.open = 0.7; O.raise = 1; outSound('open'); flashCustomHint('a fresh can', 1600); return; }
+  if (fire && Q.warm < 0.7) {
+    if (df > OUT_REACH) { flashCustomHint('a bit closer to the fire', 1800); return; }
+    if (!shackLit(0)) { flashCustomHint('the fire’s out — light it with the lighter', 2600); return; }
+    { const p = _outP.copy(camera.position).applyMatrix4(_sfM3.copy(SHACK.M).invert()); Q.a = Math.atan2(p.z + 1, p.x - 4.4) - 0.35; }
+    Q.at = 'fire'; outSound('set'); flashCustomHint('warming up — give it a few seconds', 2400); return;
+  }
+  Q.eat = 1e-3; outSound('spoon');
+}
+function outClear() {
+  const O = OUT, n = O.fires.length + arsenal.scorches.length;
+  let k = 0;
+  for (let i = decals.length - 1; i >= 0; i--) if (decals[i]._out) { const m = decals[i]; scene.remove(m); if (m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } if (m.geometry) m.geometry.dispose(); decals.splice(i, 1); k++; }
+  O.fires.length = 0;
+  for (const s of arsenal.scorches) { scene.remove(s); s.geometry.dispose(); s.material.dispose(); }
+  arsenal.scorches.length = 0;
+  return n + k > 0;
+}
+// (after dark: whatever's in your hands warmed by the fire's light, the nearer the more, or by the lighter's own; as the
+// shack is, point by point into its colours, and only as that changes)
+function outWarm(m, k) {
+  const U = m.userData; k = Math.round(k * 8) / 8;
+  if ((U.k || 0) === k) return;
+  const C = m.geometry.attributes.color, A = C.array, S = U.base || (U.base = A.slice());
+  U.k = k;
+  for (let j = 0; j < A.length; j += 3) {
+    const o = S[j] > 4 ? 5 : S[j] > 2 ? 2.5 : 0; if (o === 5) continue;
+    const r = (S[j] - o) * (1 + 3.4 * k), g = (S[j + 1] - o) * (1 + 1.75 * k), b = (S[j + 2] - o) * (1 + 0.55 * k), q = Math.min(1, 1.45 / Math.max(r, g, b));   // (a glossy one past 4 would read as a light)
+    A[j] = o + r * q; A[j + 1] = o + g * q; A[j + 2] = o + b * q;
+  }
+  C.needsUpdate = true;
+}
+const outPut = (m, i, x, y, z, rx, ry, rz, s) => m.setMatrixAt(i, _outM.compose(_outP.set(x, y, z), _outQ.setFromEuler(_outE.set(rx, ry, rz, 'YXZ')), _outS.setScalar(s)));
+// …held in front of you: placed by your eye, then out into the world
+const outHold = (m, i, x, y, z, rx, ry, rz) => { outPut(m, i, x, y, z, rx, ry, rz, 1); m.setMatrixAt(i, _outM.premultiply(camera.matrixWorld)); };
+function outTick(dt) {
+  const O = OUT, Q = O.sp, BR = arsenal.birds, B = arsenal.boat;
+  if (!BR || !BR.sailPart) return;
+  const out = !!arsenal.outside, w = destruction.weapon, afoot = out && destruction.active && FS.mode === 'off' && !HAM.on && !HAM.tw && !(B && (B.inside || B.surf || B.surfHop || B.tween || (B.deck && (B.lie || B.lieTw)))) && !boatChaseOn();
+  const hold = afoot && (w === 'soup' || w === 'gun' || w === 'lighter') ? w : '';
+  const camp = outShack() && Math.hypot(camera.position.x - SHACK.x, camera.position.z - SHACK.z) < 70;
+  if (!O.built) { if (!hold && !camp) return; outBuild(BR); }
+  const t = _beachTime.value;
+  if (camp) outCansSet(false);
+  if (O.reset && t > O.reset) { O.reset = 0; if (camp) outCansSet(true); }
+  if (hold !== O.held) { O.held = hold; O.raise = 1; }
+  O.raise = Math.max(0, O.raise - dt / 0.35); O.kick = Math.max(0, O.kick - dt * 5); O.flick = Math.max(0, O.flick - dt);
+  camera.updateMatrixWorld();
+  const nar = Math.min(1, camera.aspect / 1.3), dn = -0.16 * O.raise * O.raise, sw = 0.0022 * Math.sin(t * 1.3), sh = 0.0016 * Math.sin(t * 2.3);
+  // the cans on the log, or knocked off it; yours, in your hand or on the fire
+  const C = O.cans;
+  for (let i = 0; i < OUT_CANS; i++) {
+    const c = O.C[i];
+    if (!c) { C.setMatrixAt(i, OUT_NIL); continue; }
+    if (!c.still && !c.on) {
+      c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.rx += c.w * dt; c.rz += 0.6 * c.w * dt;
+      if (c.p.y < 0.035) { c.p.y = 0.035; if (c.v.y < -0.9) { c.v.y *= -0.35; c.v.x *= 0.6; c.v.z *= 0.6; c.w *= 0.5; } else { c.still = true; c.rx = Math.PI / 2; c.rz = 0; c.p.y = 0.036; } }
+    }
+    if (c.on) outPut(C, i, c.p.x, c.p.y, c.p.z, 0, c.a, 0, 1);
+    else { _outE.set(c.rx, c.a, c.rz, 'YXZ'); _outQ.setFromEuler(_outE); const o = _outU.set(0, -0.05, 0).applyQuaternion(_outQ); C.setMatrixAt(i, _outM.compose(_outP.copy(c.p).add(o), _outQ, _outS.setScalar(1))); }
+  }
+  if (Q.at === 'fire' && (!out || !outShack())) { Q.at = 'hand'; Q.n = 0; }
+  const cook = Q.at === 'fire', soup = hold === 'soup' && !cook;
+  if (cook) { if (shackLit(0)) Q.warm = Math.min(1, Q.warm + dt / 11); if (Q.warm >= 1 && !Q.told) { Q.told = true; flashCustomHint('the soup’s steaming — it’s ready', 2600); } }
+  else { Q.warm = Math.max(0, Q.warm - dt / 110); Q.told = false; }
+  Q.open = Math.max(0, Q.open - dt);
+  O.soup.visible = false; O.spoon.visible = O.fist.visible = soup;
+  const lv = 0.024 + 0.066 * Q.n / 5;
+  let eye = null;
+  if (cook) {
+    outPut(C, OUT_CANS, 4.4 + 0.47 * Math.cos(Q.a), 0.145, -1 + 0.47 * Math.sin(Q.a), 0, Math.PI / 2 - Q.a, 0.06, 1.15); _outM.premultiply(SHACK.M); C.setMatrixAt(OUT_CANS, _outM); eye = _outU.set(0, 0.12, 0).applyMatrix4(_outM);
+    O.soup.setMatrixAt(0, _outM.multiply(_sfM3.makeTranslation(0, lv, 0))); O.soup.visible = Q.n > 0;
+  } else if (soup) {
+    const X = -0.075 * nar, Y = -0.165 + dn + sh, Z = -0.33;
+    outHold(C, OUT_CANS, X + sw, Y, Z, 0.42, 0.12, 0.05); O.fist.setMatrixAt(0, _outM); O.fist.instanceMatrix.needsUpdate = true; eye = _outU.set(0, 0.12, 0).applyMatrix4(_outM);
+    O.soup.setMatrixAt(0, _outM.multiply(_sfM3.makeTranslation(0, lv, 0))); O.soup.visible = Q.n > 0;
+    // a spoonful: down into it, up to your mouth, and back
+    if (Q.eat > 0) { Q.eat += dt / 1.25; if (Q.eat >= 1) { Q.eat = 0; Q.n--; outFed(); } }
+    const u = Q.eat, dip = swellSm(0, 0.16, u) * (1 - swellSm(0.24, 0.42, u)), up = swellSm(0.26, 0.55, u) * (1 - swellSm(0.72, 0.98, u));
+    const rs = (1 - dip) * (1 - up);
+    outHold(O.spoon, 0, (X + 0.085 * nar) * rs + (X + 0.004) * dip + 0.004 * up * (1 - dip), Y + 0.075 + 0.02 * rs + 0.022 * dip + 0.062 * up, Z + 0.03 * rs + 0.034 * dip + 0.17 * up, 0.12 * rs - 0.3 * dip - 0.12 * up, 0.75 * rs + 0.5 * dip + 1.15 * up, 0);
+    O.spoon.instanceMatrix.needsUpdate = true;
+  } else C.setMatrixAt(OUT_CANS, OUT_NIL);
+  if (O.soup.visible) O.soup.instanceMatrix.needsUpdate = true;
+  C.visible = camp || cook || soup || O.C.some(c => !c.on); C.instanceMatrix.needsUpdate = true;
+  // (steam off it, hot)
+  if (eye && Q.n > 0 && Q.warm > 0.45 && (Q.st += dt * (cook ? 5 : 2.6) * Q.warm) > 1) { Q.st = 0; outPuff(eye, 0.03 * Math.sin(t * 3), cook ? 0.34 : 0.13, 0.03 * Math.cos(t * 2.3), cook ? 0.05 : 0.014, cook ? 0.34 : 0.075, cook ? 0.4 : 0.22, cook ? 1.5 : 0.9, 0xf3f1ec); }
+  O.lighter.visible = hold === 'lighter';
+  if (O.lighter.visible) {
+    const f = swellSm(0, 0.2, O.flick) * swellSm(1.3, 1.15, O.flick), e = Math.min(1, O.flick * 2);
+    outHold(O.lighter, 0, 0.085 * nar + sw, -0.115 + dn + sh + 0.02 * e, -0.3 - 0.05 * e, -0.12 - 0.12 * e, -0.35, -0.1);
+    O.lighter.instanceMatrix.needsUpdate = true; O.fl = f;
+    if (f > 0.02) { _outM.multiply(_sfM3.makeTranslation(-0.005, 0.05, 0)).multiply(_sfM3.makeScale(0.012, 0.034 * f * (0.9 + 0.14 * Math.sin(t * 23)), 0.012)); O.lf = (O.lf || new THREE.Matrix4()).copy(_outM); } else O.fl = 0;
+  } else O.fl = 0;
+  O.gun.visible = hold === 'gun';
+  if (O.gun.visible) { const k = O.kick * O.kick; outHold(O.gun, 0, 0.1 * nar + sw, -0.115 + dn + sh + 0.012 * k, -0.32 + 0.05 * k, 0.03 + 0.3 * k, 0.07, 0); O.gun.instanceMatrix.needsUpdate = true; }
+  {
+    const dark = swellSm(0.6, 0.3, _beachExpo.value.y);
+    let k = 0;
+    if (camp && dark > 0) { const d = outNear(4.4, -1); k = 1 / (1 + d * d / 7); }
+    if (dark > 0) for (const f of O.fires) if (f.k > 0.1) { const d2 = (f.x - camera.position.x) ** 2 + (f.z - camera.position.z) ** 2; k = Math.max(k, 0.7 * f.k / (1 + d2 / 4)); }
+    k *= dark; outWarm(C, dark * (camp ? 0.6 : 0) || k); if (hold === 'soup') for (const m of [O.soup, O.spoon, O.fist]) outWarm(m, k);
+    if (hold === 'gun') outWarm(O.gun, k); if (hold === 'lighter') outWarm(O.lighter, Math.max(k, 0.9 * dark * (O.fl || 0)));
+  }
+  // the small fires: up, and down again as the wood goes; put out by rain
+  const wet = _beachAtmoC.value.y > 0.25;
+  let any = 0;
+  for (let i = 0; i < OUT_FIRE_N; i++) {
+    const f = O.fires[i];
+    if (!f) { O.sticks.setMatrixAt(i, OUT_NIL); continue; }
+    any++; f.age += dt * (wet ? 4 : 1); f.k = swellSm(0, 2.5, f.age) * (1 - swellSm(f.T - 9, f.T, f.age));
+    outPut(O.sticks, i, f.x, 0, f.z, 0, f.a, 0, 1);
+    const dc = Math.hypot(f.x - camera.position.x, f.z - camera.position.z);
+    if (dc < 45 && f.age < f.T + 5 && (f.s += dt * (f.age > f.T - 6 ? 3.2 : 1.7)) > 1) { f.s = 0; outPuff(_outU.set(f.x, 0.18 + 0.4 * f.k, f.z), 0.1 * Math.sin(t + i), 0.5, 0.1 * Math.cos(t * 1.3), 0.12, 0.7, 0.26, 2, 0x8d8983); }
+  }
+  O.sticks.visible = out && any > 0; if (any) O.sticks.instanceMatrix.needsUpdate = true;
+  // (their flames, three to a fire, and the lighter's own, drawn along with the shack's)
+  const Fm = SHACK.fire;
+  if (Fm && out) {
+    const lt = O.fl > 0.02, n = any ? 10 + 3 * OUT_FIRE_N : 10;
+    if (any) for (let i = 0; i < OUT_FIRE_N; i++) for (let j = 0; j < 3; j++) {
+      const f = O.fires[i], m = 10 + 3 * i + j;
+      if (!f || f.k < 0.02) { Fm.setMatrixAt(m, OUT_NIL); continue; }
+      const a = f.a + j * 2.1, r = j ? 0.06 : 0, g = 0.5 + 0.5 * Math.sin(t * (5.1 + j) + 1.7 * i + j), y = (j ? 0.24 : 0.4) * (0.7 + 0.45 * g) * f.k, w = (j ? 0.13 : 0.18) * (0.85 + 0.25 * Math.sin(t * 6.3 + j + i)) * f.k;
+      Fm.setMatrixAt(m, _sfT.set(w, 0.16 * y * Math.sin(t * 3.3 + j), 0, f.x + r * Math.cos(a), 0, y, 0, 0.05, 0, 0.12 * y * Math.sin(t * 4.7 + i), w, f.z + r * Math.sin(a), 0, 0, 0, 1));
+    }
+    if (lt) Fm.setMatrixAt(n, O.lf);
+    Fm.count = n + (lt ? 1 : 0);
+    if (any || lt) { if (!Fm.visible) for (let i = 0; i < 10; i++) Fm.setMatrixAt(i, OUT_NIL); Fm.visible = true; Fm.instanceMatrix.needsUpdate = true; }
+  }
+  // (and the shack's, lit by day: a thread of smoke going up from it)
+  if (SHACK.fl && SHACK.fl[0] > 0.3 && camp && _beachExpo.value.y > 0.3 && (O.sm = (O.sm || 0) + dt * 2) > 1) { O.sm = 0; outPuff(_outU.set(4.4, 0.75, -1).applyMatrix4(SHACK.M), 0.1 * Math.sin(t), 0.65, 0.1 * Math.cos(t * 1.3), 0.2, 1.1, 0.24, 2.6, 0x98948d); }
+}
+function outFed() {
+  const O = OUT, Q = O.sp;
+  if (Q.n > 0) { flashCustomHint((Q.warm > 0.6 ? 'hot — that’s good' : Q.warm > 0.25 ? 'warm' : 'cold, but it’s soup') + ' · ' + Q.n + ' spoonful' + (Q.n > 1 ? 's' : '') + ' left', 1700); return; }
+  const near = outShack() && Math.hypot(camera.position.x - SHACK.x, camera.position.z - SHACK.z) < 14;
+  if (near) outCanOnLog();
+  flashCustomHint(near ? 'all gone — the empty’s on the log with the others' : 'all gone — tap for another', 2600);
+}
 // Lying in the hammock: where your head is in it (in the shack's own space), and out over your feet to the sea
 const HAM = { on: false, k: 0, tw: null, u: 2.72, v: 2.28, y: 1.18 };
 function hammockGo() {
@@ -24843,6 +25292,7 @@ function hammockTick(dt) {
     if (T.t >= 1) { HAM.tw = null; if (T.up) { HAM.on = false; boatUI(); } }
   } else c.set(hx, hy, hz);
 }
+function shackRadioHit() { const Q = SHACK_RADIO; _cabBox.min.set(Q.u - 0.3, 0.05, Q.v - 0.3); _cabBox.max.set(Q.u + 0.3, Q.y + 0.6, Q.v + 0.3); return _cabRay.intersectBox(_cabBox, _cabHit); }
 function shackTap(cx, cy) {
   const B = arsenal.boat;
   if (!SHACK.mesh || !SHACK.mesh.visible || !SHACK.M || !B || B.aboard || B.tween || !arsenal.outside) return false;
@@ -24855,6 +25305,13 @@ function shackTap(cx, cy) {
   const d = Math.hypot(camera.position.x - SHACK.x, camera.position.z - SHACK.z);
   // (the hammock: a box about each half of it)
   if (!hit && d < 11) for (const [u, v] of [[2.75, 2.3], [3.45, 2.9]]) { _cabBox.min.set(u - 0.55, 0.45, v - 0.5); _cabBox.max.set(u + 0.55, 1.5, v + 0.5); if (_cabRay.intersectBox(_cabBox, _cabHit)) { hammockGo(); return true; } }
+  // (the radio by the fire: over to it, or turn it on)
+  const Q = SHACK_RADIO;
+  if (!hit && d < 40 && shackRadioHit()) {
+    if (_cabHit.distanceTo(_cabRay.origin) < 5) { radioOpen(); return true; }
+    const p = _sfA.set(Q.u - 1.25, 0, Q.v + 1.05).applyMatrix4(SHACK.M), k = clampToRooms(p.x, p.z), w = _sfB.set(Q.u, 0, Q.v).applyMatrix4(SHACK.M);
+    tapWalkTarget = { x: k.x, z: k.z, faceX: w.x, faceZ: w.z }; noteUserInput(); return true;
+  }
   if (!hit) return false;
   if (d < 9) shackGo();
   else if (d < 60) { const x = SHACK.x + SHACK.ux * 4.2 - SHACK.uz * 0.9, z = SHACK.z + SHACK.uz * 4.2 + SHACK.ux * 0.9, k = clampToRooms(x, z); tapWalkTarget = { x: k.x, z: k.z, faceX: SHACK.x, faceZ: SHACK.z }; }
@@ -25059,7 +25516,7 @@ function ridTick(BR, dt, t) {
       const w = Q[i < 2 ? 0 : 1]; if (!w) return;
       const gone = !R.P || Math.hypot(R.x - c.x, R.z - c.z) > 70;
       if (dark ? gone || R.mode === 'sit' : w.d > 330 && gone) { R.P = null; ridClear(i); return; }
-      if (R.P !== w.P && gone && w.d < 320) { R.P = w.P; R.mode = 'sit'; R.u0 = [0.33, 0.08, 0.24][i]; R.R0 = [9.5, 12, 10][i]; const m = w.P.p + (w.P.q - w.P.p) * R.u0, o = ridAt(F, m, isleRW(m) + R.R0, R); R.hx = o.x; R.hz = o.z; R.st = 0; R.si = 1; R.dip = 0; R.a = null; R.tried = null; }
+      if (R.P !== w.P && gone && w.d < 320) { R.P = w.P; R.mode = 'sit'; R.u0 = [0.33, 0.08, 0.24][i]; R.R0 = [12, 14, 12.5][i]; const m = w.P.p + (w.P.q - w.P.p) * R.u0, o = ridAt(F, m, isleRW(m) + R.R0, R); R.hx = o.x; R.hz = o.z; R.st = 0; R.si = 1; R.dip = 0; R.a = null; R.tried = null; }
     });
   }
   let any = false;
@@ -25067,7 +25524,8 @@ function ridTick(BR, dt, t) {
     if (!R.P) continue;
     any = true;
     const P = R.P, x0 = R.x, z0 = R.z, dc = Math.hypot(R.x - c.x, R.z - c.z), m0 = P.p + (P.q - P.p) * (R.u0 * 0.6 + 0.1);
-    let face = null, stT = 0, siT = 0; R.T += dt; R.pw += ((R.mode === 'go' || R.mode === 'back' ? 1 : 0) - R.pw) * (1 - Math.exp(-dt * 5)); R.ph += dt * (R.mode === 'go' ? 1.25 : 0.85); R.cr += (0.3 - R.cr) * (1 - Math.exp(-dt * 3));
+    let face = null, stT = 0, siT = 0; R.T += dt; const uu = R.mode === 'go' ? R.T / R.tw : 0; R.pw += ((R.mode === 'go' && uu < 0.84 || R.mode === 'back' ? 1 : 0) - R.pw) * (1 - Math.exp(-dt * (uu > 0.84 ? 12 : 5))); R.ph += dt * (R.mode === 'go' ? 1.1 + 0.8 * uu : 0.85);   // (digging, harder and harder; and then it has them, hands down, sliding)
+    R.cr += (0.3 - R.cr) * (1 - Math.exp(-dt * 3));
     ridShore(F, R, _rdN);
     if (R.mode === 'sit') {
       siT = 1;
@@ -25084,7 +25542,8 @@ function ridTick(BR, dt, t) {
     } else if (R.mode === 'go') {
       const u = Math.min(1, R.T / R.tw), o = ridAt(F, m0, isleRW(m0) + 7.4 - 1.4, _rdA), e = u * u;
       R.x = R.x1 + (o.x - R.x1) * e; R.z = R.z1 + (o.z - R.z1) * e; face = Math.atan2(-_rdN.x, -_rdN.z);
-      if (u >= 1) { R.mode = 'ride'; R.T = 0; R.rides++; R.g = ridFacing(R.i, F.L.x * (P.q - P.p), F.L.z * (P.q - P.p), _rdN); if (dc < 80) fishRing(R.x, R.z, 0.6); }
+      if (u < 0.8 && S && S.mode === 'paddle' && S.spr > 0.5 && Math.hypot(S.x - R.x, S.z - R.z) < 16) { R.mode = 'back'; R.T = 0; R.leg = 0; }   // (you're going: it's yours)
+      else if (u >= 1) { R.mode = 'ride'; R.T = 0; R.rides++; R.g = ridFacing(R.i, F.L.x * (P.q - P.p), F.L.z * (P.q - P.p), _rdN); if (dc < 80) fishRing(R.x, R.z, 0.6); }
     } else if (R.mode === 'ride') {
       stT = 1;
       const w = R.T * 1.9 + 0.6, am = Math.min(1, R.T / 1.2);
@@ -25162,19 +25621,23 @@ function ridWhistle() {
 }
 // Watching yourself: from out on the shoulder of the wave, ahead of you and a little inside, looking back at the curl;
 // paddling, from behind and above. A drag swings it round you
-const SCH = { a: null, off: 0, el: 0, y: 0, py: null, pp: 0 };
+const SCH = { a: null, off: 0, el: 0, y: 0, py: null, pp: 0, sd: 0 }, _schN = { x: 0, z: 0 };
 function surfChaseEye(o) {
   const B = arsenal.boat, S = B.surf, C = SCH, t = _beachTime.value, F = B.hole._frame;
   if (C.py == null) { C.py = yaw; C.pp = pitch; }
   const drag = touchLook || mouseLook;
   if (drag) { C.off += Math.atan2(Math.sin(yaw - C.py), Math.cos(yaw - C.py)); C.el = Math.max(-0.35, Math.min(0.9, C.el - (pitch - C.pp))); }
   C.py = yaw; C.pp = pitch;
-  const ride = S.mode === 'ride' && S.ride && (S.shx || S.shz), g = ride && S.ride.green, ks = g ? 0.8 + 0.2 * S.tk : 0.1, kn = g ? 0.62 - 0.4 * S.tk : 1, a0 = ride ? Math.atan2(S.shx * ks + S.nx * kn, S.shz * ks + S.nz * kn) : Math.atan2(Math.sin(S.a), Math.cos(S.a)) + 0.5;
+  // (going for one: from in front of it and off to the side, looking back up its face at you coming down it; not from out
+  // behind, with its back hiding you)
+  const ride = S.mode === 'ride' && S.ride && (S.shx || S.shz), dig = !ride && S.mode === 'paddle' && (S.spr > 0.15 || S.slOn), g = ride && S.ride.green, ks = g ? 0.8 + 0.2 * S.tk : 0.1, kn = g ? 0.62 - 0.4 * S.tk : 1;
+  if (dig) { surfShore(F, S.x, S.z, _schN); if (!C.sd) C.sd = C.a != null && Math.sin(C.a) * -_schN.z + Math.cos(C.a) * _schN.x < 0 ? -1 : 1; } else if (!ride) C.sd = 0;
+  const a0 = ride ? Math.atan2(S.shx * ks + S.nx * kn, S.shz * ks + S.nz * kn) : dig ? Math.atan2(-_schN.z * C.sd * 0.75 + _schN.x * 0.7, _schN.x * C.sd * 0.75 + _schN.z * 0.7) : Math.atan2(Math.sin(S.a), Math.cos(S.a)) + 0.5;
   const now = performance.now(), dt = Math.min(0.1, (now - (C.now || now)) / 1000); C.now = now;
   if (C.a == null) { C.a = a0; C.D = 6; }
-  C.a += Math.atan2(Math.sin(a0 - C.a), Math.cos(a0 - C.a)) * (1 - Math.exp(-dt * 1.8)); C.D += ((ride ? 7 : 4.6) - C.D) * (1 - Math.exp(-dt * 1.8));
+  C.a += Math.atan2(Math.sin(a0 - C.a), Math.cos(a0 - C.a)) * (1 - Math.exp(-dt * (dig ? 3.6 : 1.8))); C.D += ((ride ? 7 : dig ? 6 : 4.6) - C.D) * (1 - Math.exp(-dt * 1.8));
   if (!drag) C.off *= Math.exp(-dt * 0.12);
-  const y0 = S.M.elements[13], e = (ride ? 0.1 - 0.07 * S.tk : 0.3) + C.el, th = C.a + C.off, D = C.D;
+  const y0 = S.M.elements[13], e = (ride ? 0.1 - 0.07 * S.tk : dig ? 0.12 : 0.3) + C.el, th = C.a + C.off, D = C.D;
   _chase.tgt.set(S.x, y0 + (ride ? 0.85 : 0.45), S.z);
   o.set(S.x + Math.sin(th) * Math.cos(e) * D, _chase.tgt.y + Math.sin(e) * D, S.z + Math.cos(th) * Math.cos(e) * D);
   o.y = Math.max(o.y, surfH(F, o.x, o.z, t) + 0.55);
@@ -25287,18 +25750,31 @@ function surfMove(B, F, S, dx, dz) {
   }
   S.x = x; S.z = z;
 }
+// Sliding: going as fast as it is, down the slope of it, lying on the board, your hands flat by your chest; and then up
+// on your feet. When: whenever you like, once it's got you (the button, or space); left alone, just before it peaks and
+// throws. Caught later, deeper in, it's already standing right up under you: a late one, straight down and in under the lip
+const SURF_DIG = 5.5;                                        // (how near behind you it is as you start to dig)
+function surfCatchTick(S, onIt, cw, kc, dt) {
+  const on = onIt && S.spd > (S.slOn ? 0.86 : 0.95) * cw && S.slp > (S.slOn ? 0.02 : 0.08);
+  if (on && !S.slOn) { S.slT = 0; S.up = false; surfThump(0.12, true); }
+  if (on !== S.slOn) { S.slOn = on; surfActUI(S); }
+  if (on) S.slT += dt; else S.up = false;
+  S.sl += ((on ? 1 : 0) - S.sl) * (1 - Math.exp(-dt * (on ? 9 : 4)));
+}
 // up on your feet and away: the wave has you
 function surfCatch(B, I, wid, Rc) {
-  const S = B.surf;
+  const S = B.surf, kc = Rc - I.rw, v0 = S.spd;
   S.mode = 'ride'; S.f = Math.max(0.6, Rc - I.R); S.v = (I.R > I.rw + 1 ? 6.2 : 4.2) * swellV(); S.go = null; S.kick = 0;
-  S.free = 0; S.ride = { wid, t0: _beachTime.value, d: 0, green: I.R > I.rw + 1, tube: 0, pts: 0, mv: {}, sz: Math.max(0.5, Math.min(1.25, surfFace(I.m, _beachTime.value) / 3.2)) }; S.air = null; S.fan = null; S.mvT = -1; S.pop = -99; S.tk = 0; S.tubeNow = 0; S.trim = true; S.hand = 0.45; S.tH = 10;
+  S.free = 0; S.ride = { wid, t0: _beachTime.value, d: 0, green: I.R > I.rw + 1, tube: 0, pts: 0, mv: {}, late: I.R > I.rw + 1 && kc < 7.0, sz: Math.max(0.5, Math.min(1.25, surfFace(I.m, _beachTime.value) / 3.2)) }; S.air = null; S.fan = null; S.mvT = -1; S.pop = -99; S.tk = 0; S.tubeNow = 0; S.trim = true; S.hand = 0.45; S.tH = 10;
+  S.v = Math.max(S.v, Math.min(v0, 1.6 * S.v)); S.slOn = S.up = false; S.sl = S.spr = 0; S.drop = S.ride.late ? 1 : 0;
+  if (S.ride.late) { surfThump(0.3, false); surfMv(S, 'drop', 1); }
   fishRing(S.x, S.z, 0.8);
   if (S.ride.green && !arsenal.trimHinted) { arsenal.trimHinted = true; flashCustomHint('up and riding — leave the pad alone and the board finds its line along the face; steer to draw your own', 4200); }
   else if (S.ride.green && !arsenal.turnHinted) { arsenal.turnHinted = true; flashCustomHint('steer up the face to the lip and back down for a turn, right round for a cutback · hold ' + surfActKey() + ' on the way up and let go at the top to fly', 5200); }
 }
 // what a ride scored and for what, and the two best you've had, as a heat counts them
 function surfTally(S, R, t) {
-  const sc = surfScore(R, t), L = ['air3', 'air', 'lip', 'round', 'cut', 'top'].filter(id => R.mv[id]).slice(0, 3).map(id => (R.mv[id] > 1 ? R.mv[id] + ' × ' : '') + SURF_MV[id][0].replace('!', ''));
+  const sc = surfScore(R, t), L = ['air3', 'air', 'lip', 'round', 'cut', 'drop', 'top'].filter(id => R.mv[id]).slice(0, 3).map(id => (R.mv[id] > 1 ? R.mv[id] + ' × ' : '') + SURF_MV[id][0].replace('!', ''));
   S.two = (S.two || []).concat(sc).sort((a, b) => b - a).slice(0, 2);
   return (L.length ? ' · ' + L.join(', ') : '') + ' · scored ' + sc.toFixed(1) + (S.two.length > 1 ? ' (best two ' + (S.two[0] + S.two[1]).toFixed(1) + ' of 20)' : ' out of 10');
 }
@@ -25364,26 +25840,32 @@ function surfSurface(B, S, W) {
 // and once it's broken its white water (hb: how high the wall; past 1, a wall that rolls you)
 const SURF_DUCK_T = 0.95, SURF_BREATH = 7;                 // how long a tap keeps you under, if nothing goes over; and how long you can hold it
 function surfActKey() { return hasTouch ? 'the round button' : 'space'; }
-const _sfHB = { lip: 0, hb: 0 };
+const _sfHB = { lip: 0, hb: 0, ld: 0 };
+// (how far on ahead of its crest the white water's front runs, tumbling: where the lip lands and throws it up, a good
+// way out in front; then heaped along the foot of the wall, nearer the higher that still stands. pw: the wave's size)
+function surfFront(kc, pw) {
+  const b = 0.7 + 2.9 * Math.min(1.25, 0.5 + pw * swellBoreK(Math.min(kc, 0)));
+  return b + (Math.max(b, 0.9 + 5.5 * pw) - b) * swellSm(-5, 0.5, kc);
+}
 function surfHitBy(F, I, t, dR, kc, pw) {
   const o = _sfHB;
-  o.lip = 0; o.hb = 0;
+  o.lip = 0; o.hb = 0; o.ld = surfFront(kc, pw);
   if (kc < 4.2 && kc > -1.5 && dR > 0) {
     const Tb = surfLipAt(F, I.m, t, _sfLip, surfCurlK(I.m));
     if (Tb.ok && Tb.st > 0.8 && Tb.ld > 0.4 && dR > Tb.xa - 0.3 && dR < Tb.xt + 0.9) o.lip = pw * (0.55 + 0.45 * Tb.sz);
   }
-  if (!o.lip && dR < 1.4) o.hb = 1.5 * pw * 1.115 * swellBoreK(kc) * swellBoreAt(I.R, I.rw);
+  if (!o.lip && kc < 3.2 && dR < o.ld) o.hb = 1.5 * pw * 1.115 * swellBoreK(kc) * swellBoreAt(I.R, I.rw);
   return o;
 }
-// Seconds till the wave coming in reaches you, near enough (the call to duck dive): its white water as its crest
-// comes within a metre and a half of you, or, where it'll be throwing as it gets to you, its lip, landing a few metres
-// ahead of its crest (q: the reef's clock where you are, as surfTick has it)
-const SURF_LIP_D = 3.6;
+// Seconds till the wave coming in reaches you, near enough (the call to duck dive): its white water's
+// front, or, where it'll be throwing as it gets to you, its lip, landing a few metres ahead of its crest (q: the reef's clock where you are, as surfTick has it)
 function surfHitIn(I, q) {
   const Wv = (I.rw + 26) / swellG(), c = Wv / SWELL.T;
   let dR = surfCrest(I.rw, q) - I.R;
   if (dR < 1) dR += Wv;                                      // (that one's on you, or gone by: the next)
-  const kl = I.R + SURF_LIP_D - I.rw, D = kl > -1.5 && kl < 4.2 ? SURF_LIP_D : 1.4;
+  const pw = surfFace(I.m, _beachTime.value + Math.max(0, (dR - 4) / c)) / 2.9;
+  const u = I.R - I.rw; let D = 4;
+  if (u > 2.6) D = 1.4; else for (let i = 0; i < 4; i++) D = Math.min(surfFront(Math.min(3.7, u + D), pw), 3.7 - u);   // (it lands with its crest just short of four past the reef's edge)
   return (dR - D) / c;
 }
 // Duck dive: push the nose down and go under with the board; you stay down as long as you hold the button (or till your
@@ -25413,7 +25895,7 @@ function surfDuckThru(B, S, n, o, facing) {
     flashCustomHint(W.dmax < 0.8 ? 'too shallow for one that big — press sooner and hold it, to get deeper' : 'too big to get under clean — it took you anyway (on a set like this, go out round by the pass)', 4200);
     return;
   }
-  W.thru = true; W.tt = S.wt; W.big = big; W.T = Math.max(W.T, S.wt + 0.45 + 0.35 * big); W.dt = Math.max(W.dt, 0.6 + 0.5 * big);
+  W.thru = true; W.tt = S.wt; W.big = big; W.T = Math.max(W.T, S.wt + 0.75 + 0.4 * big); W.dt = Math.max(W.dt, 0.6 + 0.5 * big);
   S.nx = n.x; S.nz = n.z; S.pv = 0.25 + 0.8 * big;              // (and a shove back in as it goes over)
   surfThump(0.25 + 0.2 * big); surfRumble(0.3 + 0.3 * big);
   flashCustomHint(o.lip ? 'under the lip as it lands — and through' : 'under the white water — and through', 2400);
@@ -25425,19 +25907,20 @@ function surfAct(down) {
   if (!down) { S.pump = false; S.held = false; return true; }
   noteUserInput();
   if (S.mode === 'ride') S.pump = true;
+  else if (S.mode === 'paddle' && S.slOn) S.up = true;
   else if (S.mode === 'paddle') surfDuck(B, S);
   return true;
 }
 function surfActUI(S) {
   const el = document.getElementById('surf-act');
   if (!el) return;
-  const lab = !S ? '' : S.mode === 'ride' ? 'pump' : S.mode === 'paddle' ? 'duck' : S.wp && S.wp.duck && !S.wp.up ? 'down' : 'off';
+  const lab = !S ? '' : S.mode === 'ride' ? 'pump' : S.mode === 'paddle' ? (S.slOn ? 'stand' : 'duck') : S.wp && S.wp.duck && !S.wp.up ? 'down' : 'off';
   if (lab === el.dataset.lab) return;
   el.dataset.lab = lab;
-  el.textContent = lab === 'pump' ? 'Pump' : lab === 'down' ? 'Let go to surface' : 'Duck dive';
-  el.setAttribute('aria-label', lab === 'pump' ? 'Pump: hold to compress, let go to extend' : 'Duck dive: hold to stay under, let go to come up');
+  el.textContent = lab === 'pump' ? 'Pump' : lab === 'stand' ? 'Stand up' : lab === 'down' ? 'Let go to surface' : 'Duck dive';
+  el.setAttribute('aria-label', lab === 'pump' ? 'Pump: hold to compress, let go to extend' : lab === 'stand' ? 'Stand up on the board' : 'Duck dive: hold to stay under, let go to come up');
   el.classList.toggle('dim', lab === 'off');
-  if (lab !== 'duck') el.classList.remove('hot');
+  if (lab !== 'duck') el.classList.toggle('hot', lab === 'stand');
 }
 // (and the long roll of it going over you, down there)
 function surfRumble(g) {
@@ -25476,10 +25959,10 @@ function surfUnderOff() {
 // Where the white water stands over you: how far out its front is (d1; past you, below 0) and how much of it there is
 // (s1), and the same of the one before's, on its way in to the beach; on: how much of it is right overhead
 const _sfOv = { d1: 1e3, s1: 0, d2: 1e3, s2: 0, on: 0 };
-function surfFoamAt(x) { return x < -1.6 ? 0 : swellSm(-1.6, 0.3, x) * Math.exp(-Math.max(x, 0) / 4.5); }
+function surfFoamAt(x) { return x < -0.9 ? 0 : swellSm(-0.9, 0.5, x) * Math.exp(-Math.max(x - 1.5, 0) / 5); }
 function surfOver(I, Rc, t) {
   const O = _sfOv, Wv = (I.rw + 26) / swellG(), pw = surfFace(I.m, t) / 2.9, at = swellBoreAt(I.R, I.rw);
-  O.d1 = Rc - I.R; O.s1 = Math.min(1.25, 2.0 * pw * swellBoreK(Rc - I.rw) * at); O.d2 = O.d1 - Wv; O.s2 = Math.min(1.1, 1.6 * pw * swellBoreK(Rc - Wv - I.rw) * at);
+  O.d1 = Rc - surfFront(Rc - I.rw, pw) - I.R; O.s1 = Math.min(1.25, 2.0 * pw * swellBoreK(Rc - I.rw) * at); O.d2 = Rc - Wv - surfFront(Rc - Wv - I.rw, pw) - I.R; O.s2 = Math.min(1.1, 1.6 * pw * swellBoreK(Rc - Wv - I.rw) * at);
   O.on = Math.min(1, surfFoamAt(-O.d1) * O.s1 + surfFoamAt(-O.d2) * O.s2);
   return O;
 }
@@ -25629,7 +26112,7 @@ function surfSpit(B, S) {
    it's about to throw, round and back to the curl, and round again. Compress on the way up and let go at the top and
    you leave it altogether. Each throws its spray the way you were going, and counts toward what the ride scores, out of
    ten: bigger waves, more speed and something new for more; the same again, for less. */
-const SURF_MV = { bottom: ['bottom turn', 0.5], top: ['top turn', 1.3], lip: ['off the lip!', 2.2], cut: ['cutback', 1.8], round: ['roundhouse cutback!', 1.4], air: ['air!', 3.2], air3: ['air 360!', 5.0] };
+const SURF_MV = { drop: ['late drop!', 1.2], bottom: ['bottom turn', 0.5], top: ['top turn', 1.3], lip: ['off the lip!', 2.2], cut: ['cutback', 1.8], round: ['roundhouse cutback!', 1.4], air: ['air!', 3.2], air3: ['air 360!', 5.0] };
 function surfMv(S, id, q) {
   const R = S.ride, M = SURF_MV[id], n = R.mv[id] || 0;
   R.mv[id] = n + 1;
@@ -25753,38 +26236,49 @@ function surfTick(B, dt, t) {
     S.sit += Math.sign(sitT - S.sit) * Math.min(Math.abs(sitT - S.sit), dt / (sitT ? 0.8 : 0.3));
     if (sitT && !S.sat) { S.sat = true; if (pitch > -0.3) S.pa = -0.36; }        // (and your eyes go down the board, to the water ahead)
     else if (!sitT && S.sat) { S.sat = false; if (pitch < -0.25) S.pa = -0.13; }
-    if (S.paddling) { S.st += dt * (0.8 + 0.4 * thr); S.spd += (vmax * thr - S.spd) * (1 - Math.exp(-dt * 1.1 * (1 - 0.7 * S.sit))); }
+    // Catching one: paddling for the beach as it comes up behind you, you dig, stroke on stroke, till you're going nearly
+    // as fast as it is (cw: how fast it's running in); it lifts your tail, and the face steepening under you does the
+    // rest — the board starts to run down it, faster than any paddling, and it's got you (surfCatchTick stands you up).
+    // Too slow for it, or pulling back, there's nothing for the slope to work on, and it goes on under you
+    const cw = (I.rw + 26) / swellG() / SWELL.T, kc = Rc - I.rw, facing = fx * n.x + fz * n.z;
+    // (the one that's coming: this one, or once that's gone by, the next)
+    const nx = dR < -1.2 || wid === S.wid, Rn = nx ? surfCrestNext(I.rw, q) : Rc, wn = nx ? wid + 1 : wid, dn = Rn - I.R, kn = Rn - I.rw;
+    const onIt = !S.go && wn !== S.wid && I.ch < 0.5 && facing > 0.35 && thr > -0.2 && kn > 3.6 && I.R > I.rw + 0.5 && dn > -0.6 && dn < 9;
+    S.spr += ((onIt && thr > 0.2 && dn < SURF_DIG * cw / 5.1 ? 1 : 0) - S.spr) * (1 - Math.exp(-dt * 5));
+    const vp = vmax * thr + Math.max(0, 0.97 * cw - vmax * thr) * S.spr, sg = onIt ? Math.max(0, S.slp) : 0;
+    if (S.paddling) { S.st += dt * (0.8 + 0.4 * thr + 0.75 * S.spr) * (1 - S.sl); S.spd += (vp - S.spd) * (1 - Math.exp(-dt * (S.spd > vp ? 0.55 : 1.1 + 1.3 * S.spr) * (1 - 0.7 * S.sit))); }
     else if (thr < -0.2) S.spd *= Math.exp(-dt * 2.6);
-    else S.spd *= Math.exp(-dt * (0.5 + 1.2 * S.sit));
-    const v = S.spd * (S.paddling ? 0.8 + 0.43 * (surfPull(S.st % 1) + surfPull((S.st + 0.5) % 1)) : 1);   // (it surges with each pull)
+    else S.spd *= Math.exp(-dt * (0.5 + 1.2 * S.sit) * (1 - 0.6 * S.sl));
+    S.spd = Math.min(S.spd + dt * 9.8 * sg / (1 + sg * sg) * swellSm(0.4, 0.8, S.spd / cw) * (1 - S.sit), 2.2 * cw);
+    // (weight back as you get down toward its foot, to stay on the slope of it, not run out in front onto the flat)
+    if (S.slOn) S.spd += (cw + 1.4 * (4 - dn) - S.spd) * (1 - Math.exp(-dt * 5 * swellSm(2.6, 4.2, dn)));
+    const v = S.spd * (S.paddling ? 1 + (0.43 * (surfPull(S.st % 1) + surfPull((S.st + 0.5) % 1)) - 0.2) * (1 - 0.75 * S.spr) : 1);   // (it surges with each pull)
     surfMove(B, F, S, fx * v * dt, fz * v * dt);
     // (paddled hard, its nose slaps through the ripples: a few drops thrown off it either side with each pull)
     S.vw = v;
-    S.spA += dt * 26 * swellSm(1.7, 3.4, v);
+    S.spA += dt * (26 * swellSm(1.7, 3.4, v) + 70 * S.sl);
     while (S.spA >= 1) {
       S.spA--;
       const rl = Math.random() < 0.5 ? -1 : 1, u = 1.0 - 0.35 * Math.random(), h = Math.random(), sx = -fz * rl, sz = fx * rl, w = surfHalfW(0.5 - u / SURF_L) + 0.01, px = S.x + fx * u + sx * w, pz = S.z + fz * u + sz * w, o = 0.3 + 0.6 * h;
       spray(px, surfH(F, px, pz, t) + 0.02, pz, fx * v * 0.5 + sx * o, 0.35 + 0.8 * h, fz * v * 0.5 + sz * o, 0.006 + 0.011 * Math.random(), 0.28 + 0.25 * h);
     }
-    // a wave reaching you: paddling for the beach as it comes, you're on it (or, where it's already throwing, over
-    // the falls); otherwise it lifts you and goes on under, and once broken its white water shoves you back in
-    if (wid !== S.wid && I.ch < 0.5 && I.R > BORE_IN[1] && I.R < I.rw + 15) {
-      const facing = fx * n.x + fz * n.z, kc = Rc - I.rw, pw = surfFace(I.m, t) / 2.9;
-      if (dR > 0 && dR < 2.5 && facing > 0.3 && (thr > 0.2 || S.spd > 1.0)) {
-        S.wid = wid;
-        if (I.R > I.rw + 0.5 && I.R < I.rw + 3) surfWipe(B, n, 'falls', pw); else surfCatch(B, I, wid, Rc);
-      } else if (dR < 6 && dR > -3) {
-        // (not on it:) where it's throwing, its lip coming down on you; or once it's broken, its white water reaching
-        // you: a wall of it rolls you (unless you're under it: surfDuck); less, and it just shoves you back in, harder
-        // the more of it there is: it's still a wall right across the flat. Unbroken, it lifts you and goes on under
-        const o = surfHitBy(F, I, t, dR, kc, pw);
-        if (o.lip) { S.wid = wid; surfWipe(B, n, 'lip', o.lip); }
-        else if (dR < 1.4) {
-          S.wid = wid;
-          if (o.hb > 1.0) surfWipe(B, n, 'bore', o.hb / 1.6);
-          else if (o.hb > 0.1) { S.pv = 1.0 + 2.8 * o.hb; S.spd *= 0.35; fishRing(S.x, S.z, 0.9); }
-        }
-      }
+    surfCatchTick(S, onIt, cw, kn, dt);
+    if (S.slOn && (S.slT > 0.12 && kn < 13.5 && S.up || S.slT > 0.3 && kn < 8.4 || kn < 6.4)) { S.wid = wn; surfCatch(B, I, wn, Rn); }
+    // a wave reaching you, and not on it: going for it, but only getting to it as it's already throwing, over the falls;
+    // broken, its white water takes you in with it, up on your feet, if you're paddling in; otherwise it shoves you back
+    // in, or rolls you. Unbroken, it lifts you and goes on under
+    else if (wid !== S.wid && !S.slOn && I.ch < 0.5 && I.R > BORE_IN[1] && I.R < I.rw + 15 && dR < 10 && dR > -3) {
+      const pw = surfFace(I.m, t) / 2.9, go = facing > 0.3 && (thr > 0.2 || S.spd > 1.0);
+      const o = surfHitBy(F, I, t, dR, kc, pw);
+      if (go && I.R > I.rw + 0.5 && kc < 5.2 && dR > 0 && dR < 2) { S.wid = wid; surfWipe(B, n, 'falls', pw); }
+      else if (go && I.R <= I.rw + 0.5 && dR > 0 && dR < Math.max(2.5, 0.8 * o.ld)) { S.wid = wid; surfCatch(B, I, wid, Rc); }
+      // (its lip coming down on you, where it's throwing; or once it's broken, its white water: a wall of it rolls you
+      // (unless you're under it: surfDuck); less, and it just shoves you back in, harder the more of it there is: it's
+      // still a wall right across the flat)
+      else if (o.lip) { S.wid = wid; surfWipe(B, n, 'lip', o.lip); }
+      else if (o.hb > 1.0) { S.wid = wid; surfWipe(B, n, 'bore', o.hb / 1.6); }
+      else if (o.hb > 0.1) { S.wid = wid; S.pv = 1.0 + 2.8 * o.hb; S.spd *= 0.35; fishRing(S.x, S.z, 0.9); }
+      else if (dR < -1.2) S.wid = wid;
     }
   } else if (S.mode === 'ride') {
     const R = S.ride;
@@ -25911,9 +26405,9 @@ function surfTick(B, dt, t) {
     const v = W.v0 * Math.exp(-S.wt / (0.45 * W.T));
     surfMove(B, F, S, S.nx * v * dt, S.nz * v * dt);
     // ducked under, a wave reaching you goes over (or, wrong way round or too big, has you anyway: surfDuckThru)
-    if (W.duck && !W.thru && !W.up && S.wt > 0.06 && wid !== S.wid && I.ch < 0.5 && I.R > BORE_IN[1] && I.R < I.rw + 15 && dR < 6 && dR > -3) {
+    if (W.duck && !W.thru && !W.up && S.wt > 0.06 && wid !== S.wid && I.ch < 0.5 && I.R > BORE_IN[1] && I.R < I.rw + 15 && dR < 10 && dR > -3) {
       const o = surfHitBy(F, I, t, dR, Rc - I.rw, surfFace(I.m, t) / 2.9);
-      if (o.lip || dR < 1.4) { S.wid = wid; surfDuckThru(B, S, n, o, fx * n.x + fz * n.z); }
+      if (o.lip || o.hb > 0.1 || dR < 0) { S.wid = wid; surfDuckThru(B, S, n, o, fx * n.x + fz * n.z); }
     }
     const W2 = S.wp;                                           // (a new one, if it had you after all)
     // held, you stay down (and go a little deeper); let go, or out of breath, and it's a half second up
@@ -25925,6 +26419,8 @@ function surfTick(B, dt, t) {
     if (S.wt >= W2.T && !W2.up) { W2.up = true; surfActUI(S); surfSurface(B, S, W2); }
     if (S.wt >= W2.T + (W2.duck ? 0.12 : 0.9)) { S.mode = 'paddle'; if (!W2.duck) S.spd = 0; S.wp = null; S.idle = 0; }
   }
+  // (dropping in late, down and low over it)
+  S.drop *= Math.exp(-dt * 2.2); if (S.mode !== 'paddle') { S.sl = S.spr = 0; S.slOn = S.up = false; }
   // (compressed while the pump's held, riding; easing out of it otherwise)
   S.pc += ((S.mode === 'ride' && S.pump ? 1 : 0) - S.pc) * (1 - Math.exp(-dt * (S.pump ? 7 : 5)));
   if (S.mode !== 'ride') { S.pb = 0; S.pd = false; }
@@ -25940,6 +26436,7 @@ function surfTick(B, dt, t) {
   const rx = -fz, rz = fx;
   const hb = surfH(F, S.x, S.z, t), hn = surfH(F, S.x + fx, S.z + fz, t), ht = surfH(F, S.x - fx, S.z - fz, t);
   const hs = surfH(F, S.x + rx * 0.3, S.z + rz * 0.3, t), hp = surfH(F, S.x - rx * 0.3, S.z - rz * 0.3, t);
+  S.slp = (ht - hn) / 2;                                 // (how steeply it's running down ahead)
   // (on a face that curves up, like a barrel's, its rails and ends would dip under: it rides up on the water there)
   const conc = Math.max(0, (hs + hp) / 2 - hb, (hn + ht) / 2 - hb);
   // (sitting up on it, its tail sinks under you and its nose lifts; compressing, your weight's forward on it)
@@ -25967,7 +26464,7 @@ function surfTick(B, dt, t) {
   const eu = SURF_EYE.uLie + (SURF_EYE.uSit - SURF_EYE.uLie) * sk + (SURF_EYE.uStand - SURF_EYE.uLie) * e;
   const ex = S.x + fx * eu, ez = S.z + fz * eu, hE = surfH(F, ex, ez, t);
   const ty = hE + (S.mode === 'wipe' ? 0.3 : SURF_EYE.lie + (SURF_EYE.sit - SURF_EYE.lie) * sk
-      + (SURF_EYE.stand - SURF_EYE.lie - Math.min(0.75, 0.55 * S.tk + 0.36 * S.pc + (S.air ? 0.35 : 0))) * e) + ah   // (crouched in the tube; compressed, pumping; tucked up, flying)
+      + (SURF_EYE.stand - SURF_EYE.lie - Math.min(0.75, 0.55 * S.tk + 0.36 * S.pc + 0.4 * S.drop + (S.air ? 0.35 : 0))) * e + 0.12 * S.sl * (1 - e)) + ah   // (crouched in the tube; compressed, pumping; tucked up, flying)
     + 0.014 * (S.pw || 0) * (1 - e) * (surfPull(S.st % 1) + surfPull((S.st + 0.5) % 1)) + 0.012 * Math.sin(t * 1.4);
   if (S.ey == null) S.ey = ty;
   S.ey += (ty - S.ey) * Math.min(1, dt * 12);
@@ -26003,7 +26500,8 @@ function surfTick(B, dt, t) {
       surfOver(I, Rc, t); und = 0.12 + 0.88 * Math.exp(-S.wt / 0.9);
     }
   } else if (SURF_UW.on || SURF_UW.muf) surfUnderOff();
-  if (S.mode === 'ride') dp -= 0.07 * S.pc;                 // (weight forward)
+  if (S.mode === 'ride') dp -= 0.07 * S.pc + 0.22 * S.drop * e;                 // (weight forward; looking down it, dropping in late)
+  else if (S.sl > 0.01) dp -= 0.09 * S.sl;                   // (and as it tips you over its edge)
   // (your eyes going down the board as you sit up, and back out ahead as you lie down to paddle; if you look about
   // meanwhile, that's where you look)
   if (S.pa != null) {
@@ -26019,7 +26517,7 @@ function surfTick(B, dt, t) {
   if (ch) { surfArmsHide(arsenal.birds); surfLegsHide(arsenal.birds); }
   if (S.lab !== S.mode) { S.lab = S.mode; if (S.mode === 'ride') S.held = false; surfActUI(S); }
   // (lying on it the view opens out a little: your hands are at its edges, as they are at a paddler's)
-  S.fov = FOV + (1 - e) * (camera.aspect < 1 ? 22 : 9 + 9 * sk) + e * (camera.aspect < 1 ? 20 : 13);   // (sat up, wider again: your legs and hands in it; and riding, the board's nose out in front of you)
+  S.fov = FOV + (1 - e) * ((camera.aspect < 1 ? 22 : 9 + 9 * sk) + 5 * S.sl) + e * (camera.aspect < 1 ? 20 : 13);   // (sat up, wider again: your legs and hands in it; and riding, the board's nose out in front of you)
   S.hudT -= dt;
   if (S.hudT <= 0) { S.hudT = 0.2; surfHud(B, S, F, I, q, fx * n.x + fz * n.z, t); }
 }
@@ -26096,7 +26594,7 @@ function surfArms(BR, S, F, t, fx, fz, dt, e, sk) {
   if (!ride && !((S.mode === 'paddle' || S.mode === 'ride') && e < 0.3)) { surfArmsHide(BR); return; }
   const rx = -fz, rz = fx, c0 = camera.position, A = SURF_ARM, K = _saK, pc = S.pc;
   S.pw = (S.pw || 0) + ((S.paddling ? 1 : 0) - (S.pw || 0)) * (1 - Math.exp(-dt * 5));
-  const pw = S.pw * (1 - 0.8 * sk), up = ride ? 0 : swellSm(0, 0.16, e);
+  const pw = S.pw * (1 - 0.8 * sk), up = ride ? 0 : Math.max(S.sl, swellSm(0, 0.16, e));
   for (let i = 0; i < 2; i++) {
     const sd = i ? 1 : -1, ph = (S.st + i * 0.5) % 1;
     let sx, sy, sz, wx0, wy0, wz0, px, py, pz, pb = 0;
@@ -26237,13 +26735,15 @@ function surfHud(B, S, F, I, q, facing, t) {
         : S.pb > 0.15 ? ' · pumping ' + '▮▮▮▮▮'.slice(0, Math.ceil(S.pb * 5)) : t - S.ride.t0 < 6 ? ' · pump for speed' : '');
   } else if (S.mode === 'wipe') txt = S.wp && S.wp.up ? (S.wp.duck ? (S.wp.thru ? 'through — and up behind it' : 'up') : 'up for air')
     : S.why === 'duck' ? surfDuckSay(S, I, q) : S.why === 'clamp' ? 'clamped! — held under' : S.why === 'lip' ? 'the lip! — held under' : S.why === 'bore' ? 'rolled — held under' : S.why === 'air' ? 'came off it! — under' : 'over the falls! — held under';
+  else if (S.slOn) { go = true; txt = 'it\'s got you! · ' + surfActKey() + ' to stand, or let it peak'; }
+  else if (S.spr > 0.5) { go = true; txt = 'dig! — get up to its speed'; }
   else if (S.go && S.go.boat) txt = 'paddling back to the boat — ' + Math.round(S.go.d) + ' m';
   else if (S.go && S.go.path) txt = (S.go.out ? 'the current\'s taking you out through the pass — ' : 'heading in to the beach — ') + Math.round(S.go.d) + ' m';
   else if (I.ch >= 0.5 && I.R > -12) txt = 'in the pass — the surf breaks on the reef either side of it';
-  else if (I.R >= I.rw + 5 && I.R < I.rw + 14) {
+  else if (I.R >= I.rw + 5 && I.R < I.rw + 19) {
     // (the call comes when it's a second and a half off: paddling, you meet it a metre or two further in, before it stands up)
     const w = next();
-    if (w < 1.6) { go = true; txt = facing > 0.3 ? 'here it comes — paddle! ▲' : 'here it comes — turn for the beach and paddle'; }
+    if (w < 2.0) { go = true; txt = facing > 0.3 ? 'here it comes — paddle! ▲' : 'here it comes — turn for the beach and paddle'; }
     else {
       // (and where it comes in the sets: which of its set, or how long the lull has to run)
       const n = Math.floor(surfPhase(I.m, t + w)), st = swellSetOf(n);
@@ -26257,7 +26757,7 @@ function surfHud(B, S, F, I, q, facing, t) {
       }
       txt = 'in the line-up · next wave in ' + Math.ceil(w) + ' s · ' + surfSizeWord(surfFace(I.m, t + w)) + ' · ' + tail;
     }
-  } else if (I.R >= I.rw + 14 && I.R < I.rw + 40) txt = 'too far out — come in a little, to just past where they break';
+  } else if (I.R >= I.rw + 19 && I.R < I.rw + 45) txt = 'too far out — come in a little, to just past where they break';
   else if (I.R > I.rw + 0.5 && I.R < I.rw + 15) {
     // (where it's breaking on you: the call to go under comes as it's a second off; hold it, and it goes over while you're
     // down)
@@ -26279,7 +26779,7 @@ function surfHud(B, S, F, I, q, facing, t) {
   el.classList.toggle('go', go);
   el.classList.add('show');
   const ab = document.getElementById('surf-act');
-  if (ab) ab.classList.toggle('hot', duck && S.mode === 'paddle');
+  if (ab) ab.classList.toggle('hot', (duck || S.slOn) && S.mode === 'paddle');
 }
 function surfHudHide() { const el = document.getElementById('surf-hud'); if (el) el.classList.remove('show', 'go'); }
 
@@ -29398,6 +29898,7 @@ function updateArsenal(now, dt) {
     }
   }
   updateRockets(dt);
+  outTick(dt);
   updateArsenalFx(dt);
   // First-person launcher
   const vm = arsenal.viewmodel;
